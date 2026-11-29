@@ -95,6 +95,23 @@ fn payment_and_cost_stops_of_247_hidden_decklist_seeds() {
     }
 }
 
+/// ENGINE.md 254.1 (the fuzz steward's 988792dc2dde): hidden-decklist seed 100122141 ran 818 s under the `fuzz` profile
+/// on main 66288d93 and was reported as a hang at the farm's 300 s a seed - the 601.2g step's payment search of a
+/// Tinker whose only artifact was a Wizard's Rockets. A second or two since 247.1 and 254.1; every check of
+/// `play_hidden`, the copies of all its payment searches bounded (79,096 in one search on main e687031c under the `fuzz` profile, whose debug checks play the world that casts Tinker; 22 in release).
+#[test]
+fn the_tinker_payment_search_of_254_hidden_decklist_seed_100122141() {
+    if pool_mode() != PoolMode::Default || !hidden_decks_mode() {
+        return;
+    }
+    engine::take_payment_search_copies();
+    let p = play_hidden(100122141);
+    assert!(!p.actions.is_empty());
+    let copies = engine::take_payment_search_copies();
+    println!("payment search copies of seed 100122141: {copies}");
+    assert!(copies < 50_000, "seed 100122141's payment searches made {copies} copies");
+}
+
 /// ENGINE.md 140.10: the hidden-decklist games whose checks compared the deck's objects alone (a companion put into
 /// the hand and shuffled away traded identities with a deck card in a world: "the viewer's own cards", "the match's
 /// deck of the opponent", "the sampled deck lacks a shown ..."), replayed with every check of `play_hidden`: seed 331
@@ -523,6 +540,30 @@ fn same_seed_and_actions_replay_identically() {
     }
 }
 
+/// ENGINE.md 275: `FUZZ_POOL=meta_pair`'s post-sideboard match 19 (`delver_post_spec`, start_game 2; at the release
+/// profile's denominator, 40), step 271: P0's Doomsday resolving, the
+/// game's draw forcing it, four graveyard cards picked and the fifth pick asked (Dark Ritual or `PASS`: P0 holds
+/// Thassa's Oracle, so in the real game the forcing does not apply); a world dealt for P1 gave P0 another hand and the
+/// forcing sent the pile on to the library ("determinize changed the encoding of P1 (mover P0) at 146": the decision
+/// kind, `SearchLibrary` for `ChooseGraveyardCard`). The opponent's worlds are not conditioned on the forcing (180.4,
+/// the accepted warm-up mismatch); the fuzz now checks that viewer's world of the same state without the option. The
+/// match plays through, with such a world checked (positive evidence).
+#[test]
+fn an_opponents_world_inside_a_forced_doomsday_is_checked_without_the_option() {
+    use engine::fuzz::games::{pair_ff_opp_stripped, CHECKPOINT_EVERY_OVERRIDE};
+    if pool_mode() != PoolMode::Default || sealed_mode() || hidden_decks_mode() {
+        return;
+    }
+    POOL_OVERRIDE.with(|c| c.set(Some(PoolMode::MetaPair)));
+    CHECKPOINT_EVERY_OVERRIDE.with(|c| c.set(Some(40)));
+    let before = pair_ff_opp_stripped();
+    let r = std::panic::catch_unwind(|| play_match_spec(19, &delver_post_spec(19), true, &mut HiddenStats::default()));
+    POOL_OVERRIDE.with(|c| c.set(None));
+    CHECKPOINT_EVERY_OVERRIDE.with(|c| c.set(None));
+    r.unwrap_or_else(|e| panic!("meta_pair post-sideboard match 19 failed (rerun: FUZZ_POOL=meta_pair FUZZ_FIRST=19 FUZZ_MATCHES=1, release profile): {e:?}"));
+    assert!(pair_ff_opp_stripped() > before, "no opponent world inside a drawn forced-find resolution was checked");
+}
+
 #[test]
 fn fuzz_random_matches() {
     let games: u64 = std::env::var("FUZZ_GAMES").ok().and_then(|s| s.parse().ok()).unwrap_or(300);
@@ -671,7 +712,7 @@ fn engine_223_doomsday_mirror_post_board_match_163_information_set() {
 /// 100,153,769 (ea73c6338e3f: Lim-Dul's Vault's random bottom order over a tutor's find group), 100,085,630
 /// (d4639eb826ec: a graveyard target's list slot after the loop rule withheld an option) and 100,096,300 and
 /// 100,237,234 (a3c8e29c2e3e: Tamiyo's +1 with a Blightsteel Colossus among the revealed cards). The payment entries
-/// of the same queue (467b098e2037, ddfc59e36d7e and f1eebdfda0a1's game 100,445,205) are not fixed (248.2).
+/// of the same queue (467b098e2037, ddfc59e36d7e and f1eebdfda0a1's game 100,445,205): 253's test below.
 #[test]
 fn info_set_walk_seeds_of_248() {
     use engine::fuzz::games::CHECKPOINT_EVERY_OVERRIDE;
@@ -690,6 +731,33 @@ fn info_set_walk_seeds_of_248() {
             std::panic::catch_unwind(|| play_hidden(seed))
                 .unwrap_or_else(|e| panic!("hidden-decklist seed {seed} failed (rerun: FUZZ_HIDDEN_DECKS=1 FUZZ_FIRST={seed} FUZZ_GAMES=1, fuzz profile): {e:?}"));
         }
+    });
+    POOL_OVERRIDE.with(|c| c.set(None));
+    CHECKPOINT_EVERY_OVERRIDE.with(|c| c.set(None));
+    r.unwrap_or_else(|e| std::panic::resume_unwind(e));
+}
+
+/// ENGINE.md 253 (248.2's open entries of the fuzz steward's queue): a payment's `vm` and `min_class` are shown only to
+/// the viewers of the payer's hand. Default-pool games 100,069,409 and 100,148,623 (ddfc59e36d7e: "determinize changed
+/// the view" of the player not paying - the world dealt the payer a Spirit Guide, `vm` `None` / `Some`) and 100,445,205
+/// (f1eebdfda0a1: "same keys, different views", `min_class` 4 / 3); hidden-decklist game 100,200,461 (467b098e2037: "a
+/// hidden-decklist world ...: the view"). Replayed at the `fuzz` profile's denominator (4) in every profile.
+#[test]
+fn a_payments_search_facts_are_the_payers_seeds_of_253() {
+    use engine::fuzz::games::CHECKPOINT_EVERY_OVERRIDE;
+    if pool_mode() != PoolMode::Default || sealed_mode() || hidden_decks_mode() {
+        return;
+    }
+    POOL_OVERRIDE.with(|c| c.set(Some(PoolMode::Default)));
+    CHECKPOINT_EVERY_OVERRIDE.with(|c| c.set(Some(4)));
+    let r = std::panic::catch_unwind(|| {
+        for seed in [100_069_409u64, 100_148_623, 100_445_205] {
+            let p = std::panic::catch_unwind(|| play(seed, true))
+                .unwrap_or_else(|e| panic!("seed {seed} failed (rerun: FUZZ_FIRST={seed} FUZZ_GAMES=1 FUZZ_LOG=1, fuzz profile): {e:?}"));
+            assert!(!p.actions.is_empty(), "seed {seed}");
+        }
+        std::panic::catch_unwind(|| play_hidden(100_200_461))
+            .unwrap_or_else(|e| panic!("hidden-decklist seed 100200461 failed (rerun: FUZZ_HIDDEN_DECKS=1 FUZZ_FIRST=100200461 FUZZ_GAMES=1, fuzz profile): {e:?}"));
     });
     POOL_OVERRIDE.with(|c| c.set(None));
     CHECKPOINT_EVERY_OVERRIDE.with(|c| c.set(None));

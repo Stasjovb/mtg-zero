@@ -583,5 +583,408 @@
     "text": "If a Dryad Arbor gains flash, or you have the ability to play Dryad Arbor as though it had flash (due to Teferi, Mage of Zhalfir or Scout's Warning, for example), you can ignore the normal timing rules for when during your turn you can play a land, but not any other restrictions. You can't play Dryad Arbor during another player's turn, and you can't play Dryad Arbor if you don't have any land plays remaining."
    }
   ]
+ },
+ {
+  "name": "Dark Depths",
+  "oracle_id": "c9b82110-7dfd-4617-9399-9510be449043",
+  "rulings": [
+   {
+    "date": "2022-12-08",
+    "source": "wotc",
+    "text": "Dark Depths doesn't have a mana ability. It doesn't tap for colorless mana."
+   },
+   {
+    "date": "2022-12-08",
+    "source": "wotc",
+    "text": "If Dark Depths leaves the battlefield before its triggered ability resolves, you won't be able to sacrifice it, so you won't create Marit Lage."
+   },
+   {
+    "date": "2022-12-08",
+    "source": "wotc",
+    "text": "The last ability of Dark Depths is a state trigger. It won't trigger again while the ability is on the stack, but if the ability is countered and Dark Depths is still on the battlefield with no ice counters on it, it will trigger again immediately."
+   }
+  ]
+ },
+ {
+  "name": "Thespian's Stage",
+  "oracle_id": "b01e698b-608a-4fc7-8073-b01d044743ec",
+  "rulings": [
+   {
+    "date": "2018-12-07",
+    "source": "wotc",
+    "text": "A land's copiable values are those printed on it, as modified by other copy effects. Counters and other effects aren't copied. Notably, if you copy a land that is also a creature because of a temporary effect (such as Celestial Colonnade), Thespian's Stage will become just the \"unanimated\" land."
+   },
+   {
+    "date": "2018-12-07",
+    "source": "wotc",
+    "text": "No enters-the-battlefield abilities of the land Thespian's Stage is copying will trigger. Thespian's Stage was already on the battlefield. Similarly, no \"as this land enters the battlefield\" or \"this land enters the battlefield with\" effects, such as that of Dark Depths, will apply."
+   },
+   {
+    "date": "2018-12-07",
+    "source": "wotc",
+    "text": "The copy effect created by the last activated ability doesn't have a duration. It will last until Thespian's Stage leaves the battlefield or another copy effect overwrites it. The permanent will no longer have the first ability of Thespian's Stage."
+   },
+   {
+    "date": "2018-12-07",
+    "source": "wotc",
+    "text": "Thespian's Stage doesn't become untapped when it becomes a copy, even if the target land is untapped."
+   }
+  ]
+ },
+ {
+  "name": "Blast Zone",
+  "oracle_id": "393a254f-be31-431a-9341-a51286f8cbce",
+  "rulings": [
+   {
+    "date": "2025-07-25",
+    "source": "wotc",
+    "text": "An activation cost of {X}{X} means that you pay twice X. If you want X to be 3, you pay {6} to activate Blast Zone’s ability."
+   },
+   {
+    "date": "2025-07-25",
+    "source": "wotc",
+    "text": "Every token has mana value 0 unless it is copying something or was created with a specific mana cost."
+   },
+   {
+    "date": "2025-07-25",
+    "source": "wotc",
+    "text": "If a permanent has {X} in its mana cost, X is 0 for the purpose of determining its mana value."
+   }
+  ]
+ },
+ {
+  "name": "Ghost Quarter",
+  "oracle_id": "2ec4288e-34c6-4831-a2c0-ba1ca1d9d1dc",
+  "rulings": [
+   {
+    "date": "2006-05-01",
+    "source": "wotc",
+    "text": "If you target Ghost Quarter with its own ability, the ability won't resolve because its target is no longer on the battlefield. You won't get to search for a land card."
+   },
+   {
+    "date": "2011-09-22",
+    "source": "wotc",
+    "text": "If the targeted land is an illegal target by the time Ghost Quarter's ability resolves, it won't resolve and none of its effects will happen. The land's controller won't get to search for a basic land card."
+   },
+   {
+    "date": "2013-07-01",
+    "source": "wotc",
+    "text": "The target land's controller gets to search for a basic land card even if that land wasn't destroyed by Ghost Quarter's ability. This may happen because the land has indestructible or because it was regenerated."
+   }
+  ]
+ },
+ {
+  "name": "Maze of Ith",
+  "oracle_id": "38a12bd7-4394-44a8-91a0-6a4ff7fa4f71",
+  "rulings": [
+   {
+    "date": "2022-12-08",
+    "source": "wotc",
+    "text": "Maze of Ith can target an untapped attacking creature. It will still prevent the combat damage it would deal and be dealt."
+   },
+   {
+    "date": "2022-12-08",
+    "source": "wotc",
+    "text": "Maze of Ith doesn't have a mana ability. It doesn't tap for colorless mana."
+   },
+   {
+    "date": "2022-12-08",
+    "source": "wotc",
+    "text": "The creature isn't removed from combat; it just has its damage prevented. It's still an attacking creature until the combat phase is complete."
+   },
+   {
+    "date": "2022-12-08",
+    "source": "wotc",
+    "text": "You can activate Maze of Ith's ability targeting an attacking creature you control during the combat damage step or the end of combat step, even though it will already have dealt combat damage. This will untap the creature. The damage it dealt will be unaffected."
+   }
+  ]
+ },
+ {
+  "name": "Bojuka Bog",
+  "oracle_id": "04b7362d-0490-4cb0-b5d7-2a7732f659ce",
+  "rulings": []
+ },
+ {
+  "name": "Life from the Loam",
+  "oracle_id": "ac8fba34-512c-4f24-999a-ab72f1ce4acb",
+  "rulings": [
+   {
+    "date": "2024-01-12",
+    "source": "wotc",
+    "text": "Dredge can replace any card draw, not only the one during your draw step."
+   },
+   {
+    "date": "2024-01-12",
+    "source": "wotc",
+    "text": "If an effect puts a card into your hand without specifically using the word \"draw,\" you're not drawing a card. Dredge can't replace this event."
+   },
+   {
+    "date": "2024-01-12",
+    "source": "wotc",
+    "text": "If you're drawing multiple cards, each draw is performed one at a time. For example, if you're instructed to draw two cards and you replace the first draw with a dredge ability, another card with a dredge ability (including one that was milled by the first dredge ability) may be used to replace the second draw."
+   },
+   {
+    "date": "2024-01-12",
+    "source": "wotc",
+    "text": "Once you've announced that you're applying a card's dredge ability to replace a draw, players can't take any actions until you've put that card into your hand and milled cards."
+   },
+   {
+    "date": "2024-01-12",
+    "source": "wotc",
+    "text": "One card draw can't be replaced by multiple dredge abilities."
+   },
+   {
+    "date": "2024-01-12",
+    "source": "wotc",
+    "text": "You can't attempt to use a dredge ability if you don't have enough cards in your library."
+   }
+  ]
+ },
+ {
+  "name": "Exploration",
+  "oracle_id": "0c2841bb-038c-4fbf-8360-bc0a1522b58d",
+  "rulings": [
+   {
+    "date": "2022-12-08",
+    "source": "wotc",
+    "text": "Exploration's ability is cumulative with other effects that allow you to play additional lands, including ones created by other Explorations you control."
+   }
+  ]
+ },
+ {
+  "name": "Carnivorous Cultivator // Enroot",
+  "oracle_id": "db655c5a-06f6-42bc-8180-d9ca1c1d939a",
+  "rulings": [
+   {
+    "date": "2026-08-21",
+    "source": "wotc",
+    "text": "A creature with a prepare spell can't become prepared more than once at the same time. For example, say Bloodline Recollector is on the battlefield and is prepared. During the current turn, three creatures die. At the beginning of the end step, Bloodline Recollector's last ability triggers. When that ability resolves, since Bloodline Recollector is already prepared, the ability won't cause it to become prepared a second time or create a second copy of Ancestral Craving in exile."
+   },
+   {
+    "date": "2026-08-21",
+    "source": "wotc",
+    "text": "A creature without a prepare spell can't become prepared."
+   },
+   {
+    "date": "2026-08-21",
+    "source": "wotc",
+    "text": "A preparation card is a creature card in every zone. For example, while it's in your graveyard, Diviner of Victory is a blue creature card whose mana value is 1. It can't be the target of Stingcaster Mage's triggered ability (\"When this creature enters, target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost.\")."
+   },
+   {
+    "date": "2026-08-21",
+    "source": "wotc",
+    "text": "As an effect causes a creature with a prepare spell to become prepared (including effects that state that a creature \"enters prepared\"), that creature's controller creates a copy of that creature's prepare spell in exile. That copy remains in exile for as long as that permanent is on the battlefield and is prepared. That creature's controller may cast that copy as long as it remains in exile. As they cast it, that creature stops being prepared."
+   },
+   {
+    "date": "2026-08-21",
+    "source": "wotc",
+    "text": "Being prepared isn't a copiable value. If a permanent becomes a copy of a prepared creature, it won't be prepared. That permanent will have the alternative characteristics, though, and some other effect could cause it to become prepared later."
+   },
+   {
+    "date": "2026-08-21",
+    "source": "wotc",
+    "text": "Casting a copy of a prepare spell from exile isn't casting it for an alternative cost. Effects that allow you to cast a spell for an alternative cost or without paying its mana cost may allow you to apply those to a copy of a prepare spell cast from exile."
+   },
+   {
+    "date": "2026-08-21",
+    "source": "wotc",
+    "text": "Creating a copy of a creature's prepare spell in exile ignores copy exceptions applied to that creature that would affect the copiable values of that spell. For example, say a player casts Croaking Counterpart (a sorcery that says \"Create a token that's a copy of target non-Frog creature, except it's a 1/1 green Frog\") targeting Diviner of Victory. The token copy of Diviner of Victory will enter prepared as a 1/1 green Frog creature, but the copy of Unwind History in exile will still be a blue sorcery. The copy of Unwind History won't be green, a creature, or a Frog, and it won't have power or toughness."
+   },
+   {
+    "date": "2026-08-21",
+    "source": "wotc",
+    "text": "If a prepare spell with one or more targets has no legal targets when it tries to resolve, it won't resolve and none of its effects will happen. Since the spell was cast, the associated permanent will still not be prepared."
+   },
+   {
+    "date": "2026-08-21",
+    "source": "wotc",
+    "text": "If a prepared creature loses all abilities, it won't stop being prepared, and nothing will happen to its alternative characteristics or to the copy of its prepare spell in exile."
+   },
+   {
+    "date": "2026-08-21",
+    "source": "wotc",
+    "text": "If a prepared creature stops being a creature, it will still be prepared, and the copy of its prepare spell will remain in exile. That permanent's controller will still be able to cast it. The same is true if a prepared creature becomes a copy of something else, even if it's then a permanent without a prepare spell."
+   },
+   {
+    "date": "2026-08-21",
+    "source": "wotc",
+    "text": "If an effect causes a creature to become unprepared, a prepared creature stops being prepared and the associated copy of its prepare spell in exile ceases to exist. If it wasn't prepared at that time, nothing happens."
+   },
+   {
+    "date": "2026-08-21",
+    "source": "wotc",
+    "text": "If an effect instructs you to choose a card name, you may choose the alternative prepare spell's name. Consider only the alternative characteristics to determine whether that is an appropriate name to choose."
+   },
+   {
+    "date": "2026-08-21",
+    "source": "wotc",
+    "text": "Only the current controller of a prepared creature can cast the copy of its prepare spell in exile. It doesn't matter who owns that creature or who controlled it when it became prepared."
+   },
+   {
+    "date": "2026-08-21",
+    "source": "wotc",
+    "text": "Preparation cards can be cast only with their base characteristics."
+   },
+   {
+    "date": "2026-08-21",
+    "source": "wotc",
+    "text": "While copies of spells in zones other than the stack cease to exist when state-based actions are checked, this does not apply to copies of prepare spells in exile that were created as a creature became prepared."
+   }
+  ]
+ },
+ {
+  "name": "Yavimaya, Cradle of Growth",
+  "oracle_id": "8dd5f5af-d2d8-4356-8617-8381081b930c",
+  "rulings": [
+   {
+    "date": "2021-06-18",
+    "source": "wotc",
+    "text": "Land cards not on the battlefield aren't Forests while Yavimaya is on the battlefield."
+   },
+   {
+    "date": "2021-06-18",
+    "source": "wotc",
+    "text": "Yavimaya's ability causes each land on the battlefield to have the land type Forest. Any land that's a Forest has the ability \"{T}: Add {G}.\" Nothing else changes about those lands, including their names, other subtypes, and whether they're legendary, basic, or snow."
+   },
+   {
+    "date": "2021-06-18",
+    "source": "wotc",
+    "text": "Yavimaya, Cradle of Growth isn't a Forest while it's not on the battlefield."
+   }
+  ]
+ },
+ {
+  "name": "The Tabernacle at Pendrell Vale",
+  "oracle_id": "69b409b3-fa16-4c79-8b46-215a7036ed46",
+  "rulings": []
+ },
+ {
+  "name": "Pithing Needle",
+  "oracle_id": "a188fe7e-68de-4c7c-806c-bfe8fc7b44bf",
+  "rulings": [
+   {
+    "date": "2005-06-01",
+    "source": "wotc",
+    "text": "If you name a card that has both a mana ability and another activated ability, the mana ability can be activated but the other ability can't be activated."
+   },
+   {
+    "date": "2005-06-01",
+    "source": "wotc",
+    "text": "Pithing Needle affects cards regardless of what zone they're in. This includes cards in hand, cards in the graveyard, and exiled cards. For example, a player can't cycle Eternal Dragon or return an Eternal Dragon from their graveyard to hand if Pithing Needle naming Eternal Dragon is on the battlefield."
+   },
+   {
+    "date": "2005-06-01",
+    "source": "wotc",
+    "text": "You can name any card, even if that card doesn't normally have an activated ability. You can't name a token unless that token has the same name as a card."
+   },
+   {
+    "date": "2009-10-01",
+    "source": "wotc",
+    "text": "Once Pithing Needle has left the battlefield, activated abilities of sources with the chosen name can be activated again."
+   },
+   {
+    "date": "2012-10-01",
+    "source": "wotc",
+    "text": "Activated abilities include a colon and are written in the form \"[cost]: [effect].\" Triggered abilities and static abilities of the named card work normally."
+   }
+  ]
+ },
+ {
+  "name": "Choke",
+  "oracle_id": "057fa60b-10b0-4612-be0d-157076c82241",
+  "rulings": []
+ },
+ {
+  "name": "Cursed Totem",
+  "oracle_id": "6225a704-430a-4f56-ad87-0e8d87f285f5",
+  "rulings": [
+   {
+    "date": "2016-06-08",
+    "source": "wotc",
+    "text": "Activated abilities contain a colon. They're generally written “[Cost]: [Effect].” Some keywords are activated abilities and will have colons in their reminder text."
+   },
+   {
+    "date": "2021-06-18",
+    "source": "wotc",
+    "text": "Activated abilities of noncreature permanents that would make them become creatures (such as a Vehicle's crew ability) can still be activated. Once they become creatures, any abilities they have cannot be activated."
+   },
+   {
+    "date": "2021-06-18",
+    "source": "wotc",
+    "text": "Cursed Totem doesn't stop players from activating abilities of creature cards that aren't on the battlefield, such as cycling or unearth."
+   },
+   {
+    "date": "2021-06-18",
+    "source": "wotc",
+    "text": "Cursed Totem stops players from activating mana abilities of creatures."
+   },
+   {
+    "date": "2021-06-18",
+    "source": "wotc",
+    "text": "Other abilities of creatures, including static abilities and triggered abilities, are unaffected."
+   }
+  ]
+ },
+ {
+  "name": "Damping Sphere",
+  "oracle_id": "fd50d76c-7654-47b9-a5b6-d075874e4357",
+  "rulings": [
+   {
+    "date": "2022-12-08",
+    "source": "wotc",
+    "text": "Damping Sphere’s second ability counts spells that were cast during a turn even if Damping Sphere wasn’t on the battlefield as they were cast. For example, if Damping Sphere itself is the third spell you cast in a turn, the next spell you cast costs {3} more to cast."
+   },
+   {
+    "date": "2022-12-08",
+    "source": "wotc",
+    "text": "If multiple replacement effects would modify the mana an ability you control produces, choose one to apply. After that, determine if any others are applicable. A replacement effect can’t apply to the same event more than once."
+   },
+   {
+    "date": "2022-12-08",
+    "source": "wotc",
+    "text": "To determine the total cost of a spell, start with the mana cost or alternative cost (such as a flashback cost) you’re paying, add any cost increases, then apply any cost reductions. The mana value of the spell is determined only by its mana cost, no matter what the total cost to cast the spell was."
+   }
+  ]
+ },
+ {
+  "name": "Torpor Orb",
+  "oracle_id": "97326cad-b13c-4e52-82ce-850a39e5ff08",
+  "rulings": [
+   {
+    "date": "2024-04-12",
+    "source": "wotc",
+    "text": "Abilities that apply \"as [this creature] enters the battlefield,\" including many abilities that ask a creature's controller to choose a color or creature type, are unaffected."
+   },
+   {
+    "date": "2024-04-12",
+    "source": "wotc",
+    "text": "If Torpor Orb and a creature enter the battlefield at the same time, that creature entering the battlefield won't cause triggered abilities to trigger."
+   },
+   {
+    "date": "2024-04-12",
+    "source": "wotc",
+    "text": "Look at the permanent as it exists on the battlefield, taking into account continuous effects, to determine whether any triggered abilities will trigger. For example, if you control March of the Machines, which says, in part, \"Each noncreature artifact is an artifact creature,\" each artifact will be a creature at the time it enters the battlefield and will not cause triggered abilities to trigger."
+   },
+   {
+    "date": "2024-04-12",
+    "source": "wotc",
+    "text": "Replacement effects are unaffected by Torpor Orb's ability. For example, a creature that enters the battlefield with one +1/+1 counter on it will still receive a +1/+1 counter."
+   },
+   {
+    "date": "2024-04-12",
+    "source": "wotc",
+    "text": "The trigger event doesn't have to specify \"creatures\" entering the battlefield. For example, Captain Storm, Cosmium Raider from the Lost Caverns of Ixalan release has an ability that says \"Whenever an artifact enters the battlefield under your control, put a +1/+1 counter on target Pirate you control.\" If an artifact creature enters the battlefield under your control, that ability won't trigger. If a noncreature artifact enters the battlefield under your control, the ability will trigger."
+   },
+   {
+    "date": "2024-04-12",
+    "source": "wotc",
+    "text": "Torpor Orb stops a creature's own enters-the-battlefield triggered abilities as well as other triggered abilities that would trigger when a creature enters the battlefield."
+   },
+   {
+    "date": "2024-04-12",
+    "source": "wotc",
+    "text": "Triggered abilities use the word \"when,\" \"whenever,\" or \"at.\" They're often written as \"[Trigger condition], [effect].\" Some keyword abilities are triggered abilities and will have \"when,\" \"whenever,\" or \"at the beginning of\" in their reminder text."
+   }
+  ]
  }
 ]

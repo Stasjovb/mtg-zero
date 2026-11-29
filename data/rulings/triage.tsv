@@ -817,7 +817,7 @@ a5afe2a8	c	NR	casting the exiled alternate-spell copy isnt an alt cost itself, s
 f028f400	a	copies	losing all abilities doesn't undo being prepared or affect its alternate characteristics or exiled spell copy
 b775049c	a	copies	losing creature status or copying something else doesnt undo being prepared; the copy stays castable
 c6772882	c	NR	an unprepare effect ends being prepared and voids the exiled alternate-spell copy; a no-op if not prepared [part 3, was a/replacement: no cube effect makes a creature unprepared (only casting the prepared spell, tested)]
-8c23b69e	c	NR	choosing a card name may select this kind of alternate spell's name [part 3, was a/dfc: the cube's naming cards look at cards outside the stack, where a prepare spell's name never matches; naming it is naming a card that isn't there]
+8c23b69e	a	dfc	choosing a card name may select a prepare spell's name: Disruptor Flute (constructed play's table) names Enroot, taxing the prepare copy (CR 201.3, 723; ENGINE.md 270.2) [was c NR in part 3: the cube's naming cards named only cards outside the stack]
 341b5cd9	a	other	only the current controller of a prepared creature may cast its exiled alt-spell copy, regardless of owner
 81739185	a	dfc	a card with this kind of alternate spell can only be cast with its base characteristics, unless it's prepared
 94077065	a	copies	copies in non-stack zones normally cease to exist via SBA, but an exiled alternate-spell copy is an exception
@@ -1318,3 +1318,52 @@ c5c89b6e	a	other	Dryad Arbor changed into another basic land type (a Mountain un
 9da0e7ba	a	other	Forest is a land type and Dryad a creature type (CR 205.3i, 205.3m): fetchable as a Forest
 2c34d4ba	a	other	changed into another basic land type it is still a green Dryad creature (CR 305.7)
 c0965c9d	a	zones	flash would lift only the timing of a land play: never on another player's turn, never without a land play left (CR 305.2b, 305.3); no card of the tables gives a land flash
+f01a8c16	a	mana	Dark Depths has no mana ability (its "{3}: remove an ice counter" is no mana ability, CR 605.1a)
+79635c14	a	triggers	Dark Depths gone before its trigger resolves: nothing is sacrificed, no Marit Lage (CR 701.21a, 608.2b)
+faf3075b	a	triggers	a state trigger doesn't trigger again while on the stack; countered with the condition still true, it triggers again at once (CR 603.8)
+6445c953	a	copies	Thespian's Stage copies copiable values only: no counters or other effects; an animated land is copied unanimated (CR 707.2)
+56b267d6	a	copies	Thespian's Stage becoming a copy doesn't enter: no enters abilities, no "as enters" or "enters with" (Dark Depths' counters) (CR 707.5, 614.12)
+7bf3dd51	a	copies	the Stage's copy effect has no duration and loses the Stage's first ability; another copy effect overwrites it (CR 707.9b, 613.2a, 613.7)
+d4cd124c	a	copies	the Stage doesn't untap as it becomes a copy (CR 707.2: status isn't copied)
+3f985fb3	a	mana	{X}{X} in an activation cost: twice X is paid (CR 107.3, 601.2f via 602.2b)
+fc7d2534	a	other	a token's mana value is 0 unless it copies something or was given a mana cost (CR 111.3, 202.3)
+3aa7df53	a	stack	Ghost Quarter targeting itself: sacrificed as a cost, its ability doesn't resolve, no search (CR 602.2b, 608.2b)
+962d2c28	a	stack	Ghost Quarter's target illegal on resolution: nothing happens, no search (CR 608.2b)
+a7f48de4	a	removal	the land's controller may search even if it wasn't destroyed (indestructible, regenerated)
+7d47c20c	a	combat	Maze of Ith may target an untapped attacking creature: its combat damage is still prevented (CR 615.1a)
+a5613231	a	mana	Maze of Ith has no mana ability
+ba3777e8	a	combat	a Mazed creature stays attacking until the combat phase ends; only its combat damage is prevented (CR 506.4)
+8abfa1d8	a	combat	Maze of Ith activated in the combat damage step or the end of combat step untaps the creature; damage dealt already stands (CR 615.1, 510.2)
+d3cba85a	a	replacement	dredge replaces any draw, not only the draw step's (CR 702.52a)
+cb6b05ff	a	replacement	a card put into a hand without the word draw is no draw: no dredge (CR 121.1)
+43bacf7c	a	replacement	draws one at a time: each may be dredged, by a card an earlier dredge milled too (CR 121.2, 121.6b)
+ea37d02f	a	replacement	dredging is done at once: no action between the choice, the mill and the return (CR 702.52a)
+41dfb0fe	a	replacement	one draw is replaced by one dredge ability at most (CR 614.5)
+ebef1beb	a	replacement	no dredge with fewer than N cards in the library (CR 702.52b)
+08f2525f	a	zones	additional land plays are cumulative, Explorations' with each other's and Fastbond's (CR 305.2)
+689c6d88	a	copies	a permanent already prepared isn't prepared again: no second copy (CR 723.3a)
+2d0caf19	a	dfc	a preparation card is a creature card in every zone, its own mana value and colour (CR 723.2)
+3e90518e	a	copies	the prepare copy ignores the creature's copy exceptions (CR 723.3c)
+eeba768b	a	dfc	a preparation card is cast only with its base characteristics (CR 723.3)
+6466518a	a	other	land cards not on the battlefield aren't Forests by Yavimaya (CR 305.7, 611.3)
+5bfb8e33	a	other	each land on the battlefield is a Forest with {T}: Add {G}, nothing else changes (CR 305.6, 305.7)
+7bbd22d4	a	other	Yavimaya isn't a Forest off the battlefield (CR 305.7)
+7e0da1dd	a	other	Pithing Needle affects every zone: channel and cycling from the hand (CR 602.5)
+194bf700	a	other	Pithing Needle names any card, one without activated abilities too; a token's name only if it is a card's (CR 201.3)
+85cc0060	a	other	Pithing Needle gone, the named source's abilities can be activated again (CR 611.3a)
+258063a6	a	other	Pithing Needle stops activated abilities only: the named card's triggered and static abilities work (CR 602.1)
+7340e3ca	a	other	activated abilities contain a colon; keyword ones (crew, equip) are activated abilities (CR 602.1)
+ec03f345	a	other	Cursed Totem: a noncreature Vehicle crews; once a creature its abilities can't be activated (CR 702.122a)
+6e863b0a	a	other	Cursed Totem doesn't stop abilities of creature cards off the battlefield: cycling, a Spirit Guide's mana (CR 302.1)
+f4c6dda8	a	mana	Cursed Totem stops creatures' mana abilities (Birds of Paradise, Dryad Arbor, an animated land; CR 602.5)
+e974070e	a	triggers	Cursed Totem leaves creatures' static and triggered abilities (CR 603.2a)
+0e1c9f8a	a	mana	Damping Sphere's tax counts the spells cast this turn before it was there (CR 601.2f)
+73f3a5a5	a	mana	replacement effects on mana: one applies, then the others still applicable (two Damping Spheres: one {C}; CR 616.1f)
+b6f2bdbe	a	mana	total cost: the mana or alternative cost, plus increases, minus reductions; mana value unchanged (CR 601.2f, 202.3)
+0e210050	a	triggers	Torpor Orb leaves "as this enters" abilities (Anointed Peacekeeper's name; CR 614.12)
+d6538b6e	a	triggers	Torpor Orb entering with a creature: that creature entering triggers nothing (CR 603.6a)
+0ac2f0bc	a	triggers	Torpor Orb looks at the permanent as it is on the battlefield (a Metamorph copying a noncreature; CR 603.6b)
+d73b5f20	a	replacement	Torpor Orb leaves replacement effects: enters-with counters (CR 614.1c)
+d1f1a438	a	triggers	Torpor Orb: the trigger event needn't say creature (an artifact creature, a land creature entering; CR 603.6a)
+cf1f1651	a	triggers	Torpor Orb stops a creature's own and other permanents' enters triggers (CR 603.6a)
+b2cc8d3a	a	triggers	triggered abilities use when, whenever or at (CR 603.1): Torpor Orb stops only an entering creature's

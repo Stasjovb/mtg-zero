@@ -382,8 +382,10 @@ pub fn fields() -> Vec<Field> {
         dealt: Public "the dealt seat (ENGINE.md 154, dealt_decks): a rule of the match both players know, the same in every world, encoded per player (g6::DEALT)",
         dealt_both: Derived "both seats are dealt (ENGINE.md 168.1, dealt_decks per_seat): a setting of the match from its spec and seed, the same in every world; it reaches the encoding through the per-player g6::DEALT floats, which the dealt seat's perturbation checks (and that perturbation turns a both-dealt match into one dealt seat)",
         table: Hidden "the seats that sideboard by the choice table (ENGINE.md 168.3): a seat's own policy, as keep; never encoded, the other player's worlds deal its 60 from the constructed prior",
+        table_member: Hidden "each table seat's Thompson-drawn plan (ENGINE.md 274): a seat's own policy, as table; drawn from the match's seed at its start, never reseeded (the same in every world), never encoded; the other player's worlds deal the seat's 60 from the constructed prior",
         glog: Derived "the live match's game log record (ENGINE.md 168.2): never read by the rules, the encodings or the search; a clone carries none",
         dealt_seed: Hidden "seeds the dealt seat's later deals (ENGINE.md 154): chance not yet happened, determinize reseeds it in every world",
+        dealt_around: Derived "dealt decks around the choice tables (ENGINE.md 261): the spec's range, the dealt seats' registered mains and the prior of a dealt seat's next 60 around its table's 60 for the deal's public context - a function of the spec and the match's public course, the same in every world; never encoded (the deal itself is KEY_DEALT's, private)",
         test_panic: Derived "a test fault (ENGINE.md 172, MTGZ_TEST_PANIC): None in every real match; never read by the rules, the encodings or the search",
         pairing: Derived "a metagame match's pairing (ENGINE.md 176): which of the spec's 75s each seat plays, from the spec and the match's seed, the same in every world; never read by the rules, the encodings or the search - the 75s it names are the pools, public (OPP_POOL)",
     });
@@ -2279,6 +2281,10 @@ pub fn perturbations() -> Vec<Perturbation> {
             a.g.add_effect(Affected::Group(f), Mod::CantBlock, Until::EndOfTurn, p);
             Some(format!("P{p}'s creatures"))
         }),
+        p!("combat damage to and by a creature is prevented this turn", "Game.effects", |a, r| {
+            let c = pick(&slot_creatures(&a.g), r)?;
+            effect(&mut a.g, c, Mod::PreventCombatDamage)
+        }),
         p!("combat damage is prevented this turn (a rules effect)", "Game.effects", |a, r| {
             let p = player(r);
             a.g.add_effect(Affected::Group(crate::db::Filter::Type(types::CREATURE)), Mod::PreventCombatDamage, Until::EndOfTurn, p);
@@ -2346,9 +2352,63 @@ pub fn perturbations() -> Vec<Perturbation> {
             task_picked(&mut a.g.agenda[i]).push(c);
             Some(format!("agenda task {i}, around task {}, picks {}", ts[h].0, a.g.name(c)))
         }),
+        // The draw instruction in progress under a pending dredge or miracle question (CR 702.52a,
+        // 702.94a, 121.6b; ENGINE.md 270.4: the context's `DRAWS_LEFT` and `DRAW_STEP_FOLLOWS`): one more
+        // draw of it still to come, and the draw step's beginning event following it or not.
+        p!(rare "a draw instruction in progress has one more draw left", "Game.agenda", |a, _r| {
+            let (p, below) = draw_question(&a.g)?;
+            match below {
+                Some(i) => {
+                    let crate::flow::Task::DrawRest { n, .. } = &mut a.g.agenda[i] else { unreachable!() };
+                    *n += 1;
+                    Some(format!("P{p}'s draw instruction: {n} draws left"))
+                }
+                None => {
+                    let at = a.g.agenda.len() - 1;
+                    let ev = a.g.ev_seq;
+                    a.g.agenda.insert(at, crate::flow::Task::DrawRest { p, n: 1, ev, step: false });
+                    Some(format!("P{p}'s draw instruction: 1 draw left"))
+                }
+            }
+        }),
+        p!(rare "a draw instruction in progress is or isn't the draw step's (its beginning event follows)", "Game.agenda", |a, _r| {
+            let (p, below) = draw_question(&a.g)?;
+            match below {
+                Some(i) => {
+                    let crate::flow::Task::DrawRest { n, step, .. } = &mut a.g.agenda[i] else { unreachable!() };
+                    *step = !*step;
+                    let (n, step) = (*n, *step);
+                    if n == 0 && !step {
+                        // (Nothing left of the instruction: no `Task::DrawRest`, as `queue_miracle` and
+                        // `queue_dredge` leave it.)
+                        a.g.agenda.remove(i);
+                    }
+                    Some(format!("P{p}'s draw instruction: the draw step's event follows {step}"))
+                }
+                None => {
+                    let at = a.g.agenda.len() - 1;
+                    let ev = a.g.ev_seq;
+                    a.g.agenda.insert(at, crate::flow::Task::DrawRest { p, n: 0, ev, step: true });
+                    Some(format!("P{p}'s draw instruction: the draw step's event follows"))
+                }
+            }
+        }),
     ];
     v.extend(v8_perturbations());
     v
+}
+
+/// A pending dredge or miracle question (`Task::Dredge`, `Task::MiracleReveal`, the agenda's top) and the
+/// `Task::DrawRest` of its draw instruction right under it, if any (ENGINE.md 270.4).
+fn draw_question(g: &Game) -> Option<(PlayerId, Option<usize>)> {
+    g.pending.as_ref()?;
+    let k = g.agenda.len().checked_sub(1)?;
+    let p = match g.agenda[k] {
+        crate::flow::Task::Dredge { p, .. } | crate::flow::Task::MiracleReveal { p, .. } => p,
+        _ => return None,
+    };
+    let below = k.checked_sub(1).filter(|&i| matches!(g.agenda[i], crate::flow::Task::DrawRest { .. }));
+    Some((p, below))
 }
 
 /// The agenda's tasks that can hold picks in progress (`tail_encode::agenda_picks`), innermost
@@ -2430,6 +2490,21 @@ pub fn limits() -> Vec<Limit> {
     ]
 }
 
+/// The perturbations of a payment that reach only the viewers who see its payer's hand (ENGINE.md 253;
+/// `tail_v8::payer_seen`): what the payer's search of its own sources says, a function of the mana sources in its
+/// hand. The gate requires each to change those viewers' view and layout v8 row and neither of the other
+/// player's (`tests/az.rs`, `public_state_reaches_the_encoding`).
+pub const PAYER_ONLY: [&str; 2] = ["a payment spends one more mana of its pool", "a payment's last pick was of a later class"];
+
+/// Which players see the hand of the payer of `g`'s innermost payment (the one `PAYER_ONLY`'s perturbations
+/// change), if a payment is in progress.
+pub fn payment_seen_by(g: &Game) -> Option<[bool; 2]> {
+    g.agenda.iter().rev().find_map(|t| match t {
+        crate::flow::Task::PayMana(pm) => Some([0u8, 1].map(|v| crate::az::tail_v8::payer_seen(g, v, pm))),
+        _ => None,
+    })
+}
+
 /// The perturbations of fields hidden decklists hide from the other player
 /// (ENGINE.md 102: public in every other format): with hidden decklists the
 /// gate requires each to reach its owner's view and encoding and neither of
@@ -2488,7 +2563,7 @@ pub const V6_FIXED: [&str; 26] = [
 /// target; and (ENGINE.md 125.7) the two limits by design until v7 - a card
 /// exiled face down and who knows it (`face_down`, face-down permanents too),
 /// the identities the viewer revealed in earlier games (`my_revealed`).
-pub const V7_FIXED: [&str; 41] = [
+pub const V7_FIXED: [&str; 42] = [
     "mana in a pool is restricted to creature spells of a chosen type",
     "a permanent entered with a big kicker count and X",
     "Containment Priest's replacement waits for a copy choice",
@@ -2533,6 +2608,8 @@ pub const V7_FIXED: [&str; 41] = [
     // ENGINE.md 142.12: the finds the other player tells apart (`found`).
     "the top library card is its owner's search's find",
     "a search's find is no longer told apart",
+    // ENGINE.md 270.1: Maze of Ith's prevention on an object (layout v7's effects tokens; no EoE card makes it).
+    "combat damage to and by a creature is prevented this turn",
 ];
 
 /// One perturbation per `Mark` variant (ENGINE.md 125, the gate's G1): the
@@ -2649,7 +2726,8 @@ pub const MOD_PERTURBATIONS: [(&str, &str); 21] = [
     ("ExileIfLeaves", "exiled if it would leave"),
     ("ControlFrom", "a player gained control of a permanent until end of turn"),
     // (Darkness's "prevent all combat damage that would be dealt this turn": a group's rules
-    // effect, the only kind the lowering makes, lower/effect_eoe_d.rs.)
+    // effect, lower/effect_eoe_d.rs; Maze of Ith's on one creature is the perturbation "combat
+    // damage to and by a creature is prevented this turn", ENGINE.md 270.1.)
     ("PreventCombatDamage", "combat damage is prevented this turn (a rules effect)"),
     ("MustAttackPlayer", "a creature attacks the other player this combat if able"),
 ];
@@ -3407,6 +3485,16 @@ fn v8_perturbations() -> Vec<Perturbation> {
 pub fn v8_perturbation_names() -> Vec<&'static str> {
     v8_perturbations().iter().map(|p| p.name).collect()
 }
+
+/// Perturbations added after the pairwise pass's partner draws were fixed (ENGINE.md 270.1): each draws its
+/// partner from a stream of its own, and no other perturbation draws one of them, so every other pair is the
+/// one it was before they joined (`tests/az.rs::public_states_encode_apart`, as layout v8's do).
+pub const OWN_STREAM_PERTURBATIONS: [&str; 3] = [
+    "combat damage to and by a creature is prevented this turn",
+    // (ENGINE.md 270.4: the draw instruction in progress, the context's floats 251-252.)
+    "a draw instruction in progress has one more draw left",
+    "a draw instruction in progress is or isn't the draw step's (its beginning event follows)",
+];
 
 /// (`v8_fixed`'s doc above.)
 pub fn v8_fixed() -> Vec<&'static str> {

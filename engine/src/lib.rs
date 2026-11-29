@@ -58,7 +58,10 @@ pub mod eoe_w5;
 pub mod doomsday_b;
 pub mod doomsday_c;
 pub mod sneak_show;
+pub mod lands_c;
 mod hogaak_a;
+mod lands_a;
+pub mod lands_b;
 pub mod delver_sb;
 mod eoe_w2;
 pub mod public_state;
@@ -68,6 +71,7 @@ pub mod layers;
 mod triggers;
 
 pub use cast_mana::set_payment_search_collapse;
+pub use cost_order::take_payment_search_copies;
 pub use decision::{act, Choice, Decision, DecisionKind, NUM_ACTIONS};
 pub use game::{Game, GameSpec, Outcome, Step};
 pub use ids::{CardIdx, ObjRef, PlayerId, Target, Zone};

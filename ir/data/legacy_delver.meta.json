@@ -2,11 +2,11 @@
   "source": "name_list",
   "name_list_path": "data/legacy_delver.sheet.json",
   "cube_name": "Legacy Izzet Delver (mtg-zero)",
-  "list_entry_count": 30,
-  "scryfall_card_count": 30,
+  "list_entry_count": 46,
+  "scryfall_card_count": 46,
   "custom_cards_without_scryfall": [],
-  "fetched_at": "2026-11-21T18:33:19.500996+00:00",
-  "pool_card_count": 30,
+  "fetched_at": "2026-11-24T00:00:00+00:00",
+  "pool_card_count": 46,
   "includes_basic_lands": [],
   "cubecobra_comparison": null
 }

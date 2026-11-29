@@ -26945,7 +26945,8 @@ and the cube's best-of-three (36.11) are unchanged (the digests, 120.6). (Sectio
 1. `"constructed": true` with `"format": "bo3"` is legal. Each player's pool is exactly their 75 with its copies,
    **no free basic land entries** (CR 100.4a: a constructed player sideboards with the 75 only; the Delver 75 has one
    Island, so that entry's maximum is 1), and **every deck after sideboarding is exactly 60 cards** (the user's format
-   restriction, as limited's exactly 40 in section 42); the sideboard is the rest. Every legal 60 is reachable in
+   restriction, as limited's exactly 40 in section 42; **since 2026-11-24 the registered main's size, any N >= 60**:
+   section 272); the sideboard is the rest. Every legal 60 is reachable in
    exactly one decision sequence (36.2's property).
 2. Both 75s are public. Game 1 is best-of-one's model (the opponent's 60 = their registered main, known). From game 2
    on each player's chosen 60 is hidden from the opponent (its size, 60, is public), dealt by `determinize` through a
@@ -35477,7 +35478,7 @@ mtgz-worker), `core-pyd` (zero-core's zero._engine, for the core tiers).
 The user's decision D1 (2026-11-15): the gate fuzzes ~2,000 games per affected pool, the hidden-information checks
 included, on engine changes only (the python and docs tiers fuzz nothing, as before); the 20k depth leaves the gate and
 becomes continuous farm fuzz on main and on each live run's build (phase 4). `gate.py suite` now runs, per
-`--fuzz-pools` entry (default `default,default+hidden,delver_dealt`; `<pool>+hidden` = `FUZZ_HIDDEN_DECKS=1`), one step
+`--fuzz-pools` entry (default `default,default+hidden,delver_dealt,meta_pair` since 275.8; `<pool>+hidden` = `FUZZ_HIDDEN_DECKS=1`), one step
 `python tools/fuzz_shards.py --pool <pool> [--hidden] --games 2000 --shards 8`:
 
 * **Shards.** The fuzz test binary of the checkout (built by the tier's first step) runs `fuzz_random_games` over 8
@@ -45248,7 +45249,8 @@ Phyrexian life, the cost, `vm`, the flags, the class, the life after, a forced s
 `which`, an actor and `actor_for`, the pools, the search floor, `delve_late`, the step's permanent and `again`), 9 of
 last known information (mana value, copiable values, power, toughness, deathtouch, a +1/+1 counter, attached, a spell's
 X, a spell's item recorded), 4 of find groups (a group made, one more find, ended, one more place). Every one changes
-both views and both v8 rows; on layout v7 all but "a payment's cost has one more generic mana" (the context's cost floats
+both views and both v8 rows - but the two of what the payer's search of its own sources says (`vm`, the class), which
+since 253 reach only the viewers of the payer's hand (`public_state::PAYER_ONLY`) -; on layout v7 all but "a payment's cost has one more generic mana" (the context's cost floats
 show the innermost payment's) leave the row as it was - a new known gap scoped to layout v7, "layout v7 lacks layout
 v8's facts", checked alone by the single pass (layout v6's entry for v7's facts lists them too).
 
@@ -47289,7 +47291,7 @@ number of cards the graveyard is short. 247.1.4's comparison test (160 boards, n
 paths) runs in 18 s, from 4 s: Tolarian Academy's and Gaea's Cradle's boards explore every order. The seeds of 247
 replay as fast as before.
 
-**Left.** A feeding ability whose cost *returns* a permanent to its owner's hand ("return a land you control") gets no
+**Left** (closed in 254.5). A feeding ability whose cost *returns* a permanent to its owner's hand ("return a land you control") gets no
 "ability first" choice (a return feeds no graveyard, so such an ability is a feeding ability only through another part of its
 cost; the pools were not searched for one; the sacrifice path is the only one changed).
 
@@ -47313,7 +47315,7 @@ an additional cost option that adds mana, whose option is announced later - the 
 is as before). The search is gated as castability's (`feed_gap`): a cast with no graveyard cost or no feeding ability
 asks what it asked.
 
-**Left.** (a) A spell whose least X has no mana in its total cost has no 601.2g step at that X (601.2g: "if the
+**Left** (closed in 254.2-254.4). (a) A spell whose least X has no mana in its total cost has no 601.2g step at that X (601.2g: "if the
 total cost includes a mana payment"), so castability's search at the least X finds no feeding ability and says no,
 though X = 1 would have a step and could be castable through it (Walking Ballista escaped with a Star as the third
 card). Fixing it means castability trying a second X and the choice of X having a least value above 0: left, with
@@ -47516,7 +47518,2418 @@ fenced (live runs on the desktop); the flaky retry: the core's
 passed alone, as at section 244's gate). Then merged with main 42f02b8a (the stew's stall rule took 251, Python only,
 no file in common but this one: this section renumbered 251 -> 252) and the python tier run on the merge.
 
-## 254. The dealt share's schedule: `"dealt_decks"` p moved over a run's iterations (run setting `dealt_decks_schedule`, `mtgz.az.dealt_schedule`; branch `feat/dealt-decks-schedule`, 2026-11-23)
+## 253. A payment's search of its payer's sources is the payer's own: `vm`, the class, and the options it leaves, blank for the other player (248.2's open entries; branch `fix/payer-seen-1123`, 2026-11-23)
+
+Branch from main e687031c. The number is provisional. The maintainer decided 248.2: the fuzz steward's entries
+467b098e2037, ddfc59e36d7e and f1eebdfda0a1's game 100445205 are fixed here. All four seeds still fail on main e687031c
+(replayed under the `fuzz` profile before the change) and pass with it.
+
+### 253.1 The change
+
+`tail_v8::payer_seen(g, viewer, pm)`: the payer, or the player deciding for it (CR 722.3). For any other viewer the
+`payment` segment's state token and `payment_view` leave blank what the payment's search of the payer's sources says:
+
+* `PayMana::vm` (present, squashed, 32 bits) and `PayMana::min_class` (32 bits): 248.2's two;
+* the number of productions of the source the payer is asked about (`now`: `NOW_N` and its 16 bits; the view's hash of
+  the list) and the number of sources the permanent it is asked about stands for (`which` / `card_slots`: `WHICH_N` and
+  its 16 bits; the view's hash): 253.3's two, the same kind.
+
+The source and the permanent asked about, the picks, the cost, the flags, the lives and the pools are public and shown
+to both as before. **No width, offset, segment or token count changes**: layout v8 stays v8, a checkpoint loads as it
+did (253.5), and the payer's own rows - every row with options - are bit for bit as before. **Layout v7** (`mtg_v7`)
+never held any of it: its row has no `payment` segment (the gate's "v7 known gap" lines for both perturbations, as
+before), so the compatibility game neither leaked these nor changes.
+
+**Who saw the leak.** 248.2 left open how far it reached a network. It did reach one: a run with value-only samples
+(`selfplay_view_samples`, 0.5 in the stew's runs) encodes the row of the player **not** deciding at a share of the
+other player's decisions, payments included, and trains the value head on it; and the format digests hash "the other
+player's encoding" in their worlds, which is where 253.4's digests move.
+
+### 253.2 The gate's contract (236.4 amended)
+
+236.4 said of its 35 perturbations "every one changes both views and both v8 rows". Two of them now reach only the
+viewers of the payer's hand: "a payment spends one more mana of its pool" and "a payment's last pick was of a later
+class" (`public_state::PAYER_ONLY`). `public_state_reaches_the_encoding` checks exactly that for them
+(`public_state::payment_seen_by`): the view and the v8 row change for those viewers and for no other, else the
+perturbation is listed as a leak ("payments: 58 perturbations of what the payer's search says reached only the
+viewers of its hand", 29 positions each). The counts are otherwise 236.4's: 266 perturbations encoded, 2 deliberate
+limits, 0 known gaps; hidden decklists 120; the pairwise pass 151,118 states and 72,856 pairs under the known gaps,
+unchanged (a perturbation that leaves a viewer's view alone is no collision for that viewer). No perturbation changes
+only `now`'s or `card_slots`' lists, so 253.3's two fields need no entry.
+
+### 253.3 The same class, looked for once
+
+Read: every field of `state_fields` / `payment_view` and of the 601.2g step's token, and `view_state`'s decision part,
+for values computed from the decider's sources rather than from what was done in public.
+
+* **Found and blanked (253.1)**: `now`'s productions are `feasible_prods` - those "that leave the rest payable by the
+  sources of the classes from `ci` on", the hand's included - and `card_slots` holds only the sources whose pick leaves
+  the payment payable (`ok_of`). Both are the payer's options, which no view shows another player anywhere else
+  (`view_of` lists a decision's options to its decider only). By reading the code; no seed or scenario showed either
+  apart, and none was built.
+* **Read and left** (functions of the picks, the cost and the pool, all public): `spend` (`pool_rems`: the pool and the
+  picked sources' classes), `pooled`, `convert`, `improvise`, `waterbend`, `convoke`, `phyrexian_life`, `life_after`,
+  `forced`, `actors` / `actor_for`, `now_taken` / `now_min` (the mana the payer chose so far), `delve_late`, the step's
+  permanent and `again`.
+* **Not settled**: `oracle.is_some()` (whether the payment completes by its search) is set by the payment-search code
+  this lane stays out of; it reads the cost's shape, but whether it can also depend on a hand source was not traced.
+  For the payment-search lane.
+* `view_state`: the decision's options are the decider's only; its kind goes through `kind_seen_by` (160). Nothing else
+  of the decider's hidden cards was found there.
+
+### 253.4 Tests and digests
+
+* `az::tail_v8::payer_seen_tests::a_payment_shows_its_search_of_the_payers_sources_only_to_viewers_of_the_payers_hand`
+  (lib): P0 casts Lightning Greaves with {G} floating and an Ancient Tomb, holding a Simian Spirit Guide in one game and
+  an Island in the other (the Guide in the library there: one information set for P1). `vm` differs (`Some` / `None`);
+  P1's view and whole v8 row are equal, P0's views differ; with `vm` and the class set by hand the other player's token
+  is blank and the payer's is not.
+* `tests/fuzz.rs` `a_payments_search_facts_are_the_payers_seeds_of_253`: default 100069409, 100148623, 100445205 and
+  hidden-decklist 100200461 at the `fuzz` profile's denominator.
+* `tests/az.rs`: 253.2.
+
+**Digests.** The cube's full 5a09242cf4f2cbab and encoding-free be0626d4b97cebae, EoE d754f4eef3c8adae, driver
+cab97c01912f7e3f and dealt cc0d138ac5c80402 are main's (they hash the decider's rows; no key or action changes). The
+format digests that hash the other player's row in a world are re-recorded: **constructed 47a8989dcc1a8a6a ->
+68e6d9334d2fdfdf** (184 of 570 lines), **metagame 41f7580b3553e1c3 -> e2884dfcccf49ebe** (60 of 288), **pair
+b41f691fd2583bf3 -> 60e0d7de900cef7e** (24 of 70).
+
+### 253.5 What a live run sees at its next pin
+
+A copy of the stew's main net (`gen_001`, layout v8; never the run's own file) on the CPU, with the stew's spec:
+
+* **It loads and plays**: the encoding gate's checkpoint-load step (253.6).
+* **How far its answers move**: 40 games of random play in the stew's metagame spec, every state with a payment in
+  progress whose payer decides - 287 rows of the other player, each one altered by the change. The same row with the
+  blanked fields put back (from the payer's own row, where they are the same numbers) against the row as it is now,
+  both through the net: **value |diff| at most 0.0158** (mean 0.0011, 99th percentile 0.0066), margin at most 0.0079
+  (mean 0.0012). A row without options has no policy; the rows with options are unchanged. The net's `payment` gate is
+  0.070 (a net widened onto v8 starts at 0), so it had begun to read the segment.
+
+A run re-pinned to this commit feeds its value head those rows for its value-only samples; its window still holds rows
+with the fields shown. No fork or widening is needed.
+
+### 253.6 Gates and the fresh-seed fuzz
+
+On 08e0078b (in this branch's checkout; the pure-CPU steps on the Mac beside the live run, the rest on the desktop
+through the slot throttle):
+* `python tools/gate.py suite` - **GATE PASSED suite 08e0078bcb8d in 406s**: privacy 0 findings; the full engine suite
+  2,965 passed (24 binaries); the sharded 2,000-game fuzz of the default pool (100 matches), the default pool with
+  hidden decklists, and delver_dealt (100 matches + 100 post-sideboard).
+* `python tools/gate.py engine --tested-sha 08e0078bcb8d --expect-digest 5a09242cf4f2cbab --expect-digest0
+  be0626d4b97cebae` - **GATE PASSED WITH SKIPS engine 08e0078bcb8d in 662s** (skipped: one live-run-hazard pytest test of
+  the desktop part, fenced by the live run): both digests as expected, the format and dealt digests the checkout's
+  files; `az` 58, `limits` 13, `hidden` 28 passed; pytest 119 + 272 + 224 + 140 (Mac) + 49 (desktop); the search smoke;
+  **farm compat identical** (`delver-mirror-bo3-dealt`: gate 2 6 games, 2,468 rows, 150 batches).
+* `python tools/gate.py encoding --expect-digest 5a09242cf4f2cbab --expect-digest0 be0626d4b97cebae --checkpoint <the
+  copy of the stew's main net> --checkpoint-spec <the stew's spec>` - **GATE PASSED WITH SKIPS encoding 08e0078bcb8d in
+  709s** (skipped: the same fenced pytest test only): **checkpoint-load performed** - "checkpoint loads and plays (8
+  games, 0 unfinished)", on the CPU; the digests, `az` 58, pytest 103 + 134 + 238 + 280 (Mac) + 49 (desktop), farm
+  compat identical.
+
+**Fresh seeds** (the desktop through the slot throttle, the `fuzz` profile, thirty shards of 100 a mode, at 08e0078b):
+the default pool's games 251,100,000..251,102,999 with 150 matches **passed** (666,354 open-decklist walks, 3,679,910
+states compared); hidden decklists, games 251,600,000..251,602,999, **passed** (657,382 hidden-decklist worlds,
+2,567,316 information-set steps). No stop.
+
+## 254. The payment lane's corners: the Tinker search the farm reported as a hang, castability at the least X with mana, escalate's modes, the announcements still to come, a mana ability's return cost (the fuzz steward's 988792dc2dde; 249's "left" items; branch `fix/payment-corners-1123`, 2026-11-23)
+
+(The number is provisional: 253 is another branch's section; the merge assigns the final one.)
+
+**Why.** 248.9 handed the payment lane one queue entry (a hidden-decklist seed that passes after eleven minutes, a
+hang by the farm's 300 s limit), and 249 wrote down four things it left. All five are closed here, one commit each
+but (a) and (c), which share a helper. No layout, encoding, decision kind or action id changes; the search's cap is
+untouched.
+
+### 254.1 The Tinker search (988792dc2dde)
+
+**Measured** (`FUZZ_HIDDEN_DECKS=1 FUZZ_FIRST=100122141 FUZZ_GAMES=1`, the `fuzz` profile, the desktop beside a live
+run): **818 s** on main 66288d93 (before 247; 248.9 measured 693 s), **5-8 s** on main e687031c, **under 2 s** here.
+
+**What it was.** In a world the fuzz's debug check plays, P1 casts Tinker ("as an additional cost to cast this spell,
+sacrifice an artifact") with Birds of Paradise, lands and a Wizard's Rockets ("{X}, {T}, sacrifice: add X mana in
+any combination of colors") - its only artifact. The 601.2g step offers only the options that leave the payment
+completable (CR 601.2h; `completing`), and the Rockets never does: sacrificed for mana, Tinker has no artifact. To
+find that out the search of the option walked every X of the Rockets and, for each X, every set of sources paying
+it - 2^n sets for n sources - and asked the payment's castability at each end.
+
+* **Before 247** each end also tried every combination of the Rockets' X mana over five colours (`wild_any`, for a
+  spell with a cost besides its mana): C(X + 4, 4) copies an end, up to 1,820. That product is the eleven minutes.
+  247.1.2's unchosen types (the earlier session's dea3acd6: the leaf asks castability once when the cost's parts'
+  order is free with its mana, `spell_rest_free`) took that factor away: the seed's time on the build of dea3acd6
+  and aa1e7790 alone is 7 s. So it was 247 that made it better; 249 changed nothing for it (no escape, no feeding
+  ability the search reaches).
+* **What was left** on e687031c: one search of 79,096 copies (2.9 s under the profile), every one a dead end for
+  the same reason.
+
+**The fix** (`cast_mana.rs`, `Game::takes_the_costs_sacrifice`, asked in `cast_mana_run` in the search): an ability
+that removes its own permanent (a sacrifice or exile of its source; Rain of Filth's granted slot) when that
+permanent is one the spell's cost may sacrifice and the others are fewer than the cost needs is a dead end before
+any of its own cost is chosen. Exact: from there the spell's sacrifice has too few permanents whatever the
+ability's cost is paid with, and nothing in the step can add one - only mana abilities are activated (601.2g) and a
+mana ability's effect adds mana (605.1a; the IR's `ManaDef` has no part that puts a permanent onto the
+battlefield). The answer is the one the walk reached at every end.
+
+**A count to bound a board by** (`engine::take_payment_search_copies`, a per-thread test hook beside
+`set_payment_search_collapse`): the copies every payment search made since the last call. The cap stops one search
+of two million; a test can now say "this cast's searches are small".
+
+**The limit, said plainly.** The step's option search still walks the sets of sources that pay an activated
+ability's own mana cost when the answer depends on which are used; this check removes the case where it cannot
+depend on them. A board whose answer is "no" for a reason that only shows at the ends can still cost 2^n copies for
+n sources of such a cost; the copies counter is there to pin one when the farm finds it.
+
+### 254.2 Castability at the least X whose total cost has mana (249.2's (a))
+
+CR 601.2g: "if the total cost includes a mana payment, the player then has a chance to activate mana abilities". A
+total cost with no mana has no step. Walking Ballista ({X}{X}) escaped through Underworld Breach with two other
+graveyard cards and a Chromatic Star: at X = 0 there is no step, no Star and two cards - not payable; at X = 1 ({2})
+the Star is sacrificed in the step, the third card. Castability's search announced the least X only (231.4) and
+said no; the choice of X started at 0.
+
+* `feed_castable`: when the search at the least X fails and the total cost there has no mana, the least X whose
+  total cost has some is searched too (each X in between has no mana either and the same answer; a larger X only
+  costs more), within the X the cast may announce (`feed_x_cap`: none beyond the least without {X} in the mana
+  cost, for a cast without paying the mana cost or for a granted alternative cost, CR 107.3b; Serra Paragon's and
+  Lurrus's mana value limit, 202.3e). The scan is bounded by what the cost's reductions take off and fails loudly
+  past 4,096 (`FEED_X_SCAN`).
+* `x_range` (the choice of X): when X = 0 can't be paid and its total cost has no mana, the range starts at that X
+  (`first_x_with_mana`, `x_limit` split out of `x_range`): X = 0 is no option then. Otherwise as before.
+
+### 254.3 Escalate's modes (249.2's (b))
+
+`choose_modes`' `escalate_ok` (can the cost be paid with n modes: n - 1 discards, CR 702.120a) asked the payment
+alone. It was a dead end, not a narrower choice: Collective Brutality escaped with one other graveyard card, one
+card in hand and a Chromatic Star - castability counted the discard and the Star (its search announces escalate's
+modes), the choice of modes found no number of modes payable: "ChooseMode with no options" (254.6's test without the
+fix). It now also asks the step's search with n modes announced.
+
+### 254.4 The announcements still to come (249.2's (c))
+
+249.2 asked the step's search for the times and for a spree mode only when the item so announced had exactly the
+total cost the payment's check used, and was silently narrower otherwise. The two differ only when a later
+announcement adds mana: the additional cost option (announced last) or X.
+
+* **The pools were searched**: every card of `data/cards/*.ir.json` with replicate, squad, offspring, multikicker,
+  spree or escalate (Consign to Memory, Batroc the Leaper, Collective Brutality, Lose Focus, Sicarian Infiltrator,
+  Three Steps Ahead, Thundertrap Trainer) - none has an additional cost option or an {X}. No card reaches the
+  difference.
+* **The guard is gone anyway**, replaced by the exact question (`Game::feed_completes_ahead`): does the step's
+  search complete with the value announced and **some** value of each announcement still to come (`begin_cast`'s
+  order: alternative cost, modes, times, X, additional cost option) - each option the cast may choose; for X its
+  least and the least with mana (254.2); the times not yet announced none (more only costs more). The choices of
+  modes (spree's and escalate's), times and X all ask it; the option's own choice asks `feed_completes` (247.3).
+
+### 254.5 A mana ability's return cost (249.1's left item)
+
+249.1's "own mana ability first" serves a feeding ability's *sacrifice*; a cost that returns a permanent to its
+owner's hand would need the same. No such mana ability exists or can: the lowering refuses one
+(`lower/activated.rs`, "ManaAbility.cost(counters, crew, exile or bounce)" - the mana-ability payment path pays no
+return). So the path is unreachable, and now loud: `mana_now_costs` asserts the ability has no return cost, and a
+unit test checks every definition of every pool.
+
+### 254.6 Tests
+
+* `rules_cast_mana_search::cr_601_2g_601_2h_an_ability_that_takes_the_costs_only_sacrifice_is_refused_without_searching_its_payment`
+  (254.1): Tinker, Wizard's Rockets, Birds of Paradise and ten different lands - the Rockets is never an option of
+  the step, Tinker is cast with it sacrificed, and the cast's payment searches make fewer than 100 copies (2; 4,097
+  without the check); with a Mind Stone too the Rockets is offered.
+* `fuzz::the_tinker_payment_search_of_254_hidden_decklist_seed_100122141`: the seed, every check of `play_hidden`,
+  its payment searches under 50,000 copies in all (1,308 under the `fuzz` profile, 22 in release, where the debug
+  check that plays the Tinker world doesn't run; 79,096 in one search on e687031c).
+* `rules_escape_costs::cr_107_3_601_2g_castability_and_x_start_at_the_least_x_whose_cost_has_mana` (254.2): the
+  Ballista board - not castable without the Star; with it castable and every line has X = 1; with three other
+  graveyard cards X is 0 or 1.
+* `rules_escape_costs::cr_702_120a_escalates_modes_count_the_steps_feeding_abilities` (254.3): the Collective
+  Brutality board, every line with two modes.
+* `cast_mana::tests::no_mana_ability_returns_a_permanent_as_a_cost` (254.5): the cube, constructed, EoE and fuzz
+  pools.
+* 249.3's tests of X, times and spree pass with `feed_completes_ahead` in place of the guard (254.4: no card to
+  build a test of the difference from).
+
+The Tinker test fails its count, and the Ballista and escalate tests fail outright, with their source changes taken
+out (4,097 copies; the escape not offered; "ChooseMode with no options").
+
+### 254.7 Digests
+
+None moves, nothing re-recorded: the cube 5a09242cf4f2cbab -> 5a09242cf4f2cbab, `DIGEST_ENCODING=0`
+be0626d4b97cebae -> be0626d4b97cebae, constructed 47a8989dcc1a8a6a, EoE d754f4eef3c8adae, driver cab97c01912f7e3f,
+metagame 41f7580b3553e1c3, pair b41f691fd2583bf3, dealt cc0d138ac5c80402 (main e687031c's). 254.1 changes no option
+(the same answer sooner); 254.2-254.4 add options (a cast at a larger least X, modes and X through a feeding
+ability) in positions no recorded game holds. No `RULES_EPOCH` bump (none re-recorded).
+
+### 254.8 Gates and the fresh-seed fuzz (on af682bd24bcb, main d17b1ec3 merged in; docs only after it)
+
+* `python tools/gate.py suite --throttle on`: **GATE PASSED suite af682bd24bcb in 757s** - the full engine suite
+  2,968 passed (24 binaries); the sharded fuzz, 2,000 games each from seed 0: the default pool (with 100 matches), the
+  default pool with hidden decklists, `delver_dealt` (with 100 matches and 100 post-sideboard), every merged check
+  passed.
+* `python tools/gate.py engine --tested-sha af682bd24bcb --expect-digest 5a09242cf4f2cbab --expect-digest0
+  be0626d4b97cebae --throttle on`: **GATE PASSED WITH SKIPS engine af682bd24bcb in 735s - skipped: pytest-desktop: 1
+  live-run-hazard test(s) (fenced: a live run on this machine)**. Both digests equal the expected ones, the formats'
+  and the dealt digest equal the recorded ones, farm compat identical (gate 2: 6 games, 2,468 rows; gate 3: 6 games,
+  2,598 rows). (Before the merge, on 8b258f497891: GATE PASSED suite in 416s, GATE PASSED WITH SKIPS engine in 792s,
+  the same skip.)
+* Fresh seeds, release, `tools/fuzz_shards.py`, through the slot throttle, on af682bd2: the default pool, 4,000 games
+  and 200 matches from seed 254,100,000 - passed; hidden decklists, 4,000 games from seed 254,200,000 - passed. (And
+  before the merge: 4,000 and 4,000 from seeds 252,100,000 and 252,200,000 - passed.) No stop of any kind.
+
+### 254.9 A finding for the payer-seen lane: what `PayMana::oracle` reads (not changed here)
+
+Asked by the lane that settles what a non-payer's v8 row shows of a payment (`tail_v8.rs` writes
+`pm.oracle.is_some()`): does that bit depend on the payer's hidden cards? By the code, **it can**, in narrow
+positions; no position was built that shows it (a probe - Bitter Triumph's discard with and without a Simian Spirit
+Guide in hand - gave `None` both ways).
+
+* `oracle` is set in four places: an activation's and a cast's payment whose cost's parts' order can matter
+  (`activate.rs`, `cast.rs` twice: `!order_free_with(&o, || mana_writes(&pm, ..))`), and a payment with shared
+  activations whose actors a pick may sacrifice (`pay.rs`: `actor_kills(&classes)`, classes of permanents with
+  actors - public).
+* `mana_writes` walks every source of the payment (`spell_pay_classes`), the payer's **hand mana sources** among
+  them: a source not on the battlefield sets `Writes::zones` (a Spirit Guide exiled from the hand). `order_free_with`
+  reads that flag in one way: `chars_may_change`, where a characteristic-defining power and toughness that counts
+  graveyard types or the cards its owner has in exile (`PtCda::GraveyardTypes`, `OwnedInExile`) may change when
+  `zones` is set - so with such a permanent and a cost part that reads power or toughness (crew, a filter), the
+  order is "not free", and `oracle` set, when the payer holds a hand mana source and battlefield sources alone would
+  not set `zones`.
+* `chars_may_change(.., hand = true)` reads the characteristic-defining abilities of the cards in the payer's own
+  hand, for a part that takes hand cards by a filter reading them (its doc: "`p`'s, whose cards the cost may take
+  (no other hidden card is read)").
+
+So the bit is a function of the public state except through the payer's hand in those two ways. Whether the row
+should show it to the non-payer is that lane's decision.
+
+## 255. The release's speed gate on a machine set to work "always": user input is not waited for (branch `feat/bench-when-always`, 2026-11-23)
+
+**Why.** The speed gate (196.4, `tools/farm_speed.py`) benchmarks only an idle machine: no user input for 180 s before a
+window, and input during a window discards it (the maintainer's rule of 2026-11-18). On 2026-11-23 four releases in a
+row (88cb474e, 8ec477aa, d17b1ec3, 1edaf83c) sat in that wait for one to two hours each while the desktop was in use,
+and none was published. The maintainer's rule from now on: a machine whose owner told its zero-farm agent to work
+"always" (while it is in use) may be benchmarked while it is in use.
+
+**What.** The gate's plan carries `idle.input` "agent". The runner, on the machine it measures, reads that machine's
+agent setting at the start of its windows (`agent_works_in_use`: the settings' `mode` "always" in the agent's
+`state/machine.json` - the tray's "work when" choice, `work_when active`; the `owner` flag alone does not count) and, when
+it is set, neither waits for an input-free machine nor discards a window for input (`resolve_idle` -> `ignore_input`).
+Every window records `input_ignored` with the reason beside the idle seconds it still measures. Unchanged: AC power
+(battery still delays and discards), the Mac's locks, the settle, the pass rule and its handling of bursts of other
+load (10 s intervals above the machine's baseline are left out; a noisy block is repeated). A machine with no agent,
+with the agent set to idle-only, or with an unreadable settings file keeps the idle rule; `idle.input` "strict" (and a
+plan without the key) never reads the setting.
+
+**Tests** (`tests/test_farm_speed.py`): the setting read from a `machine.json`; input all the time passes with the
+setting on and fails as "machine in use" with it off, with a strict plan and with a plan without the key; battery
+power still stops such a machine. No Rust input changes: the engine hash and every digest are main's.
+
+**Left.** The agent's own on-device autotune trials (zero-farm `policy::tuning_allowed`, PROTOCOL 13) still require an
+idle machine whatever `work_when` says; the same rule there is a zero-farm change and an agent release.
+
+## 256. Single games: what one game id of an `mtg` spec holds, reported exactly to the farm (the package hook `id_games`, `mtgz.az.single_games`; zero-core pin a39a8c1 -> c10104d, docs/az.md 82; zero-farm PROTOCOL 22; branch `feat/single-game-counts`, 2026-11-23)
+
+**Why.** Throughput is reported in single games (the user's rule), and every count a run or the farm keeps is a count
+of game ids: an id of a best-of-one spec is one game, an id of a best-of-three spec a whole match of two or three (one
+or two played with `start_game` 2, section 130). The farm's coordinator stores `results.single_games` when the trainer's
+ack carries them (zero-farm PROTOCOL 22, rev 30); only the trainer side knows how many games an id held. zero-core's
+side is its docs/az.md 82 (`zero.games.single_games`, the pool's / the evaluations' acks, the pool metrics, the own
+machines' report); this section is the pin onto it and this package's half: the hook, and the one ack this repo sends
+itself.
+
+**256.1 The pin.** `third_party/zero-core` a39a8c1 -> c10104d (`feat/single-game-counts`, a fast-forward of zero-core
+main a39a8c1): Python only - no crate, no graph, no setting. Nothing about play, search, training or an encoding
+changes; the new things are keys (a metrics row's `selfplay.single_games`, `eval_yard` / `eval_random`'s
+`single_games`, a pool's `single_games` / `single_uncounted` / `single_machines` and per machine in `by_machine`, the
+`single_games` list in three ack bodies, `single_games` / `uncounted` in `zero.farm_report`'s sources).
+
+**256.2 The hook** (`GamePackage(id_games=...)`, `mtgz.az.single_games`; declared for `mtg`, `mtg_v7` and `mtg_eoe` -
+every game of `mtg`'s rules the engine module registers). zero-core asks it only for a spec that does not chain its
+episodes; the answer is asked of the engine, not read off the spec's text: a game is made from the spec
+(`MtgSpec::parse`: the default format `bo1`, the spellings `"bo1"` / `"bo3"`, every refusal) and its exported state
+names the parsed format (`match.format`, `view.rs`) while `Game.chained` says whether `game_episodes` is on.
+
+| the spec, as the engine reads it | one id is | from |
+|---|---|---|
+| best-of-one (the default; the cube, sealed, EoE, a constructed best-of-one, the yardsticks' bo1) | 1 game | the hook: `match.format == "bo1"` |
+| best-of-three with `game_episodes` (section 121: the Delver, metagame and stew runs) | the episodes its row or record lists: 2 or 3, 1 or 2 with `start_game` 2, an unfinished last game included | zero-core (`chained`): `len(episodes)`; a record's replay refuses a list that is not the match's. The hook is not asked (it would answer None) |
+| best-of-three, one episode the whole match (section 36's limited best-of-three, a constructed one without `game_episodes`) | **not known** | the hook answers None: nothing an id, a row or a record carries says whether the match took two games or three |
+| `team_draft` | **not known** | not declared: an id is a whole draft and its matches |
+
+A count is exact or absent: nothing is estimated and no reader multiplies ids by a ratio. A spec the engine refuses
+raises its refusal (the same game construction zero-core's `chained` does first).
+
+**256.3 The campaign pull's ack** (`mtgz.az.farm_campaign.pull`, section 165 - this repo's own `POST .../ack`): each
+result's credited rows (its file's and its `also` files', by the ids it credited from each) go to zero-core's
+`farm_eval.credited_single_games`, and the ack is `farm_eval.ack_body(cursor, counts)`: `{"cursor", "single_games":
+[[result id, n], ...]}`. A result gets no entry when a credited id is not in its files, a row's record fails its
+digest, or the spec's ids are not known (the table); without any entry the body is the one of before, as it is for a
+coordinator before PROTOCOL rev 30 (which ignores the key). A problem while counting is never the pull's failure. The
+other acks are zero-core's (the farm pool of a run, `farm_h2h`, `eval_pool`) and need only the hook.
+
+**256.4 Not counted, by design.** A best-of-three evaluation on the farm whose rows are not traced (the worker's eval
+row does not carry its match's games; zero-core docs/az.md 82: it needs a row field from the worker, a new worker
+build); best-of-three without `game_episodes`; `team_draft`; a remote host's own self-play (its shard events carry ids
+only); results acked before this change (the coordinator keeps NULL for them; a backfill is its own job).
+
+**Tests.** tests/test_single_games.py (7): the hook is declared for every `mtg` game the engine module registers and
+not for the draft; for `mtg` and `mtg_v7` the engine's best-of-one (default and spelled) is 1, a best-of-three of one
+episode None (limited and constructed), a best-of-three with `game_episodes` its row's episodes and None without them,
+a format the engine refuses raises; `mtg_eoe`'s spec is 1; every preset's self-play and evaluation spec is answered
+as its parsed format says; a campaign pull of traced best-of-one rows acks each complete result's count (a result
+missing an id gets none; a wrong digest or a wrong `games` gives none; a result without `games` leaves the ack of
+before); real Delver best-of-three matches with `game_episodes` - each record's count is the number of games the
+driver's row lists, and a campaign's pull of their self-play records file acks the exact totals, spot check replaying
+them. The farm pool's own round trip on a chained game (ack entries, `single_machines`, `by_machine`) is zero-core's
+tests/test_single_games.py on its toy match (run by this gate's core pytest); its fixture is a toy run of zero-core's
+test directory, so an `mtg` pool round trip is not repeated here.
+
+**Digests.** None moves (no engine, encoding or search change).
+
+**Gates** (on 7ad5dbe9, this section's commit before this note; warm worktrees, beside a live stew). Two tiers,
+because none covers both halves: `optin-core` for the pin (AGENTS.md's tier for a zero-core change with byte-identical
+defaults - the only one that runs zero-core's own tests at the new pin, the checkpoint byte identity against main and
+farm compat; `--baseline-root` a warm worktree of main 790483c5, its module from the artifact cache), then `python` for
+this repo's Python change (its pytest, the run-loop smoke). **GATE PASSED WITH SKIPS optin-core 7ad5dbe978d1 in 883 s**:
+checkpoint_compat identical across both checkouts (3,554 samples each of visits and cq), digest formats = the recorded
+files (constructed 68e6d9334d2fdfdf, eoe d754f4eef3c8adae, driver cab97c01912f7e3f, metagame e2884dfcccf49ebe, pair
+60e0d7de900cef7e, dealt cc0d138ac5c80402), farm compat identical (gates 2 and 3), az 58 and hidden 28 passed, the three
+other games built against this core, core tests 225 passed, core pytest 921 passed in 6 shards (zero-core's
+tests/test_single_games.py among them); the skips: 17 live-run-hazard tests of the core, fenced beside the live run.
+**GATE PASSED WITH SKIPS python 7ad5dbe978d1 in 200 s**: pytest 821 passed in 4 shards and the desktop part (this
+section's 7 among them), the run-loop smoke 16 games, 0 unfinished; the skip: 1 live-run-hazard test, fenced.
+
+**Measured.** Nothing on a live run yet: a run counts from its next start on a commit with this pin (a re-pin), and
+the farm's board shows the counts once such a run's pool acks.
+
+## 257. The stew distils and judges its stews only when wanted: `recipe.distill_every`, `tools/stew.py distil` (branch `feat/stew-distil-on-demand`, 2026-11-23)
+
+**Why** (the user, 2026-11-23, on the first stew's generation 0: 6.7 h of training, 4.9 h of distillation, 6.4 h of
+judging): "distil when we NEED the stew networks to be updated". The flow of a stew is one-directional, so nothing a
+specialist does waits for a stew net:
+
+* a specialist's turn continues its own run from its own newest checkpoint (`turn`: `--iters` = its version g's
+  iteration + `turn_iters`; its version g + 1 = that checkpoint, parent `<spec>@g`);
+* the main stew seeds a specialist once, when it is created (`_new_specialist`: `seeds.<pairing>` or the main stew),
+  and a deck stew is a copy of the main stew once, when its deck joins (`_new_deck_stew`);
+* the stall rule (251) compares a specialist with its own earlier version (`judge.window_base`: its trained versions).
+
+Distillation only reads the specialists (teachers = their version g + 1, rows = their turn's shards) and the stews'
+own earlier versions (warm start, the retention teacher). So a generation may go without it and the specialists
+improve exactly as before; only the stews, and the numbers measured with them (arms A and M: the distillation gap,
+main - deck, the candidates' field rate under the stews), are older.
+
+**The setting.** `recipe.distill_every` (default 1: the five phases every generation, state, sources, jobs and
+reports as before, key for key):
+
+* N > 1: at the end of generation g's `train` the stews are distilled and judged (`distil_decks`, `judge_deck_gap`,
+  `distil_main`, `judge`) once N turns have been trained since the newest main stew (g + 1 - its version >= N). The
+  count starts at the newest main stew, whatever made it: a new stew with N = 3 distils in generations 2, 5, 8 (main
+  v3, v6, v9); a stew switched to N = 3 with main v2 next distils in generation 4 (v5); a distillation asked for
+  restarts it.
+* 0 or `"never"`: never by itself, only when asked for.
+
+**A generation without distillation** is `train` -> `judge_specialists` -> the next generation's `train`.
+`judge_specialists` (a sixth phase name, `config.SKIP_PHASE`; `hold_after` and `step` take it) is the judging that
+needs no stew net:
+
+* the stall tests of 251, exactly as `judge_deck_gap` plays them (same jobs `W.<a>-<b>.<k>`, same extension, same
+  decision, `stall_parts` and `stall_log`): the rule keeps its own cadence - a specialist is tested after every turn
+  it trains (from its `window`-th: with the default window 2 its first test is in generation 1, `judge_deck_gap@1` or
+  `judge_specialists@1`), stalls and sits out whether or not the stews are distilled;
+* `recipe.judge.between` (default `[]`) adds `"gen"` (each specialist's version g + 1 against g, the `G` jobs) and
+  `"matchup"` (arm B: the matchup table and the candidates' field rate under the specialists);
+* the generation's report (training, the stall table, what was judged, the stews block below). With no stall rule and
+  nothing in `between` the phase plays nothing and only writes the report.
+
+**Numbering.** Generation numbers stay the trained turns: a specialist has every version 0, 1, 2, ... A stew net has
+a version g + 1 only when generation g distilled (`nets/main/gen_003.pt` is made by generation 2, as before); the
+numbers between do not exist. `State.base(name, g)` is "the stew of generation g": the newest version at or before g.
+Every reader of a stew version, and what it does across a gap:
+
+| reader | reads | across a gap |
+|---|---|---|
+| `sources.deck_sources` (student init) | deck stew v g | `base`: its newest version; the version's `parents` names it |
+| `sources.main_sources` (student init, the retention teacher) | main v g | `base`: the newest main |
+| `sources.main_sources` (the cells' teachers) | deck stews v g + 1 | made by the same generation's `distil_decks`: always there |
+| `sources.*` (specialist teachers), `snapshot` | specialists v g, v g + 1 | every generation has them: the newest version and the newest `distill_iters` iterations of generation g's turn, as in any generation |
+| `snapshot`, a specialist that sat out | the snapshot of its last turn (`rows.<r>`) | its last turn's generation may have none: the rows are taken from its run then (recorded `turn_of`); an older turn's snapshot is not used in its place |
+| `judge` arms A and M | deck stews / main v g + 1 | only planned in a generation that distils |
+| `judge` gen over gen (G), arm B, the stall tests (W) | specialists only | unchanged (G stays one turn: v g + 1 against v g) |
+| `_new_deck_stew` (add-deck) | main v g | a copy of the newest main, numbered as it (`deck:<X>` v k, parent `main@k`) |
+| `_new_specialist` (add-deck) | main v g (its seed) | the newest main; the specialist's first version is still v g |
+| `write_report`, `status` | versions g, g + 1; the latest | a stew's absent version is simply not listed; the new block says so |
+
+There is no other reader: nothing outside `mtgz/stew` and `tools/stew.py` reads a stew's state on main (no dashboard
+or publisher yet).
+
+**On demand.** `python tools/stew.py distil DIR` writes `DIR/DISTIL` (`--cancel` removes it); the recipe is not
+touched. A run of the stew - live or the next one started - takes it at a seam and moves it to `DISTIL.old`:
+
+* at the end of a `train` phase: that generation distils, whatever `distill_every` says (a request written while a
+  turn is being trained waits for the generation's turns to finish, as STOP and PAUSE wait for a safe point);
+* at a generation's start, when no turn of it has begun and the generation before did not distil (a stopped stew
+  standing at `train@g`, or a run coming out of `judge_specialists@(g-1)`): the stew goes back to
+  `distil_decks@(g-1)` and runs that generation's four stew phases before generation g's turns - no turn is trained
+  first, the stall tests already played are reused (same job hashes) and logged once. A deck pending for generation g
+  joins after it, on the main stew just made.
+
+It is honoured once (the request's time is recorded in state.json `distil_log`; a file left by a kill between the
+state's save and the file's move is recognized and moved away). With `distill_every` 1 a request changes nothing.
+
+**What shows it.** `status` and `plan`: a `distillation:` line (the next one: "after generation 8's turns (main v9;
+every 3 turns, newest main v6)", "ASKED FOR ...", "only when asked for ...", "under way: ...") and, when versions are
+missing or the setting is not 1, `stew versions: main v0 v3 v6 (2 turn(s) behind the specialists' v8); the deck stews
+the same` (a deck stew with other versions on its own line); `plan` at `train` also says which phase follows these
+turns and why. The report of every generation has a `stews` block (`reports/gen_NNN.json`; "The stews" in the .md):
+whether this generation distilled and why, every stew's versions, the next distillation. state.json `distil_log`
+keeps each seam's decision (`round`, `due`, `why`, the request taken, `rewound`). A stew that distils every
+generation and always has gets none of this in its state or reports.
+
+**Unchanged at 1** (the default): the phase order, state.json's keys, the sources files, the judge jobs and their
+hashes, the reports. Three things differ in words only: `status` and `plan` print the `distillation:` line, and
+`plan` for `judge_deck_gap` now counts the stall tests' jobs it had left out.
+
+**Switching a live stew** (not done here; the first stew is switched only when the owner and its session agree): the
+recipe is read when `run` starts, and the old code refuses the unknown key, so the key goes into stew.json at the
+re-pin onto a commit with this section - stop the stew at any safe point (PAUSE), re-pin, add
+`"distill_every": N` (and `judge.between` if wanted) to `recipe`, remove PAUSE, run. Whatever phase it stands in is
+finished as before; the first decision is the next end of `train`. Do not go back to an older commit while the stew
+stands in `judge_specialists`. On the first stew's generation-0 timings (6.7 h training, 4.9 h distillation, 6.4 h
+judging = 18.0 h; its recipe has no stall rule) a generation without distillation is the 6.7 h of training: 11.3 h
+saved each time, e.g. N = 3 -> 31.4 h per three generations instead of 54.0 h (10.5 h a generation, 1.7 times the
+turns per day). `between: ["gen"]` gives back about a fifth of the judging (600 of generation 0's 3,000 matches); a
+stall rule its tests (200 to 600 matches a specialist that trained).
+
+**Left for the owner.** (1) The distillation of a generation after a gap uses the newest `distill_iters` iterations
+of the newest turn only, as every generation does; the turns between contribute through the teacher, not their rows.
+More rows per distillation is `distill_iters` (the runs keep `keep_data` iterations). (2) The open stew branches
+(`feat/stew-deck-arms`, `feat/stew-judge-farm`) plan judge jobs too: at their merge, arm A / M jobs must stay inside
+the generations that distil and anything they add to `judge_deck_gap` that needs no stew belongs in
+`judge_specialists` as well.
+
+**Tests** (`tests/test_stew_distil.py`, on test_stew.py's fakes; 13): the default over two generations leaves no
+trace (and takes a request without changing the cycle); the config's values and refusals; N = 3 over six generations
+(the phase sequence, versions 0 / 3 / 6, warm starts, teachers, rows, parents, the retention teacher, judge jobs only
+where the stews are, reports, `distil_log`, `status`, `plan`); `between`; `never` + a request written during a turn,
+honoured once, the stale file, `--cancel`; a request at a generation's start (the generation before distilled, no turn
+trained again, stall tests not replayed, one log entry); the stall rule's first test at window 2 in
+`judge_specialists@1`; a stalled specialist across a gap (sits out, its rows from its run, then the snapshot reused);
+add-deck with the newest main stew three generations old, and with a request at the same start; a hold after
+`judge_specialists`; `judge_specialists` interrupted mid-extension and resumed; PAUSE and a crash around a
+distillation asked for, a request then STOP inside a turn. tests/test_stew.py is unchanged and passes.
+
+## 258. No local burst at a trainer's start, and the torch worker's out-of-memory says which memory (zero-core pin c10104d -> 9538e15, docs/az.md 83 + 84; branch `feat/pin-pool-live-start`, 2026-11-24)
+
+**Why.** The first stew's specialists run with `selfplay_local` 0 (the desktop plays its self-play only through the
+farm), but every trainer start - each specialist turn, each re-pin - played a full local burst at `games`' concurrency
+until the farm's first game was accepted (10-25 minutes: the generation's export and registration, the coordinator's
+first lease, the worker's pack, the first best-of-three match), on the GPU the farm's own worker on the desktop wanted,
+and the trainer then kept that memory (zero-core docs/az.md 84). Separately the farm's torch worker reported "CUDA out
+of memory" with most of the card free when its Windows job object hit its commit limit (docs/az.md 83).
+
+**258.1 The pin.** `third_party/zero-core` c10104d -> 9538e15 (`fix/pool-live-start`: main c10104d + the run setting
+`pool_live_start` (az.md 84) + a merge of `fix/torch-worker-1124` (az.md 83)). What changes for a run of this package:
+nothing unless its config sets `pool_live_start` true (default false: `Pool.live` exactly as before); the torch
+worker's fatal error on an out-of-memory now names host or device memory (`host_memory`, `oom_note`) - its message
+only, no game, row or result changes. `crates/worker/src/run_settings.json` gains the trainer-class entry
+`pool_live_start`, so the worker build's Rust inputs move and this commit needs its own farm release.
+
+**258.2 Using it.** In a specialist's or run's `config.json` (after a re-pin onto this commit or later):
+`"pool_live_start": true` beside `"selfplay_local": 0`. The first stew's specialists get it at their re-pin onto this
+release (the owner's go, 2026-11-23).
+
+**Tests and gates.** zero-core: tests/test_farm_pool.py `test_pool_live_start_plays_no_burst_while_the_farm_starts`
+(new) and `test_selfplay_local_0_leaves_the_games_to_a_delivering_farm` (unchanged, the default); the whole zero-core
+suite on 9538e15; the worker crate's classify tests. This repo: the optin-core and python gates on this commit (results
+below when they finish). **Measured**: not yet - the first stew's generation-2 specialist turns.
+
+## 259. Best-of-three matches in the game database: each game a row, its game number and each seat's sideboard plan (`tools/gamedb.py`, docs/gamedb.md "Best-of-three matches"; branch `feat/gamedb-bo3`, 2026-11-24)
+
+**Why.** The Delver mirror's dealt self-play and the stew's specialists play best-of-three with one episode per game
+(ENGINE.md 121): each match is one chained contest record (zero-core records/1, episode boundaries `{"next": seat|null}`
+in its steps). The game database (187, 190) skipped them ("chained contest(s) ... NOT replayed"), so a stew's
+self-play was not in it at all. The user (2026-11-24): "Database should record what game they're in and what
+sideboard plans were."
+
+**259.1 What.** `gamedb ingest` replays a chained contest game by game (`replay_match`; light and full as a single
+game, the whole match sampled by its match id) into one `games` row per game, with new columns: `match_id` (the
+record's id), `game_no` (the engine's game number), `match_games`, `match_winner`, `match_result` ('2-1'),
+`pre_wins0/1` (game wins before the game), and per seat `deckP_60` (the 60 as played: the match block of the state at
+the game's end), `deckP_in` / `deckP_out` ('N Card' against the seat's main), `deckP_mode` (`main` / `dealt` / `table` /
+`chosen`) and `deckP_dealt` - those two from the engine's own best-of-three game log (168.2), switched on to a temporary
+file for the match's replay only and checked against the match block's 60s and wins. A game's `game_id` is blake2b over
+`'<match_id>|game|<k>'`. `events` gain `game_no`; a game's events are its episode's steps, its sideboarding's `Sideboard`
+choices first (no turn or step: the state there shows the last game's board). combo_stats' Reader and the Bauble
+Reader are new per game, fed its own steps only (no sideboarding step), finished at its end; a later game's Oracle count
+is its own 60's. Views: `game_results` gains the match and per-seat plan columns (`deck_mode`, `dealt`, `sb_in`,
+`sb_out`, `wins_before`, `match_outcome`), `casts` `game_no` and `match_id`. `prune` keeps or drops a match whole.
+
+**259.2 The checks.** Every boundary replays as recorded: a game ended by the rules has no conceding seat and vice
+versa, `next_episode` continues the match exactly at each boundary and ends it after the last game with the record's
+result; the record's `episodes`, when it has them, per game. The farm's and the local driver's records carry no
+`episodes` and no boundary after the last game: a last game the record leaves in progress was conceded, by the seat
+whose concession ends the match with the record's result - tried both ways on the engine, exactly one must fit (not
+always the match's loser: a match 0-1 after a drawn game 2 ends drawn when game 3's loser P1 concedes - game 810 of the
+first stew's Delver-mirror iteration 35, which the first version of this code refused).
+
+**259.3 No new format.** The new columns are additive: a database of `mtgz-gamedb/2` reads its older files with the
+columns NULL, and `connect` reads them as single games (`game_no` 1, `match_id` the game's id, `match_games` 1,
+`match_winner` its winner). A unit an earlier gamedb ingested with `chained_skipped` is ingested again by the next
+`ingest`. `--engine-checkout` now passes `--iters` on (it ingested the other engine's every iteration). A publisher
+replay of a whole match (zero-replay/1 with `games`) is still indexed without its games.
+
+**259.4 Measured** (read-only, a scratch database): the first stew's Delver-mirror specialist
+(`spec-izzet_delver_8016541-izzet_delver_8016541`), iterations 63-64 (records of main 66288d93's engine, ingested
+through `--engine-checkout` with this gamedb), all in full: 1,732 matches -> 4,317 games (1,732 game 1s, 1,732 game 2s,
+853 game 3s), 1,385,243 events, ~32 s wall on 6 processes (4-7 CPU-ms a game). Matches 2-0 456, 0-2 423, 2-1 422, 1-2 423,
+three-game draws and 2-0 / 0-2 after a drawn game 8. Dealt seats: both 1,264 matches, one 425, none 43 (the spec's
+p 0.85 per seat). In games 2 and 3 a dealt seat brings in 7.56 cards on average (169 + 87 of 4,385 dealt seats got the
+main back); every undealt seat sideboards by the choice table (`table`, v0048) and played the main 60 in all 785 of its
+games 2 and 3 (no seat's mode is `chosen` in this run). Pyroblast / Hydroblast casts appear in games 2 and 3 only (they
+are sideboard cards), all by dealt seats: game 2 685 Pyroblast / 452 Hydroblast, game 3 346 / 215; their targets'
+colours (the card IR's) make 152 + 84 casts in game 2 and 68 + 33 in game 3 a no-op (the wrong colour).
+
+**Tests.** tests/test_gamedb_bo3.py (new): random-move Delver mirror matches (dealt per seat, random concessions,
+`episodes` in some records) recorded as the drivers record a chained contest: the games split with `game_no` 1..k and the
+id scheme, each game's winner and wins before it, the sideboard columns equal to the engine's 60s at each game's end
+against the main, `dealt` exactly for the seats that made no sideboarding decision (and `chosen` for those that did),
+events tagged with their game (sideboarding choices only in games 2-3, without a turn), the Bauble Reader's actions inside
+their game, light rows equal to full rows, ingest idempotent (a second ingest, `--redo`, a state with `chained_skipped`),
+an older database's files read as single games, a match whose boundary is falsified fails loudly. The existing gamedb
+tests pass unchanged. Gate: python tier (below).
+
+## 260. Sideboarding health in every stew report: the choice tables, play by game number and deck mode, the colour-conditional answers' aim, plan vs no plan (`mtgz/stew/sbhealth.py`, `recipe.sb_health`, `recipe.judge.plan_arm`; branch `feat/stew-sb-health`, 2026-11-24)
+
+**Why.** The stew's specialists learn sideboarding pb3's way (240): 85% of post-board seats are dealt a random 60 of
+their 75 and the rest play the per-pairing matchup model's choice table. On the first stew the Delver-mirror
+specialist's tables have been all main in every context since its first version, while a forced A/B of pb3's own table
+against the all-main table on that specialist's net scored 55.7% +- 2.5 for pb3's plan, and ~20-27% of its Pyroblast /
+Hydroblast casts target the wrong colour (the spell does nothing). This is fix "C" of the sideboarding plan: standing
+numbers that every generation's report shows, so the later fixes (exploring sideboard plans, dealing decks near
+candidate plans) are judged by them.
+
+**260.1 What the section holds** (`sbhealth.section`, per specialist, at the generation's version: the newest matchup
+version at or before its version g + 1's iteration; play and card use over the window of its newest `iters`
+iterations, default `recipe.turn_iters`):
+* **Choice tables**: per deck of the pairing, the newest version's state (`all main`: the main 60 in all 24 contexts;
+  `no table`: the version published none, its seats choose by search; `boards`), its **streak** (consecutive versions,
+  newest first, in that state), the swaps per context (min / mean / max), each card's mean copies in / out and the most
+  common 60s as changes against the main.
+* **Play by game and deck mode**: per deck, game number and mode (`main` / `dealt` / `table` / `chosen`) the seats,
+  their mean score and the mean cards brought in - from the game database (259) when it holds the window's
+  iterations, else from the run's own best-of-three game log (`<run>/games/*.jsonl`, local self-play only; the source is
+  named in the table).
+* **Card use**: every cast of a colour-conditional answer - a spell whose every mode is `only_if HasColor` in the card
+  IR (`conditional_answers`: Pyroblast, Hydroblast; Red / Blue Elemental Blast when the pools carry them) - per casting
+  deck and game number: right colour / **wrong colour** (the target lacks the colour the chosen mode needs; a land is
+  colourless) / unknown / no target, and the counter mode's share (the mode whose effect is `CounterSpell`). The target
+  is the first `target` event after the cast and before the next cast, activation or trigger; the mode its `mode N`
+  line. Colours come from the IR printings (`colour_map`): face colours or colour indicator, else the mana cost's
+  coloured symbols; a split card's name its faces' together (CR 709.4) and each face its own; a double-faced card's name
+  its front's (CR 712.8a), its back face's name its own; tokens as their creating effect prints them (Cori-Steel
+  Cutter's Monk is white, Tamiyo's Clue colourless). A name the IR does not know, or knows with two different colours,
+  is **unknown**, counted apart, never guessed. Card use needs the database: a run not ingested says "not ingested"
+  (and why) in the table and as an alert, never a zero.
+* **Reference** (`sbhealth.REFERENCE`, the maintainer's notes blast_targeting_pb3_2026-11-16 and
+  sideboard_play_analysis_2026-11-15): the Delver best-of-three lineage's do-nothing casts (wrong colour or a land) -
+  pb2 at iteration 96: Pyroblast 32%, Hydroblast 37%; pb3 at 88: 15%, 13% - and counter-mode shares (pb2 12% / 5%, pb3
+  20% / 20%), shown beside each card's numbers; each rate's level is `pb3-like` (at or below pb3's), `pb2-like` (at or
+  above pb2's) or between. The user's hypothesis, supported there: pb3's matchup model found a signal at once because
+  pb2 had practised the sideboard cards on dealt decks first (dealt p 0.5, swaps [1, 8], 166 iterations); the stew's
+  mirror was seeded from pb1@262 and skipped that stage - so the misaim rate is the matchup model's readiness signal.
+* **Alerts**: a deck's table all main for `all_main_versions` (2) or more consecutive versions; a card's wrong-colour
+  rate above its line over at least `min_casts` (30) casts - `misaim_alert` 'reference' (default: the pb2 rate, the
+  fallback 15% for a card without a reference) or one rate for every card; card use not ingested. Alerts head the
+  section.
+
+**260.2 Options.** `recipe.sb_health` (default true; false: off - the report and `status` exactly as before):
+{`iters`, `misaim_alert`, `misaim_fallback`, `min_casts`, `all_main_versions`, `gamedb` (the databases' root; null:
+tools/gamedb.py's)}. The section never fails the stew loop: a missing or failing database or log is said in the
+section (`Stew.sb_health` catches everything). A database is used only when its `state.json` exists and holds no
+iteration past the run's newest checkpoint + 1 (a database of another run of the same name - the fakes' runs share the
+live specialists' names - is refused as not ingested). `tools/stew.py status` adds one line per specialist: its newest
+table's state and streak per deck (no database read).
+
+**260.3 Plan vs no plan** (`recipe.judge.plan_arm`, default false: the judging's cost unchanged; `plan_matches` 200, a
+multiple of 4). In `judge_deck_gap` and `judge_specialists`, per specialist that trained this round (version g + 1 not
+`skipped`) with a choice table: its version g + 1 net on both seats, one seat its newest table (the plan), the other the
+all-main table of the same 75 (`sbhealth.all_main_table`: the same list and contexts, the main 60 in each).
+`judge.plan_arm_jobs` (ids `P.`; the stew's job hashing, result reuse and records like every judge job):
+* a **mirror**: post-board only (`start_game` 2, no `chooser` key - the engine refuses one there, 130), two jobs of
+  `plan_matches / 2` on one deal seed with the plan in seat 0 and in seat 1 (paired) -> the plan side's score +- se and
+  Elo (`gen_stats` over the pairs);
+* **two different 75s** (the engine refuses `start_game` 2 there, 147.4): an arm per deck X with a table - X's table
+  against X all main on the same deals (game 1, both mains, is the same match in both jobs), the other deck Y on its own
+  newest table (an all-main table when it has none: `main_only_table`), both orientations x both game-1 choosers,
+  `plan_matches / 4` a job -> X's match score with its table minus all main, paired +- se.
+
+The tables go on the seats as `decks.pN_table` (each checked against its seat's 75). The report's "Plan vs no plan"
+table lists the arms (`sbhealth.plan_stats`).
+
+**260.4 Tests** (`tests/test_stew_sbhealth.py`, fakes, no process): table stats and streaks from synthetic mirror and
+two-75 versions (a version without a table), the alerts (all main, misaim against the reference and a numeric line,
+min casts, not ingested), the reference values, the colour map (split, double-faced, tokens, two sources disagreeing)
+and the classification, card-use counting per game number with the counter share, the real IR's blasts, the game-log
+fallback and the no-log / no-database notes, a database of another run refused, the plan arm's jobs (a mirror: tables
+on the right seats, `start_game` 2, no chooser, one seed, the engine's spec check; two 75s: plan / none on common
+deals, the chooser kept, Y's fixed table; a table of the wrong 75 refused), the plan statistics, the section's
+Markdown, the options and the config's checks, the orchestrator's report with the plan arm on the fakes, and
+`sb_health` false (no section, no `P.` job, no status line).
+
+**260.5 Measured: the first stew, generation 2** (read-only: the section computed against the stew's state, its three
+specialist runs' matchup versions and their game databases, iterations 33-64 for the mirror - it sat out generation 2
+- and 65-96 for the others, all ingested; 2.7 s). Alerts:
+* the Delver mirror's table all main for 3 consecutive versions (v0016-v0048, every version it has);
+* Sneak and Show's table all main for 4 consecutive versions (v0016-v0064) in the Sneak specialist;
+* Delver's Hydroblast against Doomsday wrong colour in 98.1% of 1,273 casts (Doomsday has no red: Hydroblast is a
+  dead card there; the dealt 60s carry it);
+* Delver's Pyroblast against Sneak and Show 33.2% of 7,293 (pb2-like), Hydroblast 46.5% of 4,561 (pb2-like).
+
+The mirror: Pyroblast 25.7% wrong (14,587 casts, counter mode 24.1%), Hydroblast 20.2% (9,846; 20.9%) - between pb3
+and pb2. Against Doomsday Delver's Pyroblast is at 17.6% (counter 38.1%). Play: in the mirror the table seats (all
+main) score 63.9% in game 2 and 63.0% in game 3 against the dealt seats' 47.5% (7.5 cards in): a random dealt 60 is
+the weaker deck. The Doomsday and Sneak specialists' tables board 3-4 cards per context (Delver: Force of Negation in
+for Wasteland / Unholy Heat; Doomsday: Murktide and Flusterstorm in for Edge of Autumn and Lion's Eye Diamond).
+
+**260.6 Gate.** Python only (tier `python`).
+
+## 261. Dealt decks around the seat's choice table: `dealt_decks.around` (fix B of the stew's sideboarding plan; branch `feat/dealt-around`, 2026-11-24)
+
+Branch `feat/dealt-around` from main 06d04fd0 (260); zero-core pinned at 9538e15, unchanged. (Section number: the next
+free after 260 on 2026-11-24, claimed in the maintainer's thread notes.)
+
+**Why** (measured: 260.5, the first stew's sideboarding health; 168, 240 for the method). In pb3-style sideboarding a
+share p of the seats is dealt a random 60 of its 75 (154, 168.1) - today `swaps` one-for-one swaps away from the
+deck's MAIN, uniform over the range - and the other seats play the matchup model's choice table. In the first stew (p
+0.85, swaps [0, 15]) the dealt seats average 7.5 random swaps and win 47.5% against 64% for the table seats (all main):
+random 60s are junk decks, so the model learns that boarding is bad and the tables stay all main, and the dealt seats
+practise dead cards (Hydroblast against Doomsday wasted in 98% of its casts: Doomsday has no red). pb2, which taught
+the net to play the sideboard cards before pb3's model found a signal, dealt p 0.5 with swaps [1, 8]. Fix B: deal
+small perturbations of the seat's CURRENT PLAN - the 60 its table picks for the context - instead of the main.
+
+### 261.1 The option (engine)
+
+`"dealt_decks": {"p", "swaps": [lo, hi], "per_seat", "around": "main" | "table"}` (`DealtDecks::around`,
+`DealtAround`; `az/mod.rs`).
+
+* **`"main"`** (the default; the key left out): 154's deal exactly - every existing spec, digest and game log line is
+  what it was (the game log's spec line writes `"around"` only for `"table"`).
+* **`"table"`**: at each deal (`MtgAz::deal_dealt_deck`, the dealt seat's sideboarding before game 2 or 3) the BASE is
+  the 60 the seat's choice table picks for the deal's context - `table_action`'s context for a deciding seat (168.3):
+  the next game, whether the dealt seat sideboards first (CR 103.1: it is the next game's chooser), its game wins less
+  the other's, whether the other seat is dealt (`MtgAz::dealt_base`). A seat without a table (no table in the spec for
+  its deck, a pb3 table that does not fit its 75) has its registered main as the base. Then the 60 is dealt from
+  `ConstructedPrior::dealt` of the seat's 75 with the base as its main (`dealt_prior_around`): uniform over the swap
+  counts lo..=hi COUNTED FROM THE BASE, then uniform over the 60s of the 75 with that count - 154's sampler and its
+  exact table draws unchanged, only the main replaced by the base (each swap one copy out of the base's 60, one copy in
+  from the 75 less it; the copy counts and the 75 respected by the prior's slots). A base equal to the registered main
+  gives the very prior `set_dealt` made (no cache key of its own), so `"around": "table"` with no table anywhere plays
+  byte for byte as `"main"` (tested).
+* **Refusals**: `around` other than the two strings (case included) is refused loudly ("dealt_decks.around ...");
+  `"table"` without any table for a seat's deck is NOT an error (its base is the main). The range is checked against
+  each seat's sideboard as before; the base's complement in the 75 has the sideboard's size, so the range fits it too.
+* **Metagame / pairing specs**: `Metagame::pair_json` copies `dealt_decks` as it is, so `around` passes to each
+  pairing's fixed spec (176's lockstep holds: the fuzz's `meta_lockstep` compares both). `MtgSpec::eval_json` and
+  `evaldecks.eval_spec` drop `dealt_decks`, `around` with it.
+
+**State**: `MatchState::dealt_around` (None without `"table"`): the range, each dealt seat's registered main and the
+prior of each dealt seat's NEXT game's 60, from its deal until that game begins. `next_game` makes it the seat's
+`deck_priors` entry, so in a game the other player's worlds deal the dealt 60 from the prior around that game's base,
+and between the games `deal_constructed_between` deals the last game's 60 from `deck_priors` (the last game's base) and
+a dealt first sideboarder's next 60 from `dealt_around.next` (the next game's base). Classified Derived in the
+public-state gate: a function of the spec (its range and tables) and of the match's public course, the same in every
+world, never encoded.
+
+**The K-sample deal's cache** (102.8): its requests were keyed by the seat and what the viewer saw, not by the prior -
+one prior per seat per match until now. A seat dealt around its table has a prior per base, so `DeckPrior::cache_key`
+(0 by default) is mixed into `DealCache::key` when non-zero: `ConstructedPrior::with_cache_key(base)` for a base other
+than the main. Every other prior's key is 0, so every other deal's cache key and K decks are what they were. (The first
+run of this section's world test caught the missing override: the world's next 60 came 8 swaps from the next base -
+the K decks of an earlier base's request.)
+
+### 261.2 Information (154.2's rules, unchanged)
+
+* Public: which seats are dealt (154, 168.1) and the tables (the spec's, as in 168.3: a table is never encoded); so the
+  base is as public as the table - every world computes the same base from the same context.
+* Private: the deal itself, `KEY_DEALT` of the dealt seat with its 60's copies, `HIDDEN` (the same number of keys) for
+  the other observer. `determinize` reseeds `dealt_seed` in every world (`reseed_dealt`, unchanged).
+* The other player's worlds deal the dealt seat's 60s from the prior around the same base, untilted (154.2: a dealt 60
+  is no policy's choice, so the prior's posterior is exact). The aux `deck` target stays empty against a dealt 60.
+
+### 261.3 The matchup model's belief about a dealt opponent (`mtgz/az/matchup.py`)
+
+168.3's choice table scores a 60 against worlds of the other seat's next 60: a choosing opponent's from its
+constructed prior, a DEALT opponent's (`opp_dealt` 1) from the dealt prior. With `"around": "table"` the dealt
+opponent's 60 is dealt around ITS OWN table's choice for ITS context: the same game, the other sideboarding position
+(it sideboards first exactly when the decider does not), the opposite lead, and its own `opp_dealt` 0 (the decider,
+choosing, is not dealt) - `opponent_context`. The tables that will be played together are one version's, so the
+opponent's base is its choice in the version being computed. Its `opp_dealt` 0 contexts depend on no dealt belief, so
+the job solves every deck's `opp_dealt` 0 contexts first, then the `opp_dealt` 1 contexts against
+`sample_around(copies, base, main, lo, hi, N)` - `sample_prior` (exact big-integer draws, 168.3) with the base as its
+main, minus the registered main (the model's inputs are deltas from the main). Exact: the engine's distribution, no
+approximation (`choice_table` and `pair_choice_tables` with `around`, read from the run's spec by `dealt_around`;
+`_mirror_version` / `_pair_version` record `"dealt_around": "table"` in the version when so). `"main"`: the code path,
+its random draws and its tables unchanged (tested equal).
+
+### 261.4 Presets and helpers (no default changed)
+
+`decklists._dealt` and `mirror_bo3_spec` write `around` when given; `pair_varied_specs(..., around=None)` and
+`pair_varied_settings(..., dealt_decks=PAIR_DEALT, around=None)` set it on request (`DEALT_AROUND`: "main", "table");
+`PAIR_DEALT` and every preset are what they were (tested). A stew sets it through `recipe.spec_extra` (copied over the
+specialists' spec as it is), e.g. `"spec_extra": {"dealt_decks": {"p": 0.5, "swaps": [1, 4], "per_seat": true,
+"around": "table"}}`.
+
+### 261.5 The farm worker and the fuzz
+
+The release worker plays the engine crate, so it deals exactly as here with no code of its own; the gate's farm-compat
+step (the Delver dealt preset: around the main) is unchanged. `FUZZ_POOL=meta_pair` (240.6) now deals around the
+tables in half its matches (`(seed / 9) % 2 == 1`, every combination of the three ranges and the tables): every dealt
+60 - in the real match and in every world of the other player (the game's, between games the last and the next) - is
+checked within the range from its base, computed by the harness from the match's course (`dealt_base_vs`,
+`lead_before`: not the engine's `dealt_base`); the lockstep with the pairing's fixed spec covers `around`; with 100
+matches or more some dealt 60 must have been checked around a table (`dealt_around_table`). The worker's fuzz runs the
+same harness.
+
+### 261.6 Tests and digests
+
+* **Engine** (`engine/tests/dealt_around.rs` in `misc_suite`, 4 tests): `around_is_main_or_table_and_anything_else_is_refused`
+  (the parse, five refused values, no table not an error, `pair_json` carries it, `eval_json` drops it);
+  `around_main_and_around_table_without_tables_are_the_old_deal_byte_for_byte` (every step's action, keys and decks
+  equal to the spec without the key - fixed two-75 and metagame specs, three ranges, one and two dealt seats);
+  `a_dealt_60_is_within_the_range_of_its_tables_choice_for_the_context` (Delver-Doomsday metagame, p 0.7, swaps [1, 4]:
+  162 dealt 60s with both tables, 163 with Delver's only, every one within [1, 4] of its base - computed by the test -, the counts ~uniform
+  (42 / 44 / 37 / 39 of 162), 78 of them more than 4 swaps from the main, 23 contexts; a deck without a table dealt
+  around its main); `the_other_players_worlds_deal_around_the_same_base_and_key_the_deal_hidden` (one dealt seat with
+  seat tables: the deal's keys its 60 exactly, `HIDDEN` in the other player's world and in full in its own; 1,128
+  in-game worlds, 58 last 60s and 38 next 60s between games within [1, 3] of their bases; 1,186 of 1,186 worlds
+  reseeded the dealt seed).
+* **Python** (`tests/test_dealt_around.py`, 5 tests): the helpers write `around` only when asked (presets, `PAIR_DEALT`
+  unchanged; the engine parses and refuses); **the sampler against the engine's deals on a fixed context**: the Delver
+  mirror post-sideboard, p 1, swaps [1, 4], around pb3's one table, 3,000 matches through the bindings with the game
+  log on: the game-2 deals of the context (2, first, lead -1, opp dealt) - every one within [1, 4] of its base, the swap
+  counts uniform, every entry's mean copies equal to `sample_around`'s 20,000 worlds within 5 standard errors (and
+  away from the main's); the game log's deal contexts of a dealt opponent are `opponent_context` of the choosing seat's;
+  the mirror's and the pair's tables draw their `opp_dealt` 1 worlds around exactly the other deck's `opp_dealt` 0
+  choices for `opponent_context` (one world set per distinct base), and `around` "main" gives the old tables exactly.
+* **Digests: every existing one EQUAL** (no spec of theirs has `around`): the gates below. **New**:
+  `digest_formats.rs::pair_around_digests`, `tests/data/digests_pair_around.txt` - the pair digest's specs dealing
+  around the tables: the preset's pairing with a table per deck (20 matches), the Delver mirror (10) and the fixed two-75
+  spec with its seat tables (10): combined **abf27a7e8f5bf50e** (recorded with `DIGEST_WRITE=1` for this test alone,
+  re-run equal). `gate.py`'s `digest-formats` step now expects six lines and "6 passed" (`tests/test_gate.py`).
+
+### 261.7 The CPU smoke
+
+`python -m mtgz.az.run --run <scratch> --preset legacy-pair-bo3-varied-smoke --spec <pair_varied_specs(Delver,
+Doomsday, forced_find_p=1.0, dealt_decks={"p": 0.85, "swaps": [1, 4], "per_seat": true}, around="table")> --iters 4
+--matchup-table-min-gain -10 --matchup-swap-z 0` (the guard and the shrinkage off so that the tiny network's tables
+leave the main): iterations 1-3 self-played without tables (48 matches), the retrains published v0002 and v0003 with
+two tables each and `"dealt_around": "table"`, and iteration 4 self-played with v0002's (the spec lines carry
+`"around": "table"` and `"tables": ["v0002", "v0002"]`). In iteration 4 every one of the 56 dealt 60s (games 2 and 3;
+all 16 matches happened to deal both seats - the logged dealt flags are each seed's `dealt_seats`, recomputed
+independently: 64 of 64 matches; P(both) 0.72 a match) is within [1, 4] swaps of its deck's v0002 choice for the
+deal's context (1: 11, 2: 17, 3: 14, 4: 14), every base differs from the main, and the dealt 60s are 7-13 swaps from
+the main - the deal follows the plan, not the main. Read from the run's game log against the versions' tables by a
+script outside the repo.
+
+### 261.8 Gates (warm pool; docs only after 64bb9abf)
+
+* `python tools/gate.py suite --fuzz-pools default,default+hidden,delver_dealt,meta_pair` on b6e6b064: **GATE PASSED
+  suite b6e6b0645b81 in 726s** - the full engine suite 2,974 passed (24 binaries); the sharded fuzz, 2,000 games each
+  from seed 0: the default pool (100 matches), the default pool with hidden decklists, `delver_dealt` (100 matches, 100
+  post-sideboard), `meta_pair` (100 matches, 100 post-sideboard; the around-table matches among them). (Its first run,
+  on ddfcc33a, failed to build: `dealt_decks.rs`'s `DealtDecks` literal lacked `around` - b6e6b064.) A by-hand `meta_pair`
+  run before it: 90 dealt 60s checked around a table in its 100 whole matches.
+* `python tools/gate.py engine --tested-sha b6e6b0645b81 --expect-digest 5a09242cf4f2cbab --expect-digest0
+  be0626d4b97cebae --offload mac` on 64bb9abf: **GATE PASSED engine 64bb9abfc564 in 343s** - full 5a09242cf4f2cbab and
+  encoding-free be0626d4b97cebae (= main's, 254.8), digest formats constructed 68e6d9334d2fdfdf, eoe d754f4eef3c8adae,
+  driver cab97c01912f7e3f, metagame e2884dfcccf49ebe, pair 60e0d7de900cef7e (each = main's recorded file, unchanged),
+  pair_around abf27a7e8f5bf50e (new), dealt cc0d138ac5c80402 (unchanged); farm compat identical (gate 2: 6 games, 2,468
+  rows, 150 batches; gate 3: 6 games, 2,598 rows - main's counts). The three runs before it with every step on the
+  desktop (default, `--pytest-shards 2`, `--throttle on`) passed every step but
+  `tests/test_mac_remote.py::test_a_worker_plays_mtg[matches]`, which timed out each time under the gate's own parallel
+  load (no game finished in the worker's 180 s phase; the known load flake: 155, 216, 220): alone it
+  passes on this tree in 113 s (main's checkout: 131 s), and the python tier below passed it. (One of those runs also
+  saw farm compat's gate 3 exit at once with no output; re-run by hand on the same worker: identical, 6 games, 2,598
+  rows.) With `--offload mac` the pure-CPU steps ran on the Mac, every step passed.
+* `python tools/gate.py python` on 64bb9abf: **GATE PASSED python 64bb9abfc564 in 450s** (pytest 922 passed, 4
+  skipped; the run-loop smoke 16 games).
+* Farm compatibility around the tables (`tools/farm_compat.py --preset legacy-pair-bo3-varied --set spec=<the
+  pairing's spec, p 0.85 per seat, swaps [1, 4], around "table", the smoke's v0002 table per deck>` on the gate's
+  release worker): PASSED - gate 2 identical, 6 games, 3,477 rows, 150 batches; gate 3 identical, 6 games, 2,353 rows,
+  6 decks.
+
+## 270. Legacy Lands: the deck's cards (lanes `lands-a`, `lands-b`, `lands-c`; integrated on `lands`, 2026-11-24)
+
+**Why.** The user asked on 2026-11-24 for MTGGoldfish's Legacy Lands list in mtg-zero, so the deck can be played -
+best-of-one and best-of-three with its sideboard - beside the Delver, Doomsday, Sneak and Show and Hogaak 75s. **The
+deck and its provenance**: the archetype page <https://www.mtggoldfish.com/archetype/legacy-lands#paper>, whose export
+field (`deck_input[deck]`) is the archetype's representative paper list, deck 8027955
+(<https://www.mtggoldfish.com/deck/8027955>): "Lands" by juubs, North American Eternal Weekend - Legacy Championship,
+2026-10-31, 6th place (12-3), deck source melee.gg; read with plain curl on 2026-11-24; **61 main** (as listed: legal,
+CR 100.2a's minimum is 60; not "fixed") and 15 sideboard, pinned verbatim as `data/decks/lands_8027955.txt` (270.4).
+**The sixteen cards** new to the legacy table (every other card of the 76 was supported: the cube's Otawara, Karakas,
+Wasteland, Crop Rotation, Ancient Tomb, Mox Diamond, Urza's Saga, Boseiju, Endurance, Force of Vigor, ...; the legacy
+table's Disruptor Flute): fourteen outside every table, and Thespian's Stage and Blast Zone, which only EoE's table had,
+ported by three lanes from main 6f3a30d8 in parallel:
+
+| Lane | Branch | Cards | Section |
+|---|---|---|---|
+| A | `lands-a` | Dark Depths (and the Marit Lage token), Thespian's Stage, Blast Zone, Ghost Quarter, Maze of Ith, Bojuka Bog | 270.1 |
+| B | `lands-b` | Life from the Loam (dredge), Exploration, Carnivorous Cultivator // Enroot, Yavimaya, Cradle of Growth | 270.2 |
+| C | `lands-c` | Pithing Needle, Cursed Totem, Torpor Orb, Damping Sphere, Choke, The Tabernacle at Pendrell Vale | 270.3 |
+
+then merged on `lands` with the Endurance leak fix (`fix/endurance-infoset`, 271) (270.4: the identities, the deck,
+`FUZZ_POOL=lands`, the encoding decision, the cross-lane tests, the digests). **The rules** (the user's, for every lane
+and the integration): no approximation of any class - every reachable state faithful to the Comprehensive Rules and
+the Oracle text, no new docs/shortcuts.md entry, a choice the action layout's slots can't hold decomposed rather than
+cut; no encoding gap - every public state the cards create reaches the network's input exactly (the public-state gate of
+`tests/az.rs`) on layouts v7 and v8, a point that can't be encoded without a gap written up for the user rather than
+decided (lane B's: the draws left of a draw instruction, decided by the user, 270.4.3); every official ruling of the
+cards tested (`// ruling:`); the behaviour digests equal unless the change is the user's (270.4.5).
+
+### 270.1 Lane A: Dark Depths (and Marit Lage), Thespian's Stage, Blast Zone, Ghost Quarter, Maze of Ith, Bojuka Bog (branch `lands-a`, 2026-11-24)
+
+**Why.** MTGGoldfish's Legacy Lands (paper, the archetype's representative list, deck 8027955: "Lands" by juubs,
+North American Eternal Weekend - Legacy Championship, 2026-10-31, 6th place, 12-3, deck source melee.gg; fetched
+2026-11-24, `E:/mtg-zero-scratch/lands/`, its PROVENANCE.md; 61 main, legal, and 15 sideboard) has fourteen cards outside
+the cube and legacy IR and two (Thespian's Stage, Blast Zone) that only the EoE table had. Three lanes port them from
+main 6f3a30d8 (A: this section; B: Life from the Loam, Exploration, Carnivorous Cultivator // Enroot, Yavimaya, Cradle
+of Growth, 270.2; C: Pithing Needle, Cursed Totem, Torpor Orb, Damping Sphere, Choke, The Tabernacle at Pendrell Vale,
+270.3), then the integration merges them (270.4). The user's rules: no approximation of any class (docs/shortcuts.md
+unchanged), every public state the cards create in the network's input exactly on layouts v7 and v8 (no gap, no guard,
+no spare float, no layout change), every ruling tested, the behaviour digests equal. New code in `engine/src/lands_a.rs`
+and `engine/src/lower/lands_a.rs`, additive hooks elsewhere.
+
+Dark Depths, Legendary Snow Land: "Dark Depths enters with ten ice counters on it. / {3}: Remove an ice counter from Dark
+Depths. / When Dark Depths has no ice counters on it, sacrifice it. If you do, create Marit Lage, a legendary 20/20 black
+Avatar creature token with flying and indestructible." Thespian's Stage: "{T}: Add {C}. / {2}, {T}: This land becomes a
+copy of target land, except it has this ability." Blast Zone: "This land enters with a charge counter on it. / {T}: Add
+{C}. / {X}{X}, {T}: Put X charge counters on this land. / {3}, {T}, Sacrifice this land: Destroy each nonland permanent
+with mana value equal to the number of charge counters on this land." Ghost Quarter: "{T}: Add {C}. / {T}, Sacrifice this
+land: Destroy target land. Its controller may search their library for a basic land card, put it onto the battlefield,
+then shuffle." Maze of Ith: "{T}: Untap target attacking creature. Prevent all combat damage that would be dealt to and
+dealt by that creature this turn." Bojuka Bog: "This land enters tapped. / When this land enters, exile target player's
+graveyard. / {T}: Add {B}."
+
+#### 270.1.1 What was built
+
+| Part | Where | What |
+|---|---|---|
+| The IR | `ir/data/legacy_delver.json` (+ sheet, sidecar: 36 cards), `data/cards/*.ir.json`, `powerlsv.schema.json`, `card_ir/src/generated.rs` | the six Scryfall records appended to the legacy pool; no parser change (270.1.2) |
+| Identities | `engine/src/az/legacy_cards.txt`, `az/tokens.txt` | the six appended after Massacre in lane order (the final numbers are the integration's; no test names one); Marit Lage's token key appended |
+| Lowering | `lower/lands_a.rs`, `lower/printing.rs` (`board_rules`), `lower/effect.rs` (Ghost Quarter's rider), `lower/mod.rs` | the state trigger, Bojuka Bog's and Maze of Ith's effects, "its controller may search" |
+| Rules | `lands_a.rs` (`check_state_triggers`, `state_triggers_due`), `sba.rs`, `flow.rs` (the cleanup step's look), `db.rs` (`EventKind::State`, `CardDb::state_triggers`, `Mod::PreventCombatDamage`'s meaning), `layers.rs` (`Flags::prevent_combat_damage_to`), `game.rs` (`deal_damage`), `resolve_ext.rs` (`SacrificeSourceThen`), `program.rs` | 270.1.3 |
+| Encoding | `public_state.rs` (the Maze perturbation, `V7_FIXED`, `OWN_STREAM_PERTURBATIONS`), `az/encode.rs` (`name_face` of a kept definition), `eoe_w6.rs` (`CardDb::kept_original`) | 270.1.5 |
+| Tests | `engine/tests/cards_lands_a.rs` (42), `tests/az.rs` (`lands_a_positions`, the pairwise pass's own stream), `tests/support.rs`, `tests/constructed.rs`, `tests/known_face_key.rs`, `tests/ir/test_legacy_lands_a.py` (7), `test_legacy_creatures.py`, `test_fetch_cube.py` | 270.1.6 |
+| Fuzz | `engine/src/fuzz/games.rs`: `FUZZ_POOL=lands_a` (`LANDS_A_DECK`, `LANDS_A_SEEN`) | 270.1.6 |
+| Rulings | `data/rulings/legacy.rulings.json` (the six cards' 17, fetched 2026-11-24; no other card's refetched), `triage.tsv` (16 new texts; Blast Zone's 0e713983 was the cube's), `docs/rulings.md` regenerated | every ruling tested |
+| Docs | this section, docs/ir_defects.md section AB | |
+
+#### 270.1.2 The IR
+
+All six parse through the existing grammar (EoE's lands, the roto pool's recognizers): Dark Depths' last line is a
+`board_rules` `StateTrigger` (`HasNoCountersOfKind(ice)`, its ability `SacrificeSourceThen(CreateToken(Marit Lage))`),
+Ghost Quarter's rider `ControllerMaySearchOntoBattlefield` (a basic land card, untapped), Maze of Ith's
+`PreventCombatDamageToAndByTarget(untap)`, Bojuka Bog's `ExileTargetPlayersGraveyard`; Thespian's Stage's and Blast
+Zone's legacy records give the EoE printings byte for byte. `python tools/card_ir.py export`: schema
+**`dc0b5a2a451d...`** (was `180659137ece...`; six new classes), `powerlsv.ir.json` and `eoe.ir.json` byte for byte but
+`schema_sha256`, `legacy.ir.json` 36 cards (the 30 others' IR unchanged); `check` identical, `roundtrip` ok (cube 546,
+legacy 36, eoe 483). No IR defect (docs/ir_defects.md section AB; entries 460-479 unused).
+
+#### 270.1.3 The rules, as built
+
+| Text | Rule | How |
+|---|---|---|
+| "Dark Depths enters with ten ice counters on it" | 614.1c, 122.6 | the existing `enters_with_named_counters` (an "ice" named counter); a permanent that becomes a copy of it doesn't enter and gets none (707.5; the Stage's ruling) |
+| "{3}: Remove an ice counter from Dark Depths" | 602, 122.8 | `RemoveCountersFromSource` (220.3's): no mana ability (605.1a; the ruling), any time its controller could cast an instant, removing one if it has one |
+| "When Dark Depths has no ice counters on it, sacrifice it. If you do, create Marit Lage ..." | 603.8, 113.6, 701.21a | a state-triggered ability: `TriggerDef { event: EventKind::State, pred: TrigPred::Source(Filter::NoCounters(ice)) }` (never emitted as an event). `Game::check_state_triggers` (`lands_a.rs`) runs at every `sba_check` (117.5: before triggered abilities are put on the stack, so also before the legend rule's choice) and the cleanup step's look (514.3a, `state_triggers_due`): each permanent's state trigger whose condition holds and that has no instance waiting or on the stack from the same object with the same text triggers for its controller. An instance that leaves the stack by any means (resolved, countered by Consign to Memory) is gone from both, so it triggers again while the condition holds (603.8; the ruling). Not of a permanent that lost its abilities (613.1f) or is a nonbasic Mountain under Magus of the Moon (305.7); off the battlefield it has no state trigger. Its effect: `SacrificeSourceThen` - the source if it is still that permanent and its controller is the ability's controller (701.21a: fixed for every card, 270.1.4) - then the token |
+| Marit Lage | 111.4, 704.5j, 704.5d | a legendary 20/20 black (its colour indicator, 204.1) Avatar creature token with flying and indestructible, mana value 0; two under one player: the legend rule; returned to a hand (Karakas) it ceases to exist |
+| Thespian's Stage in constructed play | 707.2, 707.9b, 613.2a | EoE W6's `BecomeCopyKeeping` (ENGINE.md 99.16) in constructed play's table: `add_kept_ability_defs` makes, for each definition, one with its abilities and the Stage's (each with its original's identity); tested in Legacy on Dark Depths (no ice counters: its state trigger; the legend rule with a real Dark Depths, either kept), Urza's Saga (no lore counter until its controller's precombat main phase, 714.3b; not sacrificed with none, 714.4), Karakas (legendary: the legend rule), Bojuka Bog (no enters trigger), Blast Zone (no charge counter), an animated Celestial Colonnade (the land), itself (no change), a basic Forest (Basic too) |
+| Blast Zone | 107.3, 608.2h, 202.3 | EoE W2's (ENGINE.md 99.12): {X}{X} paid twice X; the destruction reads its last known charge counters; tokens and X permanents at mana value 0; lands (a Dryad Arbor) never; indestructible Marit Lage stays |
+| Ghost Quarter's rider | 701.23, 608.2b | `RemoveTargetPermanents`' new `Rider::MaySearch { filter, tapped }`: the land's controller (last known, `Op::Remember`) may search for a basic land card, onto the battlefield untapped, then shuffle - declined, nothing is searched or shuffled; after the destruction whether it happened or not (indestructible: the ruling); an illegal target (sacrificed to Crop Rotation in response, or Ghost Quarter itself, sacrificed as the cost: targets come first, 602.2b) - nothing |
+| Maze of Ith | 615.1a, 506.4, 510.1, 615.12 | `Op::Untap` then `Ext::Apply` of `Mod::PreventCombatDamage` on the target until end of turn. The Mod now means "combat damage that would be dealt to it and dealt by it is prevented" (`Flags::prevent_combat_damage` and `_to`; `deal_damage` prevents the "to" half during combat damage unless the source's controller's creatures' combat damage can't be prevented, Questing Beast's); Darkness's group effect on every creature (EoE lane D) prevents exactly what it did, combat damage being dealt by creatures only (510.1). The creature stays attacking and blockable (506.4; the ruling); an untapped (vigilance) attacker is a target (the ruling); after the damage step it untaps and changes nothing dealt (the ruling) |
+| Bojuka Bog | 614.1c, 603.6a, 406.2 | enters tapped; its trigger targets any player (its controller too) and exiles that graveyard (`Ext::ExileGraveyard { who: TargetPlayer }`) |
+
+#### 270.1.4 Readings taken, and fixes outside the cards
+
+* **When the state trigger is checked.** CR 603.8 makes it trigger "whenever" the condition holds; the engine looks at
+  every point triggered abilities could be put on the stack (and the cleanup step's look). Exact for every reachable
+  state: a condition of the tables only becomes true by a resolution, a copy effect beginning, a Magus leaving (an
+  ability regained) or a control change, and none can become true then false again before the next look (nothing puts
+  ice counters on a permanent); a state trigger that triggered mid-resolution and one found at the next look go on the
+  stack at the same point.
+* **"The ability" of 603.8** is the object's state trigger with the same text: a Thespian's Stage that is a copy of
+  Dark Depths has Dark Depths' (its made definition's) - the same ability; a new object (a zone change, 400.7) a new one.
+* **"Sacrifice it" by the trigger's controller only** (701.21a): `SacrificeSourceThen` sacrificed its source whoever
+  controlled it; now only if the ability's controller controls it (a fix for every card; the cube's and EoE's digests
+  are unchanged, 270.1.7). With Dark Depths taken by the other player first, its new controller's own trigger follows
+  (tested).
+* **`Mod::PreventCombatDamage`'s meaning** (above): to and by. No new Mod (the effects token's one-hot of 21 is full:
+  a 22nd would be a layout change), and none needed.
+
+#### 270.1.5 The encoding
+
+No layout change, no spare float, no guard. Ice and charge counters are the `counters` segment's named counters (their
+stable name ids, exact counts); Marit Lage's identity is its token registry line; a Stage that is a copy is its copy
+effect's token (the copied definition's identity) and the kept ability (`perm::KEPT_ABILITY`, `g6::KEPT_FROM`, 100.5.1);
+the state trigger on the stack is a stack item like any triggered ability; Maze of Ith's effect is an `effects` token on
+the creature (the prevention float, the object named, its duration and controller). `name_face` of a made definition
+names its original's face (a Stage copying a land back face). The public-state gate: `lands_a_positions` (constructed
+play: Bojuka Bog's target, the Stage copying Dark Depths and its trigger, Marit Lage, Ghost Quarter's search, Maze of
+Ith on an attacker; added last, so every other position keeps its place and stream) in the single pass, the pairwise
+pass and the hidden-information check; a perturbation "combat damage to and by a creature is prevented this turn"
+(layout v6 lacks it: in `V7_FIXED`; no EoE card makes it), whose partners come from a stream of its own
+(`OWN_STREAM_PERTURBATIONS`, as layout v8's): every other pair is main's. **539 positions, 281 perturbations, 267
+encoded, 2 deliberate limits, 0 known gaps, 0 gaps for the next layout.** (Drawing its partner from the old stream
+moved the pairs and showed three collisions of main's own: v6 "a hand card is promised to a delve" alone and "a creature
+became saddled this turn" beside "the owner learns the top card of their library", and v8 "a control effect ends at the
+end of the turn" on Karakas in a best-of-three position - left to the encoding's owner, 270.1.8.)
+
+#### 270.1.6 Tests, the fuzz pool
+
+* **`engine/tests/cards_lands_a.rs`, 39 tests** (in `cards_suite`; every ruling of the six, `// ruling:`; the CR in each
+  name): Dark Depths (the card: legendary snow, no mana ability; ten ice counters as it enters; the last counter, its
+  trigger, Marit Lage's characteristics; one instance while on the stack though priority passes; countered by Consign
+  to Memory, triggered again at once; destroyed in response - no Marit Lage; off the battlefield nothing; a Mountain
+  under Magus of the Moon, then the Magus bolted - it triggers; control taken with the trigger on the stack - the old
+  controller can't sacrifice it, the new one's trigger follows; two Marit Lages and the legend rule; Karakas bouncing
+  Marit Lage; the cleanup step's look, its abilities regained as an "until end of turn" loss ends); Thespian's Stage
+  (copying Dark Depths and keeping the copy - Marit Lage -, keeping the real one - nothing -, the opponent's Dark Depths,
+  the kept ability, staying tapped and a later copy overwriting it, an animated Celestial Colonnade and a Blast Zone with
+  counters, Bojuka Bog, itself, Urza's Saga, Karakas); Blast Zone ({X}{X}, its counters as it last existed, a copy with
+  no counter destroying a token, Walking Ballista and Mox Diamond but not Marit Lage or a land); Ghost Quarter (the
+  search, declined, itself as the target, a target sacrificed in response, an indestructible land - a test card);
+  Maze of Ith (unblocked, blocked - both live, still attacking -, Questing Beast's unpreventable damage either way, an
+  untapped vigilant attacker and no non-attacking target, after the damage step); Bojuka Bog (either player's
+  graveyard, empty graveyards); the encoding (ice counters and Marit Lage, Maze of Ith's effect, the Stage as Dark
+  Depths, for both players, layouts v7 and v8).
+* **`tests/az.rs`**: `lands_a_positions` in the single pass, the pairwise pass and the hidden-information check;
+  `OWN_STREAM_PERTURBATIONS` (270.1.5). **`tests/support.rs`**: the legacy registry's 36. **`tests/constructed.rs`**: the
+  table's layout (the legacy cards' token, the made definitions after the face-down one, each with its original's
+  identity); the Hogaak registry lines 23-29. **`tests/known_face_key.rs`**: the lane's cards out of the table's prior
+  as the cases were recorded, seed 4248's world seed rescanned 4 -> 5 (three of the six sort before Disruptor Flute,
+  whose definition id the deal cache keys, 220.4). **`tests/ir/test_legacy_lands_a.py`** (7), the pinned pool lists.
+  `tools/untested_cards.py`: 582 supported (36 legacy), **0** named by no card test. `docs/rulings.md`: 1,707 rulings
+  (1,335 distinct), 1,330 class a, every one tested.
+* **`FUZZ_POOL=lands_a`** (`engine/src/fuzz/games.rs`): the deck's 61 with the other lanes' 16 cards out (`LANDS_A_DECK`:
+  lane A's six four each, Forest 4, Otawara, Karakas, Wasteland 2, Ancient Tomb, Urza's Saga 4, Boseiju 4, Crop
+  Rotation 4, Mox Diamond 4, Malevolent Rumble 4, Expedition Map 3, Icetill Explorer, Skateboard, Disruptor Flute 2),
+  against the Delver 60 in either seat, one game in three the mirror; games only. With 200 games or more each of
+  `LANDS_A_SEEN` must be non-zero: ice counters removed, Marit Lage created, Stage copies and Stage copies of Dark
+  Depths, Blast Zone's and Ghost Quarter's destructions, Maze of Ith activations, Bojuka Bog triggers.
+
+#### 270.1.7 Results
+
+Desktop, `CARGO_TARGET_DIR=E:/cargo-target/mtg-zero/lands-a`, heavy commands through `tools/slotd.sh` (a training run
+live on the desktop).
+
+* **Engine suite** (`cargo test --release -p engine -p card_ir --no-fail-fast`, every binary including `az`):
+  **3,014 passed, 0 failed, 45 ignored**. `cards_lands_a` 39, `az` 58 (the gate with the lane's positions), `support` (the legacy list of 36).
+* **Behaviour digests (the cube's) EQUAL**: full **5a09242cf4f2cbab** (every one of the 2,500 games equal to
+  `tests/data/digests.txt`), `DIGEST_ENCODING=0` **be0626d4b97cebae**, `DIGEST_ENCODING=v5` **cbae655806dcad36**.
+* **`digest_formats`**: EoE **d754f4eef3c8adae** and driver **cab97c01912f7e3f** equal; with `DIGEST_ENCODING=0` every
+  format equal to its recorded file (constructed **e56598e6aed6091f**, metagame **9ed3e90772c76c19**, pair
+  **56c30df7822e9153**, EoE **562186ffd18631ea**): no game of constructed play changes. With the encodings, constructed
+  68e6d9334d2fdfdf -> **1f417c836b902491**, metagame e2884dfcccf49ebe -> **5a7309e21ee46229** and pair
+  60e0d7de900cef7e -> **eb118a5060c35579** (every line), **not re-recorded**: the cause is constructed play's table holding
+  the six cards, not this branch's code - a scratch build of this branch with the six filtered out of
+  `CardDb::constructed` (`E:/mtg-zero-scratch/lands/a_filt`) gives the recorded files exactly (all five tests pass), as
+  220.1.8 found for Hogaak (the hidden decks' deal keys definition ids; the table's prior its whole support). The
+  integration adds all three lanes' cards: its decision.
+* **The public-state gate** (`--test az`): 539 positions, 281 perturbations, 267 encoded, 2 deliberate limits, 0 known
+  gaps, 0 next-layout gaps (270.1.5).
+* **`FUZZ_POOL=lands_a`, 5,000 games** (`tools/fuzz_shards.py`, 8 shards, 4 at once): **no failure**; wins 1,978 / 2,001,
+  1,021 drawn, none aborted, 42.1 turns and 485.6 decisions a game, 4,929,173 options completed; ice counters removed
+  35,824, Marit Lage created 2,334, Stage copies 18,229 (of Dark Depths 1,368), Blast Zone destructions 6,259, Ghost
+  Quarter destructions 10,903, Maze of Ith activations 24,670, Bojuka Bog triggers 12,268; the fuzz binary's 20 other
+  tests passed.
+* **Under the `fuzz` profile** (debug assertions), 1,000 games (4 shards): no failure (391 / 437, 172 drawn; 1,526,520 options completed). **`FUZZ_CHANCE=10`**, 600 games:
+  no failure (28,882 chance walks, 303,707 steps at one node, 14,519 replays whose outcome the force changed; the rules checks of 1,840,094 states). **`FUZZ_BELIEF=2`**, 600 games: no failure (14,328 weighted worlds; Marit Lage 288 times, a Stage copy of Dark Depths 169).
+* **IR**: `python tools/card_ir.py check` identical, `roundtrip` ok; `python -m pytest tests/ir -q`: **2,736 passed**.
+  `bash tools/build_py.sh`, `python -m pytest -q tests` (`tests/ir` included): **3,613 passed, 25 skipped** (the Mac-only `test_mac_remote.py::test_the_macs_selfplay_settings` deselected, ENGINE.md 170.6). `python tools/rulings_doc.py`: current. `python tools/untested_cards.py`: 582 supported (36 legacy), 0 named
+  by no card test.
+* No docs/shortcuts.md entry; layouts v7 and v8 unchanged (no spare float used); no zero-core change.
+
+#### 270.1.8 Limits, open items and the integration's merge points
+
+* **Found, outside the lane (not changed): Endurance with Murktide Regent fails the information-set walk.** The lane's
+  first pool held the Lands sideboard's two Endurance; game 231 of `FUZZ_POOL=lands_a` with them (`E:/mtg-zero-scratch/
+  lands/a_tools/endurance_murktide_seed231.log`): Endurance's enters trigger put the Delver player's graveyard on the
+  bottom of their library in a random order, each instant or sorcery card leaving triggered Murktide Regent, and in two
+  worlds of that player the triggers' event objects - library cards in hidden places - sit in other orders on the stack:
+  "same keys, different rows" (head float 43,542, in the stack slots' layout v7 block: the event object's reference,
+  `stack::EV`). A hidden-information leak of a stack item's event reference to a card in a hidden zone, reachable in
+  the real Lands 75 against Delver; the pool plays without Endurance (two more Expedition Maps and a Forest in). For the
+  integration's `FUZZ_POOL=lands` (the real 75): the fuzz steward's queue.
+* **Constructed play's table holds six more cards and the Stage's made definitions** (one per definition, ~0.7k):
+  the constructed, metagame and pair digests' encodings change (270.1.7), not re-recorded - the integration's decision;
+  `tests/known_face_key.rs` and `tests/constructed.rs` updated as 270.1.6 says (all lanes again at the integration).
+* **The other lanes' cards** aren't on this branch: `FUZZ_POOL=lands_a` plays supported stand-ins. The cross-lane lines
+  of the brief (the Stage copying Dark Depths under Pithing Needle naming either; Yavimaya with Dark Depths or the Stage;
+  Life from the Loam returning Dark Depths, Wasteland, Bojuka Bog; The Tabernacle at Pendrell Vale and Marit Lage;
+  Karakas bouncing Marit Lage - tested here; Crop Rotation into Dark Depths - a land search like any) are the
+  integration's. Notes for them: Pithing Needle's "activated abilities of sources with the chosen name" must reach the
+  Stage's kept ability on a copy (a copy named Dark Depths has Dark Depths' name) and Dark Depths' "{3}" (not its state
+  trigger, a triggered ability); Torpor Orb doesn't stop Dark Depths' state trigger (not an "enters" trigger); a land
+  that becomes a Forest by Yavimaya keeps its abilities (no 305.7 on its own), so Dark Depths' state trigger stays.
+* **Merge points**: `legacy_cards.txt` (lane order A, B, C: Dark Depths, Thespian's Stage, Blast Zone, Ghost Quarter,
+  Maze of Ith, Bojuka Bog first), `az/tokens.txt` (Marit Lage's key), the legacy pool's data (`legacy_delver.json` +
+  sheet + sidecar: the union), the export (re-export once: schema, the three IR files, `generated.rs`),
+  `tests/ir/test_legacy_creatures.py` / `test_fetch_cube.py` (the pinned list), `lower/effect.rs` (one rider, one
+  dispatch line), `lower/printing.rs` (`board_rules`), `lower/mod.rs`, `lib.rs`, `db.rs` (`EventKind::State`,
+  `CardDb::state_triggers`, `Mod::PreventCombatDamage`'s doc), `layers.rs` (`Flags::prevent_combat_damage_to`),
+  `game.rs` (`deal_damage`), `sba.rs`, `flow.rs`, `resolve_ext.rs`, `program.rs`, `eoe_w6.rs` (`kept_original`),
+  `az/encode.rs` (`name_face`),
+  `public_state.rs` (a perturbation, `V7_FIXED`, `OWN_STREAM_PERTURBATIONS`), `testkit.rs` (`add_effect_until_eot`),
+  `fuzz/games.rs` (the pool beside `hogaak_c`), `tests/az.rs` (`lands_a_positions`, the own stream),
+  `tests/support.rs`, `tests/cards_suite.rs`, `tests/constructed.rs`, `tests/known_face_key.rs`, `data/rulings/*`,
+  `docs/rulings.md` (regenerate), `docs/ir_defects.md`.
+
+### 270.2 Lane B: Life from the Loam, Exploration, Carnivorous Cultivator // Enroot, Yavimaya, Cradle of Growth (branch `lands-b`, 2026-11-24)
+
+**Why.** Lane B of MTGGoldfish's Legacy Lands (paper, the archetype's representative list, deck 8027955: "Lands" by
+juubs, North American Eternal Weekend - Legacy Championship 2026-10-31, 6th place; fetched 2026-11-24,
+`E:/mtg-zero-scratch/lands/`, its PROVENANCE.md and BRIEF.md): four of the deck's fourteen new cards, all main deck.
+Branch `lands-b` from main 6f3a30d8. Lanes A (Dark Depths, Thespian's Stage, Blast Zone, Ghost Quarter, Maze of Ith,
+Bojuka Bog) and C (Pithing Needle, Cursed Totem, Torpor Orb, Damping Sphere, Choke, The Tabernacle at Pendrell Vale)
+are other branches; the integration (270.4) merges them. The user's rules: no approximation of any class
+(docs/shortcuts.md unchanged), no encoding gap (one point written up, below, not decided), every ruling tested,
+digests equal. CR text: the 2026-11-06 Comprehensive Rules (prepare is CR 723 there; the engine's older notes say
+722). New code in `engine/src/lands_b.rs` and `engine/src/lower/lands_b.rs`, hooks elsewhere.
+
+* Life from the Loam {1}{G}, Sorcery: "Return up to three target land cards from your graveyard to your hand. /
+  Dredge 3 (If you would draw a card, you may mill three cards instead. If you do, return this card from your
+  graveyard to your hand.)"
+* Exploration {G}, Enchantment: "You may play an additional land on each of your turns."
+* Carnivorous Cultivator {1}{G}, Creature — Elf Warlock 2/3: "Deathtouch / This creature enters prepared. / Whenever
+  this creature deals combat damage to a player, return target land card from your graveyard to your hand." //
+  Enroot {G}, Sorcery: "Search your library for a land card, put it into your graveyard, then shuffle."
+* Yavimaya, Cradle of Growth, Legendary Land: "Each land is a Forest in addition to its other land types."
+
+#### 270.2.1 What was built
+
+| Part | Where | What |
+|---|---|---|
+| The IR | `ir/data/legacy_delver.json` (+ sheet, meta: 34 cards), `data/cards/*`, `card_ir/src/generated.rs`, `tests/ir/test_legacy_lands_b.py` (5), `test_fetch_cube.py`, `test_legacy_creatures.py` | the four Scryfall records appended; parsed with no parser change; schema `180659137ece` -> **`37d99217c47e`** (the roto pool's `Dredge` joins `zone_abilities`' category); 270.2.2 |
+| Identities | `engine/src/az/legacy_cards.txt` | the four appended after Massacre (lane order; final numbers at integration, no test names one) |
+| Lowering | `lower/lands_b.rs`, `lower/printing.rs`, `lower/mod.rs`, `db.rs` (`CardDef::lands_b`, `CardDb::dredge`) | `Dredge { n }` -> `LandsBDef::dredge`; `grants_basic_land_type_to_all_lands` -> a W3 subtype grant over every land (`W3Def::grants_subtype`, `Filter::Type(LAND)`) and the type's mana ability (`Lowerer::given_subtype`, `CardDb::basic_abilities`), `SEEN_W3_BASIC_TYPE` |
+| Dredge | `lands_b.rs` (`dredgers`, `dredge_due`, `queue_dredge`, `dredge_choice`, `dredge`), `game.rs` (`draw_instruction`, `draw_seq`, `draw_cut`, `draw_order`, `draw_disallowed`), `flow.rs` (`Task::Dredge`), `pay_twins.rs` | 270.2.3 |
+| Yavimaya | `eoe_w3.rs` (`granted_subtype_ts`: no grant from a Moon-made Mountain), `cost_order.rs` (a basic-type grant changes abilities) | 270.2.3 |
+| Exploration, Cultivator | nothing new: Fastbond's `extra_lands`, Emeritus of Abundance's prepare (26.7) | 270.2.3 |
+| Testkit | `testkit.rs` | `Game::move_to`, `Game::activated_count` |
+| Tests | `engine/tests/cards_lands_b.rs` (49, `cards_suite`), `tests/az.rs` (`lands_b_positions`), `tests/constructed.rs`, `tests/support.rs` (`SUPPORTED_LEGACY`), `tests/test_single_games.py` | 270.2.6, 270.2.7 |
+| Fuzz | `engine/src/fuzz/games.rs` (`FUZZ_POOL=lands_b`, `LANDS_B_DECK`, `LANDS_B_SEEN`), `worker/src/fuzz.rs` (the pool lists) | 270.2.6 |
+| Rulings | `data/rulings/legacy.rulings.json` (the four's 25, fetched 2026-11-24; the other cards' entries not refetched), `triage.tsv` (14 rows, 8c23b69e reclassified a), `docs/rulings.md` | every ruling tested |
+| Docs | this section, `docs/ir_defects.md` section AC, `docs/interactions.md` | |
+
+#### 270.2.2 The IR
+
+No parser change and no defect (docs/ir_defects.md section AC; entries 480-499 unused). Life from the Loam:
+`ReturnFromGraveyard { land, min_n 0, max_n 3, hand }` and the roto pool's `zone_abilities: [Dredge { n: 3 }]`;
+Exploration: `grants_additional_land_per_turn: 1`; Carnivorous Cultivator: the preparation layout as Emeritus's
+(`enters_prepared`, `prepare_spell` Enroot `SearchLibrary { Land, graveyard }`), deathtouch, the combat-damage trigger;
+Yavimaya: `grants_basic_land_type_to_all_lands: "Forest"`, no `produces` (its {G} is the Forest type's, not printed).
+`python tools/card_ir.py export`: schema `37d99217c47e` (the `Dredge` class), `powerlsv.ir.json` and `eoe.ir.json`
+byte for byte but `schema_sha256`, `legacy.ir.json` 34 cards; `check` identical, `roundtrip` ok (cube 546, legacy 34,
+eoe 483).
+
+#### 270.2.3 The rules, as built
+
+| Text | Rule | How |
+|---|---|---|
+| Dredge 3 | 702.52a-b, 121.2, 121.6b | before each draw of an instruction (`draw_seq`: the draw step's, Brainstorm's three, a cycling draw...) the drawer is asked when a card of their own graveyard has dredge N <= their library's size and the draw is allowed: `Task::Dredge`, `ChooseGraveyardCard` over the dredge cards (list ids, each card an option) and `PASS` = draw (its other replacements, then the draw). The instruction's draws left and the draw step's event wait under it (`Task::DrawRest`, as a miracle question's). Dredging mills N and returns the card to its owner's hand at once, no decision between (ruling ea37d02f); no card is drawn (no `DrawsCard` event, `drawn` and the draw-step count unchanged: 614.6) |
+| ... with other replacements of a draw | 616.1, 121.2a | an opponent's Hullbreacher ("create a Treasure instead"): per draw, the dredge question first; declining lets the token apply. Quantum Riddler ("draw that many plus one") modifies a one-card instruction as a whole: the drawer orders the replacements in `Task::DrawOrder` (`ChooseReplacement`: `NUMBER` 5 the token first, 6 Riddler first, 7 dredge first - offered when each applies); dredge first then asks which card, without `PASS` (`Task::Dredge { forced }`); Riddler first makes the instruction two draws, each asked again. To more than one card Riddler applies first (its ruling), then each draw is asked |
+| ... and "can't draw more than one card each turn" | 121.2b; Narset's, Leovold's rulings | a draw Narset or Leovold stops is not replaced by dredge: no question (`Game::draw_disallowed`); a dredged draw didn't happen, so the next one is allowed |
+| ... and miracle, Laboratory-style wins | 702.94a, 121.6a | a dredged draw isn't the first card drawn; with an empty library dredge can't apply (702.52b) and Jace, Wielder of Mysteries's replacement does |
+| "Return up to three target land cards from your graveyard" | 601.2c, 115.1 | the existing `ReturnFromGraveyard` (0 to 3 targets, land cards of the caster's graveyard) |
+| "You may play an additional land on each of your turns" | 305.2, 305.2a-b, 305.3 | Fastbond's `extra_lands`, summed over the player's permanents (two Explorations: three lands; with Fastbond any number); land plays counted, not lands put onto the battlefield (Crop Rotation); Crucible of Worlds' graveyard lands are plays |
+| "This creature enters prepared" / Enroot | 723.2-723.3d | Emeritus of Abundance's prepare (ENGINE.md 26.7): the Enroot copy in exile, cast by the prepared creature's controller for {G}, unprepared as it is cast |
+| Deathtouch, the combat-damage trigger | 702.2b, 510.3a, 603.3d | the existing keyword and trigger (no land card: no target, removed) |
+| "Each land is a Forest in addition to its other land types" | 305.6, 305.7 (last sentence), 613.1d | EoE W3's subtype grant (Ragost's Foods): every land on the battlefield, either player's, Yavimaya itself; its intrinsic "{T}: Add {G}" (`basic_abilities`, `granted_activated`) unless printed (Dryad Arbor, Forest, Tropical Island: no second); names, supertypes (basic stays basic), other types and abilities kept; cards off the battlefield not Forests |
+| ... under Magus of the Moon | 305.7, 613.8a-b | Yavimaya is a nonbasic land: the Moon's effect makes it a Mountain and removes its rules text's abilities, so the grant depends on the Moon's effect (same layer, its existence changed) and applies after it whatever the timestamps - it doesn't exist: no land is a Forest by it, a basic Island neither (`granted_subtype_ts` leaves out a grant whose source is `moon_on`). The Magus gone, every land is a Forest again |
+| ... in a cost's ordering | 601.2h, 100.4.9 | a cost part taking Yavimaya (Crop Rotation's sacrifice) changes the lands' abilities ({G}): `SEEN_W3_BASIC_TYPE` adds `kind::ABILITIES` to `chars_may_change_in` |
+| Legendary | 704.5j | the legend rule |
+
+#### 270.2.4 Readings taken
+
+* **Which dredge card replaces a draw** is a choice of a card (two Lives from the Loam in a graveyard are two options,
+  as every graveyard-card choice of the engine: the graveyard list, ENGINE.md 65.10).
+* **The 616.1 order with Riddler**: applying dredge is the drawer's choice to apply it (its "may"); once chosen first,
+  declining is not a choice left (a forced question). Declining at the per-draw question is "not to apply dredge to
+  this draw".
+* **"Return this card"**: the 2026-11-06 CR's 702.52a reads "mill N cards and return this card" (the card's reminder
+  text "If you do"): with an opponent's Leyline of the Void the milled cards are exiled and the card still returns.
+* **Prepare's rulings without a reachable state**: no effect of the tables makes a creature unprepared (c6772882:
+  only casting the copy, tested), gives a "becomes prepared" ability to a permanent without a prepare spell (513b768f:
+  the lowering refuses such a card, tested), or lets a spell in exile be cast for an alternative cost (a5afe2a8: the
+  copy's cost and increases tested, Omniscience's free cast not offered). Disruptor Flute (constructed play) names
+  Enroot (8c23b69e, reclassified a).
+
+#### 270.2.5 The encoding
+
+No layout change, no spare float. A dredge question is the decision kind `ChooseGraveyardCard`, its decider and
+options, the asking task's code 18, the graveyard list block; the order question is `ChooseReplacement` with its
+`NUMBER` options; the prepared Cultivator and its Enroot copy are 26.7's; Yavimaya's Forests and their {G} are
+functions of the public permanents. The public-state gate gets the lane's positions (`tests/az.rs::lands_b_positions`:
+the turn's dredge question with two dredge cards, Exploration with a land played under Yavimaya, Brainstorm's draws
+asked one at a time, the order question with Riddler and Magus of the Moon beside Yavimaya, the forced question, a
+prepared Cultivator) in the single pass, the pairwise pass and the hidden-information check: **538 positions, 266
+perturbations encoded, 2 deliberate limits, 0 known gaps, 0 gaps for the next layout**. Test
+`a_dredge_question_reaches_both_players_inputs`.
+
+**Written up, not decided (the brief's rule 2): the draws left of a draw instruction at a dredge question**
+(`Task::DrawRest.n`, and whether the draw step's event follows) are public and in no input; the miracle question
+already has the same unencoded fact (no perturbation of `DrawRest` in the gate, so neither shows). Options (spare
+context floats 251-252, or an additive layout) in `E:/mtg-zero-scratch/lands/encoding_needs_b.md`.
+
+#### 270.2.6 Tests, the fuzz pool
+
+* **`engine/tests/cards_lands_b.rs`, 49 tests** (in `cards_suite`; every ruling of the four, `// ruling:`; the CR in
+  each name): the definitions; Loam's spell; dredge (the draw step's, any draw, no draw without "draw", one at a time
+  with a milled Loam, at once, one ability a draw, N cards needed, the owner's graveyard only, miracle, Narset and
+  Leovold, Hullbreacher, Quantum Riddler both orders, all three at once, Leyline of the Void, Jace on an empty library);
+  Exploration (one more, cumulative with Exploration and Fastbond, the count now and the turn, plays vs. lands put
+  onto the battlefield with Crop Rotation and Crucible); Yavimaya (each land a Forest in addition, {G} pays, only on the
+  battlefield, the legend rule, Magus of the Moon in both timestamp orders and leaving, no second {G}, Wasteland and
+  basics); the Cultivator and Enroot (prepared and cast, the copy through checks and gone with its creature, cast only
+  as the creature, a creature card in every zone, deathtouch, the trigger, prepared once, no prepare spell, not
+  copiable, the copy's cost with Thalia and Omniscience, Mockingbird's exceptions, Enroot finding nothing, Oko's Elk,
+  Oko's exchange, Disruptor Flute naming Enroot); the deck's lines (Loam + Exploration + Wastelands, Enroot then Loam,
+  the draw-step loop); the encoding.
+* **`tests/az.rs`** `lands_b_positions` (270.2.5); **`tests/constructed.rs`** (the legacy faces now Enroot, Rough,
+  Tumble; the five basic types' mana-ability definitions Yavimaya brings to the constructed table; the Hogaak seven
+  consecutive lines of the registry); **`tests/support.rs`** the legacy registry's 34.
+* **`FUZZ_POOL=lands_b`** (`engine/src/fuzz/games.rs`): the Lands 61 with the other lanes' 12 cards out, Loam and
+  Yavimaya four each, six more Forests, Force of Vigor 2, Dismember (`LANDS_B_DECK`, 60; not the sideboard's Endurance:
+  270.2.7), against the Delver 60 in either seat, one game in three the mirror; games only (with hidden decklists too,
+  the lane's counters counted there as well). With 200 games or more, nonzero: Loam cast, draws
+  dredged, dredges declined, Exploration cast, second lands of a turn, Cultivator cast, Enroot cast, the Cultivator's
+  trigger, Yavimaya played, a land a Forest by Yavimaya alone (`LANDS_B_SEEN`).
+
+#### 270.2.7 Results
+
+Desktop, `CARGO_TARGET_DIR=E:/cargo-target/mtg-zero/lands-b`, heavy commands through `tools/slotd.sh` (a training run
+live on the desktop), at most 4 fuzz shards at once.
+
+* **Engine suite** (`cargo test --release -p engine -p card_ir --no-fail-fast`, every binary including `az`): **3,024 passed, 0 failed, 45 ignored**.
+  `cards_lands_b` 49, `az` 58 (the gate with the lane's positions), `support` (the legacy list of 34).
+* **Behaviour digests (the cube's) EQUAL to main's**: full **5a09242cf4f2cbab** (every one of the 2,500 games equal to
+  `tests/data/digests.txt`), `DIGEST_ENCODING=0` **be0626d4b97cebae**, `DIGEST_ENCODING=v5` **cbae655806dcad36**,
+  `DIGEST_ENCODING=v7` **12c92841a2d4f628** (the full digest hashes layout v8's rows, so their projections are main's).
+* **`digest_formats`**: EoE **d754f4eef3c8adae** and driver **cab97c01912f7e3f** equal; constructed 68e6d9334d2fdfdf ->
+  **8f4bb827f31969d2**, metagame e2884dfcccf49ebe -> **60207ab5778c5f4f**, pair 60e0d7de900cef7e -> **a9bf1f0521c7181a**
+  (every line); the dealt digests (`dealt_decks.rs`) cc0d138ac5c80402 -> **9b1c602a713ce54f** and dealt per seat
+  (`dealt_per_seat.rs`) e2a91849b5b9f372 -> **3bac0d305067c954**: **not re-recorded**. The cause is the constructed
+  table holding four more cards (and the five basic types' ability definitions Yavimaya's grant brings), not this
+  branch's rules: a scratch build with every change but the four cards filtered out of `CardDb::constructed` gives the
+  recorded 68e6d9334d2fdfdf, e2884dfcccf49ebe, 60e0d7de900cef7e, cc0d138ac5c80402 and e2a91849b5b9f372 exactly (all
+  seven digest tests pass), as 220.1.8 found for Hogaak.
+* **The public-state gate** (`--test az`): 538 positions, 266 perturbations encoded, 2 deliberate limits, 0 known gaps,
+  0 next-layout gaps.
+* **`FUZZ_POOL=lands_b`, 5,000 games** (`tools/fuzz_shards.py`, 8 shards, 4 at once): **no failure**; wins 2,373 /
+  2,377, 250 drawn, none aborted, 37.6 turns and 470.0 decisions a game, 4,954,584 options completed; Loam cast 12,373,
+  draws dredged 13,044, dredges declined 10,801, Exploration cast 4,480, second lands of a turn 16,516, Cultivator cast
+  4,638, Enroot cast 3,987, the Cultivator's trigger 7,638, Yavimaya played 14,592, (land, turn) Forests by Yavimaya
+  555,861; the fuzz binary's 20 other tests passed.
+* **Under the `fuzz` profile** (debug assertions), 1,000 games (8 shards): no failure (482 / 468, 50 drawn; 1,522,520
+  options completed; Loam cast 2,357, dredged 2,493, declined 2,097). **`FUZZ_CHANCE=10`**, 600 games: no failure
+  (28,327 chance walks, 9,358 replays whose outcome the force changed). **`FUZZ_BELIEF=2`**, 600 games: no failure
+  (12,948 weighted worlds). **`FUZZ_HIDDEN_DECKS=1`**, 1,000 games: no failure (23,752 hidden-decklist worlds, 23,733
+  with another deck; 92,374 information-set steps; the lane's counters nonzero).
+* **IR**: `python tools/card_ir.py check` identical, `roundtrip` ok; `python -m pytest tests/ir -q`: **2,735 passed**.
+* `bash tools/build_py.sh`, `python -m pytest -q tests --ignore=tests/ir`: **876 passed, 25 skipped, 2 failed** -
+  `test_mac_remote.py::test_the_macs_selfplay_settings` (Mac-only, fails on the desktop: 220.1.8) and
+  `test_single_games.py::test_best_of_three_matches_are_counted_from_their_records_episodes`, which pinned the ids of
+  the first four best-of-three matches a rolling driver finishes: they follow the constructed table's games (matches
+  0, 1, 2, 5 with the four cards in the table; 0-3 with them filtered out, checked), so the test now plays until
+  matches 0-3 are done and reads those (`tests/test_single_games.py`: 7 passed).
+* `python tools/rulings_doc.py --check`: current (1,715 rulings, 1,333 distinct, a 1,342; **untested 0**);
+  `python tools/untested_cards.py`: 580 supported (34 legacy), **0** named by no card test. `python tools/privacy_check.py`: 0 findings.
+* No docs/shortcuts.md entry; layout v7 and v8 unchanged (no spare float used); no zero-core change.
+
+**A finding outside the lane** (not fixed: it changes encodings of existing games; the maintainer's decision). The
+first `fuzz`-profile run, with the Lands sideboard's Endurance in the lane's deck, failed at seed 936 (the
+information-set check, `check_information_set`: "same keys, different rows of P0", head float 43541 = stack slot 0's
+event reference, a digit of its last-known identity): P0's Endurance put P1's graveyard (13 instants and sorceries) on
+the bottom of P1's library in a random order; each card leaving triggered P1's Murktide Regent; the 13 triggers are
+interchangeable (`put_triggers`' `same`: the effect ignores the event) and go on the stack in waiting order - the order
+the cards moved, the random order - while each stack item's encoding shows its event object's last-known identity
+(public: it was in the graveyard). So the stack's order of identities shows the random library order, which the worlds
+of one information set don't share (as 248.4's random bottom order through a find group). No card of this lane is
+involved (Endurance and Murktide Regent, supported cards no main pool pairs); the integration's `FUZZ_POOL=lands` (the
+real 75, Endurance in the sideboard, against Delver) will meet it. Fix candidates: interchangeable triggers put on the
+stack in a canonical order of what their encoding shows, or no event object in a stack item's encoding when its effect
+ignores the event. The lane's deck dropped Endurance (two more Forests); the reruns are the ones reported above.
+Rerun: `LANDS_B_DECK` with `(2, "Endurance")`, `FUZZ_POOL=lands_b FUZZ_FIRST=936 FUZZ_GAMES=1 FUZZ_LOG=1` on the
+`fuzz` profile's fuzz binary.
+
+#### 270.2.8 Limits, open items and the integration's merge points
+
+* **Written up, not decided: the draws left of a draw instruction at a dredge (or miracle) question** (270.2.5,
+  `E:/mtg-zero-scratch/lands/encoding_needs_b.md`: spare context floats 251-252 recommended, or an additive layout).
+* **The Endurance x Murktide Regent finding** (270.2.7): the integration's `lands` pool will meet it.
+* **Constructed play's table holds four more cards** (270.2.7): the constructed, metagame, pair and dealt digests change
+  (every line), not re-recorded - the integration's decision (all fourteen cards at once). `tests/known_face_key.rs` and
+  `tests/fuzz.rs` pass unchanged on this branch.
+* **The other lanes' cards** aren't on this branch: Choke (Yavimaya makes every land a Forest, not an Island), Dark
+  Depths and Thespian's Stage under Yavimaya (a Stage copying Yavimaya grants Forest too: `granted_subtype_ts` reads the
+  copy's definition), Loam dredging back Depths, Wasteland and Bog, Torpor Orb and Cursed Totem against the Cultivator
+  (entering prepared is no trigger, CR 723.3a; casting the Enroot copy is casting a spell, no activated ability,
+  723.3c), Tabernacle taxing the Cultivator: the integration's tests.
+* **Merge points**: `legacy_cards.txt` (lane order A, B, C: the four after lane A's), the legacy pool's data
+  (`legacy_delver.json` + sheet + meta: the union, lane order), the export (re-export once: schema, the three IR files,
+  `generated.rs`; `zone_abilities`' category gains `Dredge`), `tests/ir/test_fetch_cube.py` / `test_legacy_creatures.py`
+  (the pinned list), `lower/printing.rs` (`lands_b::lower_zone_abilities`, `lower_land_type_grant`, the
+  `grants_basic_land_type_to_all_lands` deny removed, `SEEN_W3_BASIC_TYPE`), `lower/mod.rs`, `db.rs` (`CardDef::lands_b`,
+  `CardDb::dredge`), `lib.rs`, `game.rs` (the draw machinery: `draw_instruction`, `draw_seq`, `draw_cut`, `draw_order`,
+  `draw_disallowed`), `flow.rs` (`Task::Dredge`), `pay_twins.rs`, `eoe_w3.rs` (`granted_subtype_ts`,
+  `SEEN_W3_BASIC_TYPE`), `cost_order.rs`, `testkit.rs`, `fuzz/games.rs` (the pool beside `hogaak_c`, the hidden-decklist
+  loop's counting), `worker/src/fuzz.rs`, `tests/az.rs` (`lands_b_positions`), `tests/constructed.rs`,
+  `tests/support.rs`, `tests/cards_suite.rs`, `tests/test_single_games.py`, `data/rulings/*`, `docs/rulings.md`
+  (regenerate), `docs/interactions.md`, `docs/ir_defects.md`.
+* No docs/shortcuts.md entry; no layout change; no zero-core change.
+
+### 270.3 Lane C: Pithing Needle, Cursed Totem, Torpor Orb, Damping Sphere, Choke, The Tabernacle at Pendrell Vale (branch `lands-c`)
+
+**Why.** Lane C of the Legacy Lands deck (MTGGoldfish archetype "Legacy Lands", paper, deck 8027955, fetched
+2026-11-24: `E:/mtg-zero-scratch/lands/`, its PROVENANCE.md and BRIEF.md): six of its cards outside the cube and legacy
+IR - The Tabernacle at Pendrell Vale and Pithing Needle (main deck), Choke, Cursed Totem, Damping Sphere and Torpor Orb
+(sideboard). Branch `lands-c` from main 6f3a30d8. Lanes A (Dark Depths, Thespian's Stage, Blast Zone, Ghost Quarter,
+Maze of Ith, Bojuka Bog) and B (Life from the Loam, Exploration, Carnivorous Cultivator, Yavimaya) are other branches;
+the integration merges the three. The user's rules: no approximation of any class (docs/shortcuts.md unchanged), no
+encoding gap (none was needed: no layout change, no new float), every ruling tested, the behaviour digests equal. New
+code in `engine/src/lands_c.rs`, `engine/src/lower/lands_c.rs`, `ir/mtgz_ir/cards/parser/legacy_lands_c.py`,
+`ir/mtgz_ir/effects/generic/legacy_lands_c.py`; hooks where each rule acts.
+
+* Pithing Needle {1}, Artifact: "As this artifact enters, choose a card name. / Activated abilities of sources with
+  the chosen name can't be activated unless they're mana abilities."
+* Cursed Totem {2}, Artifact: "Activated abilities of creatures can't be activated."
+* Torpor Orb {2}, Artifact: "Creatures entering don't cause abilities to trigger."
+* Damping Sphere {2}, Artifact: "If a land is tapped for two or more mana, it produces {C} instead of any other type
+  and amount. / Each spell a player casts costs {1} more to cast for each other spell that player has cast this turn."
+* Choke {2}{G}, Enchantment: "Islands don't untap during their controllers' untap steps."
+* The Tabernacle at Pendrell Vale, Legendary Land: "All creatures have "At the beginning of your upkeep, destroy this
+  creature unless you pay {1}.""
+
+#### 270.3.1 What was built
+
+| Part | Where | What |
+|---|---|---|
+| The IR | `ir/data/legacy_delver.json` (+ sheet, sidecar: 36 cards), `ir/mtgz_ir/cards/parser/legacy_lands_c.py`, `effects/generic/legacy_lands_c.py`, hooks in `roto_board.py` (`permanent_phrase`, `_LINE_RECOGNIZERS`) and `cube_enchantments.py` (Choke's opt-in); `data/cards/*`, `card_ir/src/generated.rs` | 270.3.2; no IR defect (docs/ir_defects.md AD) |
+| Identities | `engine/src/az/legacy_cards.txt` | the six appended after Massacre in deck order (Tabernacle, Needle, Choke, Totem, Sphere, Orb); the integration numbers the three lanes' cards; no test names a number |
+| Lowering | `lower/lands_c.rs` (`printing_board_rules`: the printing's `board_rules`; `lower_effect_lands_c`: "destroy this creature unless you pay {n}"), `lower/printing.rs` (the board rules, the granted triggers appended to the definition's triggers), `lower/effect.rs` (the chain), `lower/graveyard_order.rs` (the new op classified) | every field named, the rest denied; Pithing Needle through `sneak_show::printing_sns` (Disruptor Flute's), Cursed Totem through `locks_activated_abilities_of` (Clarion Conqueror's) |
+| Rules | `lands_c.rs` (`LcDef`, `LcDb`, `LC::DestroySource`, `Game::untap_prevented`, `entering_silenced`, `damps`, `damped`, `other_spells_tax`), `db.rs` (`CardDef::lc`, `CardDb::lc`), `flow.rs` (the untap step), `triggers.rs` (`Game::event`: the Orb's silence first; `fire_granted_to_creatures`), `pay.rs` (`productions` with a `{T}` argument, `yield_of`, `mana_amount_max`, the class key), `activate.rs`, `resolve.rs`, `resolve_eoe_b.rs`, `resolve_m7d.rs` (each production's {T}), `cast.rs` (`cost_with`), `cast_mana.rs` (`damping_may_leave` in the 601.2g step's two shortcuts), `program.rs`, `resolve_ext.rs`; `game.rs` (`put_on_bottom_randomly`, 270.3.5) | 270.3.3 |
+| Tests | `engine/tests/cards_lands_c.rs` (43), `tests/ir/test_legacy_lands_c.py` (17), `tests/az.rs` (`lands_c_positions` in both public-state gates), `support.rs` (`SUPPORTED_LEGACY` +6), `tests/ir/test_legacy_creatures.py` and `test_fetch_cube.py` (the pinned pool +6) | 270.3.7 |
+| Fuzz pool | `engine/src/fuzz/games.rs` (`FUZZ_POOL=lands_c`, `LANDS_C_DECK`, 13 counters), `worker/src/fuzz.rs` (the pool list) | 270.3.7 |
+| Rulings | `data/rulings/legacy.rulings.json` (the six cards' 20 rulings: Needle 5, Totem 5, Sphere 3, Orb 7, Choke and the Tabernacle none), `triage.tsv` (19 new texts, all class a; Needle's 044069c9 was Disruptor Flute's), `docs/rulings.md` | every one tested |
+
+#### 270.3.2 The IR
+
+The six Scryfall records (`raw/scryfall_lands_new.json`, the orchestrator's fetch of 2026-11-24) appended to the
+legacy pool in deck order. Three parsed as they were, through earlier grammars: Pithing Needle (`roto_statics`
+`ChooseCardNameAsEnters { nonland: false }`, `ActivationProhibition { except_mana_abilities: true }`: Disruptor
+Flute's pair without its `SpellTax` and its flash), Cursed Totem (`locks_activated_abilities_of: [Creature]`), The
+Tabernacle (the roto pool's `board_rules: [GrantsTriggerToCreatures]` of a `TriggeredAbility { event:
+beginning_of_upkeep, predicate: Controlled(you), effect: DestroySourceUnlessPay("{1}") }`; no `produces`). Three had
+no grammar (coverage gaps, docs/ir_defects.md AD), now `cards/parser/legacy_lands_c.py`:
+
+* **Choke**: Back to Basics' "<permanents> don't untap during their controllers' untap steps" (`DoesntUntap`) with a
+  plural basic land type, "Islands" -> `HasSubtype("Island")` (`basic_land_type_phrase`, tried by `permanent_phrase`
+  only where the permanent grammar refused); Choke opts into the cube enchantment builder by name
+  (`LEGACY_LANDS_C_ENCHANTMENTS`).
+* **Torpor Orb**: "Creatures entering don't cause abilities to trigger." -> `EnteringDoesntCauseTriggers {
+  permanent_filter: IsCreature, label }` (new, `effects/generic/legacy_lands_c.py`).
+* **Damping Sphere**: `MultiManaLandsProduceColorless` and `SpellTaxPerOtherSpellThisTurn { amount: 1 }` (new).
+
+The three line recognizers are the board-line chain's last. `python tools/card_ir.py export`: schema `180659137ece`
+-> **`347802249f32`** (`board_rules` was `Vec<Never>`: no exported printing had one; now a union of five classes;
+`DestroySourceUnlessPay` joins `Effect`); `powerlsv.ir.json` and `eoe.ir.json` are main's but `schema_sha256` (checked
+card by card); `legacy.ir.json` 36 cards. `check` and `roundtrip` (546, 36, 483) pass.
+
+#### 270.3.3 The rules, as built
+
+| Text | Rule | How |
+|---|---|---|
+| Needle: "As this artifact enters, choose a card name" | 201.3, 614.12; ruling 194bf700 | Disruptor Flute's `SnsDef::plain_name`: `NameCard` over `Game::nameable_defs` (every face of every card of the game, or of the table with hidden decks; the table's tokens that share a card's name) and `PASS`; `Mark::ChosenName` (ENGINE.md 123, 127) |
+| "Activated abilities of sources with the chosen name can't be activated unless they're mana abilities" | 602.5, 605.1a, 606.3, 611.3a; rulings 044069c9, 7e0da1dd, 85cc0060, 258063a6 | `SnsDef::named_ban = Some(true)` in `activation_ready`: every zone (channel and cycling from the hand), loyalty abilities, granted abilities by their source; not mana abilities, not special actions, not triggered or static abilities; ends as the Needle leaves |
+| Totem: "Activated abilities of creatures can't be activated" | 602.5, 302.1, 109.2, 702.122a; rulings 7340e3ca, ec03f345, 6e863b0a, f4c6dda8, e974070e | `CardDef::locks_activated = CREATURE` (`activation_locked_by`, Clarion Conqueror's): a permanent that is a creature now (an animated land, a crewed Vehicle, Dryad Arbor), mana abilities included (in payments and floating), on the battlefield only (a creature card's cycling, a Spirit Guide's mana from the hand work); a noncreature Vehicle's crew and an Equipment's equip are not creatures' abilities |
+| Orb: "Creatures entering don't cause abilities to trigger" | 603.2, 603.6a, 603.6b, 614.1c, 614.12; rulings 0e210050, d6538b6e, 0ac2f0bc, d73b5f20, d1f1a438, cf1f1651, b2cc8d3a | `LcDef::entering_silent` (a filter): `Game::event` matches no ability at all for an `Enters` event whose permanent, as it is on the battlefield (continuous effects applied: Phyrexian Metamorph copying Sol Ring is no creature), matches some permanent's filter - its own enters abilities, every other permanent's (Kappa Cannoneer's "another artifact", landfall for Dryad Arbor), an emblem's, a graveyard card's; an entry's events are matched once all of it is on the battlefield (`enters_together`), so an Orb entering with the creature counts; replacement effects and "as this enters" choices happened in the event already |
+| Sphere: "If a land is tapped for two or more mana, it produces {C} instead of any other type and amount" | 106.12, 106.12b, 614.1a, 616.1f, 106.7, 605.1b, 601.2g; ruling 73f3a5a5 | `pay::productions(.., tap)` (`Game::damps`, `Game::damped`): a land's mana ability with {T} in its cost (106.12, "tapped for mana"), a Sphere on the battlefield: every production of two or more mana becomes one {C} (a count - Gaea's Cradle, Tolarian Academy - as it is then; each of a choice - Sunken Ruins'); the rest of the ability unchanged (Ancient Tomb's damage, Mishra's Workshop's restriction); a triggered mana ability's additional mana (Nissa's) is its own production; two Spheres: one {C}; what a land "could produce" too (106.7: Reflecting Pool, Squandered Resources, `could_produce`); the payment's yields and classes, `mana_amount_max` |
+| "Each spell a player casts costs {1} more to cast for each other spell that player has cast this turn" | 601.2f, 601.2i, 202.3, 702.66a; rulings 0e1c9f8a, b6f2bdbe | `Game::other_spells_tax` in `cost_with`: `Player::spells_cast` (the spells that became cast this turn before this one; spells cast before the Sphere was there count) per Sphere, added to the generic part of the mana or alternative cost before reductions; delve pays it; not abilities (channel) |
+| Choke: "Islands don't untap during their controllers' untap steps" | 502.3, 205.3i, 305.7 | `LcDef::no_untap` (a filter) in the untap step (`Game::untap_prevented`): a permanent matching some permanent's filter as it is then (Volcanic Island under Magus of the Moon is a Mountain: it untaps); other untap effects (Nissa's +1) still untap |
+| Tabernacle: 'All creatures have "At the beginning of your upkeep, destroy this creature unless you pay {1}."' | 113.7, 604.1, 613.1f, 613.7, 503.1a, 603.3b, 118.12, 400.7, 305.7, 704.5j | the granted ability is a trigger of the Tabernacle's definition listed in `LcDef::granted_to_creatures`: `Game::event` skips it as the Tabernacle's own and fires it for every creature on the battlefield that has it (`fire_granted_to_creatures`: not one that lost all abilities after the Tabernacle's timestamp), the creature its source, its controller the ability's ("your upkeep": the creature's controller's); the active player orders them; resolving, `Op::OfferPay { You, {1} }` (offered with mana the player can make; asked even if the creature left) then `LC::DestroySource` (the same object only; indestructible and regeneration as any destruction); a Tabernacle that is a Mountain (Magus of the Moon) grants nothing; one each player's: two instances. A granted ability on any other event is refused at the lowering |
+
+#### 270.3.4 Readings taken
+
+* **Torpor Orb and events that come with an entering.** The Orb stops an ability whose trigger event is the
+  permanent entering (CR 603.6a, enters-the-battlefield abilities: the engine's `Enters` events; the same reading as EoE
+  W6's Starfield Vocalist, ENGINE.md 99.16). An ability triggering on another event that a creature's entering is part
+  of still triggers: "whenever you play a land" (City of Traitors with Dryad Arbor played: 305.1, a play), "whenever
+  you create one or more creature tokens" (Staff of the Storyteller: 111.1, a creation). Hushbringer's rulings (the
+  same text with "or dying") draw that line for its other half: "an ability that triggers on an event that causes a
+  creature to die will still trigger ... 'whenever you sacrifice a creature'", and a "from anywhere" trigger may still
+  trigger. No official ruling of Torpor Orb, Hushwing Gryff, Tocatli Honor Guard or Hushbringer names creation or
+  playing; this is the reading, tested (`cr_603_2_torpor_orb_leaves_other_events`).
+* **Orcish Bowmasters' one ability with two trigger events**: under the Orb its "when this creature enters" event is
+  silenced and its "whenever an opponent draws" event is not (the IR's two arms; 220.3.4's reading).
+* **Damping Sphere's "tapped for mana"** is CR 106.12's: a mana ability with {T} in its cost; the amount is that
+  ability's production (Nissa's and Badgermole Cub's "additional" mana is a triggered mana ability's own, 605.1b; it
+  still triggers, 106.12a: the land was tapped for mana and made mana). No other mana replacement effect is in the
+  tables, so 616.1's order choice reduces to "one applies" (two Spheres; ruling 73f3a5a5); the code applies the rule to
+  every production. Mana abilities are activated before the costs are paid (601.2g, 601.2h): a Sphere sacrificed as
+  Tinker's cost damped the mana tapped for it.
+* **Damping Sphere's count** is `Player::spells_cast`: spells that became cast (601.2i) this turn by that player,
+  reset as each turn begins; a spell being cast is not yet one of them (its cost is determined at 601.2f).
+* **The Tabernacle's payment** is asked when the creature left before the ability resolved (CR 118.12: "unless" offers
+  the payment; destroying a gone object does nothing, 400.7): a legal, dominated choice.
+* **Pithing Needle in the hand and graveyard** (ruling 7e0da1dd): `named_ban_hits` reads every zone already (the
+  Flute's ruling 044069c9 is the same text as Needle's).
+
+#### 270.3.5 Fixes and findings outside the six
+
+* **The 601.2g step's shortcuts and a leaving Sphere.** `cast_mana_collapsed` (a plain "{T}: add <fixed mana>"
+  source's tap before or after the rest of the cast is the same) and `prod_settled` (a production the rest of the cast
+  can't change) treat a land's mana as unsettled when a permanent with the damping replacement may leave during the
+  rest of the cast (`damping_may_leave` over `RestReach::leave`: Tinker's sacrifice); otherwise two orders that differ
+  would be collapsed. A table without the replacement (`CardDb::lc`) is untouched.
+* **The constructed table's definitions move.** The legacy IR is sorted by name: Choke, Cursed Totem and Damping
+  Sphere sort before Disruptor Flute, Pithing Needle before Prismari Charm, The Tabernacle and Torpor Orb last, so the
+  legacy definitions after them, the tokens and faces renumber (identities are the registry's, unchanged). As in
+  220.3.5: `tests/misc_suite known_face_key` (its prior is the table's before the later decks: lane C's six join its
+  list) needed its rescanned world seed for 4248 moved again (4 -> 5, the first of 1..400 that reaches the recorded
+  face choice), and `constructed::the_hogaak_75_and_its_provenance` finds the Hogaak seven by position (they are no
+  longer the registry's last lines); `tests/test_single_games.py`'s best-of-three test waits for matches 0-3 (270.3.8).
+* **A random order to the bottom of a library leaked through triggers (fixed).** `Game::put_on_bottom_randomly`
+  shuffled the cards, then moved them one by one in the shuffled order, so the events of the move came in the hidden
+  random order: Endurance putting the Delver player's graveyard on the bottom made Murktide Regent's "whenever an
+  instant or sorcery card leaves your graveyard" triggers wait - and go on the stack - in that order, each with its
+  card as its event object, so the other player's worlds (which deal another random order under the same chance key)
+  showed different stacks at one node. Found by `FUZZ_POOL=lands_c` under the `fuzz` profile (seed 981: "same keys,
+  different rows"; the deck's Endurance against the Delver 60 - no pool of main pits Endurance against Murktide).
+  The cards now move in the order given (the graveyard's, public) and then take the random order: the same library
+  from the same draws as before, so every game of main is unchanged (the cube's digests and, without the six cards,
+  the constructed ones are main's: 270.3.8); with no "leaves your graveyard" trigger nothing else depends on the move
+  order. CR 603.2c, 603.3b: the cards leave at once and the triggers' controller orders them; the engine, putting
+  equal triggers on the stack without a question, now does it in a public order. Test:
+  `endurance_and_murktide_the_triggers_dont_show_the_random_order` (six RNG seeds, one order; it fails without the
+  fix).
+* No other rules bug found.
+
+#### 270.3.6 The encoding
+
+No layout change, no new float, no gap: Pithing Needle's name is `Mark::ChosenName`, layout v7's and v8's chosen-name
+column (ENGINE.md 125, 236; on layout v6 the Needle is refused as the Flute is, `sneak_show::plain_name_needs_v7`);
+the Tabernacle's triggers are `stack` tokens whose definition is the Tabernacle's and whose `SOURCE` reference is the
+creature (v7), the "pay {1}?" a `YesNo` under it; Damping Sphere's tax reads `Player::spells_cast` (the per-player
+`mtch::SPELLS` float, and the v7 tail's count); the static abilities (Choke, Torpor Orb, Cursed Totem, the damping) are
+their sources' text applied to the encoded board. No new `Game` field (lane C's table flags are `CardDb::lc`, the
+printing facts `CardDef::lc`). `tests/az.rs`'s two public-state gates take `lands_c_positions` (Needle's name choice
+and its name, the Sphere, Choke and the Orb on the battlefield with Islands tapped, two Tabernacle triggers on the stack
+and their payments): both pass with no new gap. No encoding_needs file.
+
+#### 270.3.7 Tests, the fuzz pool
+
+* **`engine/tests/cards_lands_c.rs`, 43 tests** (the CR in each name; the six cards' 20 rulings, `// ruling:`):
+  the definitions; Pithing Needle (names offered: a card without activated abilities, a token's name only as a card's,
+  `PASS`; Karakas's bounce stopped, its mana not; channel and cycling in the hand; gone, the abilities back; Urza's
+  Saga's chapters and Thalia's tax unaffected; loyalty abilities); Cursed Totem (Birds of Paradise and Dryad Arbor can't
+  pay; Karakas and equip unaffected; cycling and a Spirit Guide from the hand; a Vehicle crews, then can't; an animated
+  land's mana; Thalia and Guide of Souls); Torpor Orb (Archon of Cruelty's own and Guide of Souls' triggers; Kappa
+  Cannoneer with an artifact creature and a noncreature artifact, landfall with Dryad Arbor; Metamorph copying Sol Ring
+  or a creature; Walking Ballista's counters and Anointed Peacekeeper's name; the Orb and Archon entering by one Show
+  and Tell; City of Traitors and Staff of the Storyteller's token trigger still; Stitcher's Supplier's dies trigger);
+  Damping Sphere (Ancient Tomb's {C} and damage; payments; Sunken Ruins, Gaea's Cradle at one, two and three creatures,
+  Mishra's Workshop's restriction; two Spheres, Nissa's extra; the tax over three spells and the other player's first;
+  Force of Will's alternative cost; delve paying it; channel untaxed; Tinker sacrificing the Sphere); Choke (every
+  Island, both players', basic and Volcanic; Magus of the Moon; gone; Nissa's untap); the Tabernacle (each creature at
+  its controller's upkeep, one paid one not; no mana; Birds and Dryad Arbor paying for themselves; Karakas bouncing the
+  source in response; under Magus of the Moon, with Torpor Orb; The Wondrous Wasp's ability loss before and after; two
+  Tabernacles); the deck's lines (Choke and the Tabernacle against Delver's Islands, Bowmasters under the Orb, Needle
+  on Wasteland, Totem with Urza's Saga and its Construct taxed). `docs/interactions.md` has the matrix.
+  `tools/untested_cards.py`: 582 supported (36 legacy), none named by no card test.
+* **`tests/ir/test_legacy_lands_c.py`, 17 tests**: the six printings; the plural land types and their
+  non-forms; the board lines and their non-forms; the chain. `test_legacy_creatures.py` and `test_fetch_cube.py` pin
+  the legacy pool's list (+6).
+* **`support.rs`** `SUPPORTED_LEGACY` +6; **`tests/az.rs`** `lands_c_positions`; **`misc_suite`** 270.3.5.
+* **`FUZZ_POOL=lands_c`** (`engine/src/fuzz/games.rs`, `LANDS_C_DECK`): the six cards four each, Icetill Explorer 3,
+  Endurance 2, Dryad Arbor 2, Mox Diamond 4, Ancient Tomb 4, Urza's Saga 4, Karakas, Otawara 2, Boseiju 2, Wasteland
+  3, Crop Rotation 2, Malevolent Rumble 2, Forest 5 (checked by `az::constructed::check`), against the Delver 60 in
+  either seat, one game in three the mirror (`seed % 3`); constructed play's table; every check of the default mode.
+  Counted (`LANDS_C_KINDS`): the six cast (the Tabernacle played), Needles with a name chosen (Urza's Saga's chapter
+  III finds them too), the Tabernacle's triggers on the stack, spells cast under a Sphere by a player who cast another
+  this turn, Ancient Tomb chosen as a mana source under a Sphere, creatures entering under an Orb, Islands held tapped
+  by Choke at their controller's upkeep, creatures beside a Cursed Totem. With 200 games or more each must be
+  non-zero. The worker's pool list (`worker/src/fuzz.rs`) has `lands_c` (games only).
+
+#### 270.3.8 Results
+
+Desktop, `CARGO_TARGET_DIR=E:/cargo-target/mtg-zero/lands-c`, every heavy command through `tools/slotd.sh` (a training
+run live on the desktop), cargo `-j 8`, the fuzz at most four shards at once.
+
+* **Engine suite** (`cargo test --release -p engine -p card_ir --no-fail-fast`, every binary including `az`, on the
+  final code): **3,018 passed, 0 failed, 45 ignored** (`cards_suite` 1,577 with `cards_lands_c` 43, `az` 58 (both
+  public-state gates with `lands_c_positions`, no new gap), `misc_suite` 233, `rules_suite` 510, `rulings_suite` 397,
+  `fuzz` 23, `support` 9, `hidden` 28, `limits` 13). The first full run (before the 270.3.5 fixes and the last tests)
+  failed two `misc_suite` tests, both the table's move (270.3.5), since fixed.
+* **The cube's behaviour digests equal** (`cargo test --release -p engine --test digest -- --ignored --nocapture`, no
+  `DIGEST_WRITE`): full **5a09242cf4f2cbab** (every one of the 2,500 games equal to `tests/data/digests.txt`),
+  `DIGEST_ENCODING=0` **be0626d4b97cebae**, `DIGEST_ENCODING=v5` **cbae655806dcad36** (the full digest is layout v7's
+  row; no separate v7/v8 digest is printed). The same before and after the 270.3.5 fix.
+* **`digest_formats`**: EoE **d754f4eef3c8adae** and driver **cab97c01912f7e3f** equal; the constructed table's move
+  with the six cards (270.3.5): constructed **23cd7a6f84512058** (570 of 570 lines), metagame **7a7472a8b808e726** (288 of
+  288), pair **7c63308c07dbc61c** (70 of 70); `dealt_decks` dealt **7550cf5acbba9d58** (79 of 80). **Without the six
+  cards in the table** (`data/cards/legacy.ir.json` and `legacy_cards.txt` without them, a local check, reverted; all
+  of this branch's code kept, the 270.3.5 fix included) **every one is main's**: constructed 68e6d9334d2fdfdf,
+  metagame e2884dfcccf49ebe, pair 60e0d7de900cef7e, dealt cc0d138ac5c80402 (the tests pass against the recorded files).
+  Not re-recorded: the integration records them once, with all three lanes' cards.
+* **`FUZZ_POOL=lands_c FUZZ_GAMES=5000`** (`tools/fuzz_shards.py`, four shards, on the final code): **no failure**;
+  5,000 games (wins 2,431 / 2,376, 193 drawn at the turn cap, none aborted), 29.1 turns and 257.0 decisions a game,
+  2,346,275 options completed, 64,506 information-set walks (186,938 states compared); the Tabernacle played 7,688
+  times, Pithing Needle cast 2,773, Choke 1,345, Cursed Totem 2,813, Damping Sphere 2,933, Torpor Orb 2,800; Needles
+  named 8,303; the Tabernacle's triggers 15,243; spells taxed by a Sphere 345; Ancient Tomb tapped under a Sphere
+  11,655; creatures entering under an Orb 5,514; Islands held by Choke 2,144; creatures beside a Cursed Totem 27,261;
+  the binary's 20 other tests passed in the pool's settings. Every check of the default mode: invariants, clones,
+  `determinize` for both viewers (view, known cards, clouds, the information-set walk), every option completed in the
+  game and in the sampled worlds, the rows finite, the rules checks (ENGINE.md 150).
+* **The `fuzz` profile** (debug assertions), 1,000 games (four shards): found seed 981 (270.3.5's leak, fixed); after
+  the fix **no failure** (wins 485 / 480, 35 drawn). **`FUZZ_CHANCE=10`**, 600 games: no failure (15,650 chance walks,
+  6,279 replays whose outcome the force changed). **`FUZZ_BELIEF=2`**, 600 games: no failure (7,895 weighted worlds).
+* `python tools/card_ir.py check` and `roundtrip`: pass. `python -m pytest tests/ir -q`: **2,747 passed**.
+* `bash tools/build_py.sh`, `python -m pytest -q tests --ignore=tests/ir`: 876 passed, 25 skipped, 2 failed:
+  `test_mac_remote.py::test_the_macs_selfplay_settings` (Git Bash rewrote the machine's `MTGZ_MAC_HOME` into a Windows
+  path; passes with `MSYS_NO_PATHCONV=1`: the environment, not the branch) and
+  `test_single_games.py::test_best_of_three_matches_are_counted_from_their_records_episodes` (the table's move,
+  270.3.5: the rolling driver's first four finished matches were 0, 2, 3 and 5, and the test needs 0-3; it passes
+  without the six cards; now it plays on until matches 0-3 are done and keeps those, the same first round as before:
+  rerun, the file's 7 passed).
+* `python tools/rulings_doc.py --check`: current (1,710 rulings, 1,338 distinct, 1,333 class a, every one tested).
+  `python tools/untested_cards.py`: 582 supported (36 legacy), 0 named by no card test.
+* No docs/shortcuts.md entry, no approximation; no layout or encoding change; no zero-core change.
+
+#### 270.3.9 Limits and merge points
+
+* **Other lanes' interactions** are the integration's (the brief's list): Thespian's Stage copying Dark Depths under
+  Pithing Needle naming either (the Stage's copy ability is an activated ability of a source with that name; once
+  a copy of Dark Depths the Stage is named "Dark Depths"), Yavimaya with Choke (every land a Forest, none an Island
+  unless it is one), Torpor Orb and Carnivorous Cultivator entering prepared (prepare is no triggered ability, CR 722),
+  the Tabernacle taxing Marit Lage (a token creature: it triggers) and Cultivator, Damping Sphere against Ancient
+  Tomb and Otawara's channel (tested here: {C}, untaxed), Cursed Totem and the prepared Cultivator's Enroot copy, Crop
+  Rotation into the Tabernacle, Karakas and Marit Lage.
+* **Subsystems built generally** (brief rule 10): "<permanents> don't untap during their controllers' untap steps" and
+  "<permanents> entering don't cause abilities to trigger" take any lowered filter; "all creatures have
+  '<triggered ability>'" any step's beginning (another event is refused); the damping replacement applies to every
+  production of a land's {T} mana ability; the per-other-spell tax is a printing fact any card may have. A chosen name
+  is Disruptor Flute's machinery, unchanged.
+* **Merge points**: `legacy_cards.txt` (the six after Massacre; lane order A, B, C at integration), the legacy pool
+  (`ir/data/legacy_delver.*`) and the export (each lane exported its own: re-export once; this lane's schema
+  347802249f32), the parser (`roto_board.py`'s `permanent_phrase` and `_LINE_RECOGNIZERS` end, `cube_enchantments.py`'s
+  opt-in), `lower/effect.rs` (one more `lower_effect_*` in the chain), `lower/mod.rs`, `lower/printing.rs` (the board
+  rules before `trig_mask`, `lc` in the definition), `lower/graveyard_order.rs` (`Ext::LandsC`, the count 200), `db.rs`
+  (`CardDef::lc`, `CardDb::lc`), `program.rs` (`Ext::LandsC`), `resolve_ext.rs`, `lib.rs`, `flow.rs` (the untap step),
+  `triggers.rs` (the top of `Game::event`, the observer loop, `fire_granted_to_creatures`), `pay.rs` (`productions`'
+  new `tap` argument at every caller: `activate.rs`, `resolve.rs`, `resolve_eoe_b.rs`, `resolve_m7d.rs`; `yield_of`,
+  `yield_with`, `mana_amount_max`, the class key), `cast.rs` (`cost_with`), `cast_mana.rs` (`damping_may_leave`), `game.rs` (`put_on_bottom_randomly`),
+  `fuzz/games.rs` (`PoolMode::LandsC`, the deck, counters, report, checks), `worker/src/fuzz.rs`, `tests/az.rs`
+  (`lands_c_positions`), `tests/support.rs`, `tests/cards_suite.rs`, `tests/known_face_key.rs` (the prior's list and the
+  world seed: rescan after the merge), `tests/constructed.rs`, `tests/test_single_games.py`, `tests/ir/test_legacy_creatures.py`,
+  `test_fetch_cube.py`, `data/rulings/*`, `docs/rulings.md` (regenerate), `docs/ir_defects.md` (section AD),
+  `docs/interactions.md`.
+* **Digests**: the constructed table's (constructed, metagame, pair, dealt) move with the six cards and are not
+  re-recorded here (the integration records them once with all three lanes' cards); without the six every one is
+  main's (270.3.8).
+
+### 270.4 The lanes merged; the identities, the encoding decision, the deck, `FUZZ_POOL=lands`, the digests (branch `lands`)
+
+Branch `lands` from main 06d04fd0 (6f3a30d8, the lanes' branch point, and ENGINE.md 260: Python only). The lanes
+merged in their order, each its own merge commit: A (`lands-a` d7bfa109: d709ce43), B (`lands-b` 80937ccf: e8187195),
+C (`lands-c` 807503c0: 7cd4a742); then the Endurance leak fix (`fix/endurance-infoset` e497a3cf, ENGINE.md 271:
+3531b4e0). No docs/shortcuts.md entry, no zero-core change, no layout change (two spare context floats, 270.4.3).
+
+#### 270.4.1 The conflicts and how each was resolved
+
+Every conflict was additive but one (the IR's `board_rules`, below); interleaved functions were rebuilt whole from each
+lane's text (never spliced), the scripts in the integration's scratch directory.
+
+| File | Resolution |
+|---|---|
+| `ir/data/legacy_delver.json` (+ `.sheet.json`, `.meta.json`) | built by script: main's 30 records (each lane's first 30 equal them) then A's six, B's four, C's six, 46 cards; the sidecar's counts 46, its `fetched_at` the lanes' fetch of 2026-11-24 |
+| `data/cards/*.ir.json`, `powerlsv.schema.json`, `card_ir/src/generated.rs` | never merged by hand: `python tools/card_ir.py export` from the merged inputs at each merge (270.4.2) |
+| `CardPrinting.board_rules` (lowering) | **the one real overlap**: lane A's `StateTrigger` (Dark Depths) and lane C's five static rules (Choke, Torpor Orb, Damping Sphere, the Tabernacle) became one IR category (`DoesntUntapOr...OrStateTrigger`); `lower/lands_a.rs::lower_board_rules` takes the state triggers and `lower/lands_c.rs::printing_board_rules` the static rules, each `match` exhaustive (the other lane's variants named and left to the other function; lane C's "not a permanent" refusal counts its own rules only) |
+| `data/rulings/legacy.rulings.json`, `triage.tsv` | the union in lane order (by script for the JSON: no lane changed another card's entry); `docs/rulings.md` regenerated |
+| `engine/src/fuzz/games.rs` | `PoolMode::{LandsA, LandsB, LandsC}` (and 271's `Endurance`); each lane's deck, counters, report and end-of-run checks whole beside the others; the pool lists, the unknown-pool panic, the games-only message name all; the totals array 14 |
+| `engine/tests/az.rs` | `lands_a_positions`, `lands_b_positions`, `lands_c_positions` each its lane's text; lane B's in the lists after `hogaak_positions` (its place), A's and C's last (their places), then 270.4.3's `lands_int_positions` |
+| `engine/tests/constructed.rs` | the table's layout with all three: Marit Lage the legacy cards' token; Enroot, Rough, Tumble the legacy faces; the Stage's made definitions; the Mountain's definitions and Yavimaya's five basic-type ability definitions; the Hogaak registry lines found by position (C's form) |
+| `engine/tests/known_face_key.rs` | the prior leaves out all sixteen (lane B's four too); 4248's world seed rescanned on the merged table: still 5, the first of 1..400 (85 of the 400 reach the recorded face choice; the recorded `s` too, now); 466's recorded seed still reaches its own |
+| `tests/test_single_games.py` | B and C fixed the same test two ways: C's bounded wait for matches 0-3 kept |
+| `engine/src/game.rs` `put_on_bottom_randomly` | ENGINE.md 271's version (the places the moved cards hold permuted, a hard assert, the given order to `forget_order`) over lane C's 336aaa8b; lane C's test stays |
+| `support.rs`, `cards_suite.rs`, `lower/mod.rs`, `lib.rs`, `db.rs`, `lower/effect.rs`, `worker/src/fuzz.rs`, the pinned IR pool lists, `docs/ir_defects.md` (AB, AC, AD), `docs/interactions.md`, this file | the union (`SUPPORTED_LEGACY` sorted, 46) |
+
+Files git merged without a conflict where two lanes touched the same code, read: `flow.rs` (A's cleanup-step look, B's
+`Task::Dredge`, C's untap step), `triggers.rs` (C's Orb silence at the top of `Game::event`; A's state triggers are
+never events), `game.rs` (B's draw machinery), `layers.rs`, `pay.rs` (C's `tap` argument: no new caller in A or B),
+`lower/printing.rs`. The workspace builds without an error or a warning (one array length fixed at the B merge).
+
+#### 270.4.2 The IR, the identities
+
+* **The export** (from the merged parser over the 46-card legacy pool): schema
+  **`1dbd9190a1f930a5978d1eb6892740ee2241ba2a1ecbdf7efdfb1e3b76bd2177`** (main `180659137ece...`; A's `dc0b5a2a451d`, B's
+  `37d99217c47e`, C's `347802249f32`): exactly the union of the lanes' classes. `powerlsv.ir.json` (sha256
+  `7af9e8dc5db2db86`) and `eoe.ir.json` (`1e90dc5ed49a6bc4`) are main's card by card but the schema hash; `legacy.ir.json`
+  (46 cards, `235e161a4239b0bb`): each card's IR equal to its lane's export, main's 30 main's. `powerlsv.schema.json`
+  `30a884be07c1d623`, `generated.rs` `c5291daea70c9965`. `check`: identical; `roundtrip`: cube 546, legacy 46, eoe 483
+  cards ok.
+* **Identities** (`engine/src/az/legacy_cards.txt`, after Massacre = 575), the sixteen in the deck's order (main then
+  sideboard, each at its first appearance): Exploration **576**, Ghost Quarter **577**, The Tabernacle at Pendrell Vale
+  **578**, Pithing Needle **579**, Maze of Ith **580**, Life from the Loam **581**, Bojuka Bog **582**, Dark Depths
+  **583**, Carnivorous Cultivator // Enroot **584**, Yavimaya, Cradle of Growth **585**, Thespian's Stage **586**, Blast
+  Zone **587**, Choke **588**, Cursed Totem **589**, Damping Sphere **590**, Torpor Orb **591**. Marit Lage's token key
+  is `az/tokens.txt`'s last line (lane A). No test names a number (`the_lands_75_and_its_provenance` checks the
+  registry's last sixteen lines against the deck's order by name).
+
+#### 270.4.3 The encoding decision: the draw instruction in progress (context floats 251-252)
+
+Lane B's open point (270.2.5; `encoding_needs_b.md`): the draws of a draw instruction still to come after a pending
+dredge question (`Task::DrawRest.n`) and whether the draw step's beginning event follows them (`DrawRest.step`) are
+public and were in no input - nor under a miracle question, the same fact since ENGINE.md 29. **The user's decision
+(2026-11-24): option 1, the spare context floats.**
+
+* `ctx::DRAWS_LEFT` = 251: the topmost `Task::DrawRest`'s draws left / 4, squashed (0 without one);
+  `ctx::DRAW_STEP_FOLLOWS` = 252: 1 when its `step` is set (`Game::draw_instruction_rest`). Written in
+  `encode_context` before the decider-only part: both viewers, every layout's context block (v7's head, v8 = v7's head
+  plus its tail; v6's block too - its only reachable source is a miracle card, none in the EoE table). `Game::view_of`
+  shows the pair (the gate's view). `ctx::END` 251 -> 253 (`CONTEXT` 256): no width change, no layout version.
+* **The gate**: two perturbations ("a draw instruction in progress has one more draw left", "... is or isn't the draw
+  step's (its beginning event follows)", `Game.agenda`, rare, partners from their own streams:
+  `OWN_STREAM_PERTURBATIONS`) on positions with a pending dredge or miracle question: lane B's dredge positions and
+  `tests/az.rs::lands_int_positions` (Brainstorm's first draw a Metamorphosis Fanatic, the miracle question with two
+  draws left; with a Loam in the graveyard the dredge question first; the draw step's miracle question - nothing left
+  there: the step's event came first, so no `DrawRest`). Each applied 9 times, encoded for both viewers. Test:
+  `cards_lands_int::the_draw_instruction_in_progress_reaches_both_players_inputs` (two left and none-with-the-step's-
+  event, P0 and P1, v7 and v8).
+* **What it changes**: no recorded digest (270.4.5) - the cube's 2,500 games never reach a miracle question with a draw
+  left (Metamorphosis Fanatic is the table's only miracle card), and the constructed games none. **No stew or meta3 deck
+  reaches it**: the Delver, Doomsday, Sneak and Show and Hogaak Tempo 75s hold no miracle or dredge card (the IR scanned:
+  the only two in the cube and legacy tables are Metamorphosis Fanatic and Life from the Loam), so an existing network
+  reads 0 in both floats in every position its runs play; the Lands deck's games set them (the Loam's dredge
+  questions). Not a gap left: a 616.1 order question (`Task::DrawOrder`) or a forced dredge question carries its own
+  `step` and has no `DrawRest` under it (a one-card instruction); whether the draw step's event follows it is the
+  turn-based draw itself (an empty stack in the draw step: a resolving spell's draw has it on the stack), which the input
+  shows.
+
+#### 270.4.4 The deck, `FUZZ_POOL=lands`, the cross-lane tests
+
+* **The files**: `data/decks/lands_8027955.txt`, the scratch pin byte for byte (the export field, a `sideboard` line
+  before the 15), and `.json` in the Hogaak file's format: "Lands", archetype "Legacy Lands", juubs, North American
+  Eternal Weekend - Legacy Championship, 2026-10-31, "6th place, 12-3", paper, deck source melee.gg, the deck,
+  archetype-page and download URLs, how it was fetched; `export_names` Carnivorous Cultivator -> "Carnivorous Cultivator
+  // Enroot". **61 main** (as listed; CR 100.2a's minimum is 60) and 15 sideboard.
+* **Registered**: `az::constructed::{LEGACY_LANDS, LEGACY_LANDS_EXPORT}`, `Decklist::legacy_lands()`,
+  `mtgz.az.decklists.LEGACY_LANDS` (every spec helper's best-of-one takes it by name; no preset plays it). Tests:
+  `constructed.rs::the_lands_75_and_its_provenance` (the export equals the JSON; 61 + 15; every card supported; CR
+  100.2a / 100.4a over both - Disruptor Flute's two and one, two more make five, refused; the legacy cards in the
+  registry's order: main Disruptor Flute and twelve of the sixteen, sideboard-only Choke, Cursed Totem, Damping Sphere,
+  Torpor Orb; the registry's last sixteen lines in the deck's order; best-of-three refuses the 61) and
+  `the_lands_75_plays_best_of_one_and_best_of_three` (best-of-one of the 61 against the Delver, Doomsday, Sneak and Show
+  and Hogaak 60s and itself, both seats; best-of-three with its real sideboard - the main less one Forest - against
+  each 75); `tests/test_delver.py::test_the_lands_deck_and_its_loader`.
+* **Open, the user's call: best-of-three with the 61.** A constructed best-of-three's decks are exactly 60 (the user's
+  format restriction of 2026-11-11, ENGINE.md 120: the registered main and every deck after sideboarding), so the
+  registered 61 is refused in best-of-three (the engine and `decklists.pair_spec(..., fmt='bo3')` say so). Options: keep
+  the restriction and pin a 60-card best-of-three main for the deck (which card goes is a deck decision), or allow a
+  registered main of at least 60 in best-of-three (CR 100.2a; the sideboarding's 60 then a choice of 60 of 76, the
+  dealt decks and the deck prior read "exactly 60" too: a format change). Nothing here decides it: the deck files keep
+  the 61, best-of-one plays it, and only the fuzz's matches (below) and the best-of-three test take one Forest out.
+  **Decided 2026-11-24 (the user): a main of at least 60; built in section 272** - the workaround is gone there.
+* **`FUZZ_POOL=lands`** (`engine/src/fuzz/games.rs`): games - the real 61 against the real Delver, Doomsday, Sneak and
+  Show and Hogaak 60s in either seat, one game in five the mirror (`seed % 10`), best-of-one, every check of the default
+  mode; the three lanes' counters run in its games, and with 200 games or more every lane A and lane B counter and lane
+  C's main-deck ones (the Tabernacle played and its triggers, Pithing Needle cast and named) must be non-zero. Matches -
+  the Lands 76 against each real 75 in either seat and its mirror twice (`LANDS_PAIRS`, `seed % 10`; one match in four
+  12-turn games), the main less one Forest (`LANDS_BO3_OUT`, the 60-card restriction above), the real 15 with Endurance,
+  then post-sideboard matches of its mirror; every check of `FUZZ_POOL=delver`'s matches; with 500 matches or more each of
+  Choke, Cursed Totem, Damping Sphere, Torpor Orb and Endurance must have been cast (`LANDS_SB_SEEN`).
+  `FUZZ_HIDDEN_DECKS=1` refused (Sneak and Show's Show and Tell, 129.3). The release worker knows `lands` (games and
+  matches, `FUZZ_DECK_TILT` allowed) beside the lanes' games-only pools and 271's `endurance`. `FUZZ_POOL=cross` is
+  unchanged (its 15 pairs; `REAL_75_NAMES` has the Lands 75 fifth, its report names it).
+* **The cross-lane tests** (`engine/tests/cards_lands_int.rs`, 18, `cards_suite`; the CR in each name): Pithing Needle
+  naming Dark Depths - Dark Depths' {3} can't be activated (602.5, not a mana ability 605.1a), a Thespian's Stage (named
+  Thespian's Stage) still copies it, the copy, named Dark Depths, activates neither the {3} nor the Stage ability it keeps
+  (707.9b), but its state trigger triggers (603.8: a triggered ability) and Marit Lage is created (044069c9); Pithing
+  Needle naming Thespian's Stage - a Stage's copy ability stopped, its mana ability not, and a Stage that is a Ghost
+  Quarter keeps and activates the Stage ability (201.2: the name it has now); Torpor Orb - Dark Depths' state trigger
+  isn't an entering's (603.8 vs 603.6a: Marit Lage created; Guide of Souls' trigger on it stopped, triggered without the
+  Orb), and the Cultivator entering prepared isn't a trigger (723.3a: prepared, its Enroot copy in exile and castable);
+  Cursed Totem - casting the Enroot copy is casting a spell, not an activated ability (723.3c, 602.5): cast, resolved;
+  the opponent's Tabernacle - Marit Lage (a token creature) and the Cultivator each trigger at their controller's upkeep,
+  unpaid the Cultivator is destroyed (its copy ceases to exist) and Marit Lage, indestructible, isn't (702.12b); Choke and
+  Yavimaya - every land a Forest, none an Island that wasn't: only the Island stays tapped (502.3, 305.7); Dark Depths
+  under Yavimaya - a Forest that taps for {G}, its state trigger kept; a Stage copy of the opponent's Yavimaya grants
+  Forest after Ghost Quarter destroys the original (707.2, 613.1d); Life from the Loam returning Dark Depths, Wasteland
+  and Bojuka Bog, Dark Depths replayed with ten ice counters (400.7, 614.1c), the Loam dredging the next draw; Bojuka Bog
+  exiling a Loam: no dredge question (406.2, 702.52a); Damping Sphere - a Yavimaya Forest's {G} is one mana (undamped:
+  Ancient Tomb casts Exploration without damage), Ancient Tomb's {C}{C} damped (a {2} spell not castable from it), and
+  Otawara's channel untaxed after a spell, paid by Forests (106.12b, 601.2f, 602.2b); Crop Rotation into Dark Depths
+  (ten ice counters: it enters) and the Tabernacle (the opponent's creature taxed), neither a land play (614.1c,
+  305.4); Karakas bouncing a Stage-made Marit Lage (111.7, 704.5d; the Stage in the graveyard as Thespian's Stage);
+  Ghost Quarter destroying a Stage copy of Bojuka Bog, its controller searching (701.23); Maze of Ith on an attacking
+  Marit Lage (615.1a, 506.4); and the encoding test of 270.4.3. docs/interactions.md has the matrix.
+
+#### 270.4.5 Digests
+
+The cube's digests **EQUAL** to main's with the floats on (`--test digest`): full **5a09242cf4f2cbab** (every one of the
+2,500 games equal to `tests/data/digests.txt`), `DIGEST_ENCODING=0` **be0626d4b97cebae**, `v5` **cbae655806dcad36**, `v7`
+**12c92841a2d4f628**; EoE **d754f4eef3c8adae** and the driver **cab97c01912f7e3f** equal; with `DIGEST_ENCODING=0`
+every format passes against main's files (no constructed game changes). The constructed family moves - constructed
+play's table holds the sixteen cards (and the Stage's made definitions, Yavimaya's five basic-type ability definitions;
+the deal cache keys definition ids, the table's prior its whole support: 220.1.8) - and is **re-recorded with
+`DIGEST_WRITE=1`** (4c44f3b3):
+
+| digest | main | `lands` | lines |
+|---|---|---|---|
+| constructed (`digests_constructed.txt`) | 68e6d9334d2fdfdf | **33fd025bacb21413** | 570 of 570 |
+| metagame (`digests_metagame.txt`) | e2884dfcccf49ebe | **f1ca224f901d809d** | 288 of 288 |
+| pair (`digests_pair.txt`) | 60e0d7de900cef7e | **9611d13bb054de40** | 70 of 70 |
+| dealt (`dealt_decks.rs`, `digests_dealt.txt`) | cc0d138ac5c80402 | **4c28ec816ed1245f** | 79 of 80 |
+| dealt per seat (`dealt_per_seat.rs`, `digests_dealt_per_seat.txt`) | e2a91849b5b9f372 | **9973e2e667f5ce41** | 60 of 60 |
+
+**The proof** (once, on the merged code 50eb105d with 271's fix in): a scratch detached worktree (never committed, its
+own target dir) with the sixteen filtered out of `CardDb::constructed` and the floats 251-252 zeroed gives
+constructed **68e6d9334d2fdfdf**, metagame **e2884dfcccf49ebe**, pair **60e0d7de900cef7e**, dealt **cc0d138ac5c80402**,
+dealt per seat **e2a91849b5b9f372** - main's recorded files exactly, every digest test passing against them - and the
+cube's, EoE's and the driver's unchanged. So no rule, payment, encoding, fuzz or fix change of the three lanes, 271 and
+the merge alters a game of those specs: the digests move only because the table holds sixteen more cards (the floats
+are 0 in all those games: no miracle or dredge card in the decks they play, 270.4.3).
+
+#### 270.4.6 Checks
+
+On the merged code (the commits after it change docs and recorded digests only), the desktop, every heavy command through
+`tools/slotd.sh` (the stew live), cargo `-j 8`, the fuzz at most four shards at once at idle priority.
+
+* **Engine suite** (`cargo test --release -p engine -p card_ir --no-fail-fast`, every binary including `az`, on
+  50eb105d): **3,128 passed, 0 failed, 45 ignored** - `cards_suite` 1,685 (`cards_lands_int` 18 and the lanes' 39, 49,
+  43), `misc_suite` 235 (`constructed` with the Lands 75's two), `rules_suite` 510, `rulings_suite` 397, `az` 58, `hidden`
+  28, `fuzz` 23, `limits` 13, `support` 9 (the legacy list of 46).
+* **The public-state gate** (`--test az`): 562 positions, 285 fields (143 public, 13 hidden, 129 derived), 283
+  perturbations: **269 encoded, 2 deliberate limits, 0 known gaps, 0 gaps for the next layout**; 120 hidden-decklist
+  perturbations reach only their owner; the pairwise pass 160,081 states, 0 panicked. No encoding gap.
+* **Digests**: 270.4.5.
+* **`fuzz_shards.py`'s silent scrub, fixed** (the orchestrator's finding): the tool removed every `FUZZ_*` and `DIGEST_*`
+  variable of the caller's environment from the shards, so a sharded run "with" `FUZZ_BELIEF=2` or `FUZZ_CHANCE=10` ran
+  without them (lane B's sharded belief run showed 0 weighted worlds; lanes A's and C's figures may have hit it too:
+  they are rerun below). Now a caller's `FUZZ_*` variable is refused (exit 2, naming it), `--belief T` / `--chance N` put
+  the setting into every games and matches shard and the merged checks (echoed in the first line and each shard's log),
+  and a run fails unless the merged totals show it at work (`belief_worlds`, `chance_walks` > 0); `--idle` runs the
+  shards at idle priority (Windows). Tests in `tests/test_fuzz_shards.py` (both).
+* **`FUZZ_POOL=lands`, 5,000 games, 500 matches and 500 post-sideboard matches** (8 shards a loop, 4 at once, idle):
+  **PASSED**, no failure; games wins 2,265 / 2,334, 401 drawn, none aborted, 35.1 turns and 392.5 decisions a game,
+  4,164,138 options completed, 98,570 information-set walks (401,405 states compared). Seen in the games: ice counters
+  removed 24,632, **Marit Lage created 1,601**, Stage copies 10,356 (of Dark Depths 722), Blast Zone destructions 1,416,
+  Ghost Quarter destructions 2,507, Maze of Ith activations 960, Bojuka Bog triggers 2,821; Life from the Loam cast
+  4,401, **draws dredged 5,206**, declined 4,686, Exploration cast 3,715, second lands of a turn 8,621, Carnivorous
+  Cultivator cast 2,621, Enroot cast 1,699, its combat trigger 3,210, Yavimaya played 7,491; the Tabernacle played 2,271
+  and its triggers 10,639, Pithing Needle cast 865 and named 2,897. The sideboard in the matches: Choke 13, Cursed Totem
+  24, Damping Sphere 38, Torpor Orb 226, **Endurance 20** cast (the post-sideboard matches: 21, 20, 51, 338, 38). The fuzz
+  binary's 20 other tests passed.
+* **The `fuzz` profile** (debug assertions), `FUZZ_POOL=lands` 1,000 games, 50 matches + 50 post-sideboard: PASSED.
+  **`--chance 10`**, 600 games, 30 + 30 matches (the `fuzz` profile): PASSED, **23,384 chance walks**. **`--belief 2`**,
+  600 games, 30 + 30 matches (the `fuzz` profile): PASSED, **112,376 weighted worlds**.
+* **Each lane's pool on the merged code** (release 1,000 games; the `fuzz` profile `--chance 10` 600 and `--belief 2`
+  600, the counters checked non-zero): all **PASSED** - `lands_a` 1,000, `--chance 10` 600 (**28,299 chance walks**), `--belief 2` 600 (**136,117 weighted
+  worlds**); `lands_b` 1,000, 600 (27,685), 600 (129,110); `lands_c` 1,000, 600 (15,085), 600 (74,811). (The lanes'
+  own sharded belief and chance figures predate the fix: lane B's showed 0 weighted worlds; these are the ones that count.)
+* **IR**: `python tools/card_ir.py check` identical, `roundtrip` ok (270.4.2). `python tools/rulings_doc.py --check`:
+  current - 1,752 rulings (1,368 distinct), 1,379 class a, every one tested, 0 untested. `python tools/untested_cards.py`:
+  592 supported (46 legacy), **0** named by no card test. `python tools/privacy_check.py`: 0 findings.
+* `bash tools/build_py.sh`, `python -m pytest -q tests`: 3,313 passed, 3 skipped and 1 failed up to
+  `tests/test_mac_remote.py::test_the_macs_selfplay_settings` (Git Bash rewrote the Mac's home path into a Windows one,
+  as 270.3.8 found: the environment), then from that file on with `MSYS_NO_PATHCONV=1`: **354 passed, 22 skipped** (that
+  test included) - `tests/ir` among the first part; the Lands loader test and `test_fuzz_shards.py`'s two new tests
+  pass.
+* **The gates** on 643ebac1 (this section's first commit; the code of 1e6009a5 and the re-recorded digests of 4c44f3b3),
+  in this worktree, `--offload local --throttle on` (every heavy step holding a `tools/slotd.sh` slot, the whole gate on
+  twelve logical cores at low priority beside the live stew): `python tools/gate.py suite --fuzz-pools
+  default,default+hidden,delver_dealt,lands,cross --fuzz-shards 4` - **GATE PASSED suite 643ebac17c8b in 605s**
+  (privacy; the full engine suite 3,123 passed over 24 binaries; the sharded 2,000-game fuzz of the default pool and
+  100 matches, the default pool with hidden decklists, `delver_dealt`, `lands` and `cross` each with 100 matches + 100
+  post-sideboard; the checkout unchanged; `gates/643ebac17c8b-suite.json`); then `python tools/gate.py engine
+  --tested-sha 643ebac17c8b --expect-digest 5a09242cf4f2cbab --expect-digest0 be0626d4b97cebae` - **GATE PASSED WITH
+  SKIPS engine 643ebac17c8b in 1338s** (skipped: nine live-run-hazard tests of the desktop's pytest, fenced by the live
+  stew): privacy (0 findings); the build and the release worker; the digests full 5a09242cf4f2cbab and encoding-free
+  be0626d4b97cebae (= expected); the formats constructed 33fd025bacb21413, EoE d754f4eef3c8adae, driver
+  cab97c01912f7e3f, metagame f1ca224f901d809d, pair 9611d13bb054de40 and dealt 4c28ec816ed1245f (each = the checkout's
+  recorded file); `az` 58, `limits` 13, `hidden` 28 passed; pytest 1,606 + 612 + 651 + 800 passed; the desktop smoke
+  config; **farm compat identical** on `delver-mirror-bo3-dealt` (gate 2: 6 games, 2,542 rows, 150 batches; gate 3:
+  6 games, 2,634 rows, 6 decks compared); the suite evidence of 643ebac17c8b; the Mac's recheck not needed; the
+  checkout unchanged (`gates/643ebac17c8b-engine.json`). The next commit adds this paragraph only (docs).
+
+#### 270.4.7 Findings, limits and follow-ups
+
+* **Open for the user**: best-of-three with the deck's 61 (270.4.4) - no run preset or live spec plays the Lands deck
+  (`legacy-meta3`, the stew's decks, `FUZZ_POOL=meta`, the yardsticks' cells stay as they were): adding it to a run's
+  metagame is the user's call, after that decision.
+* The Endurance x Murktide Regent leak the lanes found is ENGINE.md 271's (merged here); `FUZZ_POOL=lands` plays the real
+  sideboard's Endurance against the Delver 75's Murktide Regent in its matches with no failure.
+* The lanes' own limits and merge points (270.1.8, 270.2.8, 270.3.9) are closed here but the best-of-three point; no
+  rules gap was found between the lanes.
+* Scratch left outside the repository: the proof worktree (`E:/mtg-zero-scratch/lands/int_proof`, detached, its own
+  target dir; never committed) and the integration's scripts and logs beside it.
+
+#### 270.4.8 main 52e05153 merged in (ENGINE.md 261's dealt decks around the choice table)
+
+main moved by four commits (261: `dealt_decks.around`, a new `pair_around` digest file recorded on main without the
+sixteen cards). One conflict (this file: 261 placed before 270). On the merge f011f2f8: the engine suite green (27
+binaries); `digest` equal (full 5a09242cf4f2cbab); `digest_formats`: driver, pair, metagame, constructed and EoE equal to
+this branch's recorded files; `pair_around` differed on all 40 lines (main ebaa7f7e45dc8e32 recorded without the
+sixteen). Proof as in 270.4: the proof worktree at f011f2f8 with the sixteen filtered out of `CardDb::constructed` and
+the floats zeroed reproduces main's recorded `pair_around` file exactly (and pair 60e0d7de900cef7e, metagame
+e2884dfcccf49ebe, constructed 68e6d9334d2fdfdf, main's values); so `digests_pair_around.txt` is re-recorded
+(`DIGEST_WRITE`, combined ebaa7f7e45dc8e32 -> the table with the sixteen).
+
+Gates on e16b0869: `gate.py suite --fuzz-pools default,default+hidden,delver_dealt,lands,cross --offload local
+--throttle on`: **GATE PASSED suite e16b0869a112**. `gate.py engine`: three desktop runs failed only on environment and
+load (Git Bash rewrote `MTGZ_MAC_HOME` for `test_the_macs_selfplay_settings` - `MSYS2_ENV_CONV_EXCL=MTGZ_MAC_HOME`
+cures it, while `MSYS_NO_PATHCONV=1` breaks the build step; `test_a_worker_plays_mtg[matches]` timed out under the
+gate's own load, the known flake of 261.8, and passes alone); with `--offload mac` as in 261.8: **GATE PASSED WITH
+SKIPS engine e16b0869a112 in 466s** (one live-run-hazard test fenced by the live stew).
+
+**User decision (2026-11-24): best-of-three allows a main of at least 60** (270.4.4's open point): a format change,
+its own branch after this merge.
+
+## 271. A random order onto the bottom of a library no longer shows in the order of the triggers the move sets off: Endurance and Murktide Regent (branch `fix/endurance-infoset`, 2026-11-24)
+
+**Why.** The Legacy Lands port (270) met the same hidden-information failure three times, each lane with the Lands
+sideboard's Endurance in its fuzz deck against the Delver 60: lane A's `FUZZ_POOL=lands_a` seed 231 (`lands-a`
+0aaeb192, viewer P1), lane B's `lands_b` seed 936 under the `fuzz` profile (270.2.7, viewer P0) and lane C's `lands_c`
+seed 981 under the `fuzz` profile (270.3.5). Each was `check_information_set`'s "same keys, different rows": two
+worlds of one player's that the search keeps in one node (equal keys, decider and legal actions) with different
+layout v8 rows, at the stack's head floats (43541 / 43542: stack slot 0's event reference, a digit of its card's last
+known identity). Both cards are on main (Endurance in the cube, Murktide Regent since 54); no main pool pairs them, so
+no main fuzz met it.
+
+**Root cause.** Endurance's enters trigger: "up to one target player puts all the cards from their graveyard on the
+bottom of their library in a random order" (`Ext::GraveyardToBottomRandom` -> `Game::put_on_bottom_randomly`). That
+function shuffled the cards and then **moved them one by one in the random order**, so every per-card effect of the
+move came in that order. The one that shows: each instant or sorcery card leaving the Delver player's graveyard
+triggers Murktide Regent ("whenever an instant or sorcery card leaves your graveyard": one trigger per card, CR 603.2c;
+a `LeavesGraveyard` event looked back on, 603.10a, recorded in `move_card_ctl`). The triggers wait in event order; they
+are interchangeable (`put_triggers`' `same`: the effect ignores the event), so they go on the stack in waiting order
+with no order decision; and each stack item's event reference (`stack::EV`, `tail_encode::ev::OBJ`) is a stale
+reference to the card that left, written with its last known identity (`Cx::ref_def` -> `Game::lki_identity`: public,
+the card was in a graveyard). So the stack's order of identities was the random library order, which nobody may know,
+its owner included (ENGINE.md 10, `forget_order`). Each world of a determinize draws its own random order (the worlds'
+RNGs are reseeded), so the worlds of one information set showed different stacks. **Not only an encoding gap: the real
+game's state, the order of its stack, carried the hidden order** - the same class as 248.4 (a random bottom order seen
+through a find group) and 223 (finds listed in the order of the searches). With a trigger that does read its event
+(not interchangeable) the same order becomes the `OrderTriggers` decision's option order (`Choice::Trigger(k)`, k the
+waiting index): the pre-fix `endurance` pool's first failure (seed 530, below) is that form.
+
+**The fix** (lane C found and fixed the same leak independently: `lands-c` 336aaa8b; this is that fix, ported and
+generalised). `put_on_bottom_randomly` (game.rs) draws the random order exactly as before, then **moves the cards in
+the order given** - a public one wherever the cards are public: Endurance's graveyard list, cascade's exiled cards, a
+revealed pile - and only then gives the cards that reached the library the random order. Every per-card effect of the
+move (the leave event and the triggers it sets off, their waiting and stack order, the last known information recorded
+as each card leaves, `forget_order`'s records) comes in a public order, the same in every world of either player's.
+The library ends exactly as before: a move to the bottom goes under the one before, so the old code left the random
+order reversed, bottom first, on the moved cards' places; the new code writes the same cards on the same places.
+
+Over 336aaa8b: it permutes **the places the moved cards actually hold**, found after the moves, instead of assuming
+they are the library's bottom block (336aaa8b checks that with a `debug_assert` only: in a release build a card a
+replacement sent elsewhere, or one waiting for its replacement choice, would have made it overwrite other library
+cards), with a hard assert that the counts agree; and `forget_order` gets the cards in the given order rather than the
+random one (its records - private entries, clouds, find groups - are multisets or sorted, so nothing read that order,
+but no state keeps the random order now). Not an Endurance special case: every caller takes it (Endurance; cascade's
+misses; the rest of a look on the bottom in a random order - Narset, Parter of Veils, Thundertrap Trainer, the
+reveal-and-choose effects; "the rest of the library in a random order nobody knows").
+
+**Completeness review** (every random order and random pick of the engine: `rng.shuffle`, `rng.below`):
+
+| Path | Per-card effects in a hidden order? | Verdict |
+|---|---|---|
+| `put_on_bottom_randomly` (its eight callers) | were: the random order | fixed here |
+| `shuffle_library`, and every "shuffle X into a library" (Emrakul's trigger, `shuffle_in_instead`, shuffle-graveyard effects) | no: the cards move first in the caller's order (a graveyard's, a hand's object order: the same in every world); the shuffle moves nothing between zones and emits no event | unchanged |
+| random picks (a random discard, a random graveyard card, a coin flip, a die, the starting player) | one card or one value, keyed where it shows | unchanged |
+| a random order onto the top of a library | no such effect in the engine | - |
+| several players at once | `GraveyardToBottomRandom` names one player; a several-player effect would call the function once per player, each in a public order | covered by construction |
+| library-to-library moves (the rest of a look, the rest of a library) | the given order is the library's own (hidden), but such a move emits no per-card event anything triggers on (`LeavesGraveyard` only from a graveyard; `CardsPutIntoLibrary` is a player event) | no leak; the library unchanged |
+
+Compared with 223 and 128: 223 removed a hidden order from the encoding (finds listed by place, not by the order of
+the searches) and 128 keyed a known card where a hidden slot named it. Here the hidden order was in the game state
+itself (the order of events, so of the stack), so the fix is at the source: the events' order is public now, and the
+encoding needed nothing.
+
+**Was lane B right that a fix changes existing games' encodings?** Not this fix. Lane B's candidates (270.2.7: put
+interchangeable triggers on the stack in a canonical order of what their encoding shows, or drop the event object from
+a stack item's encoding when the effect ignores it) would change the encoding wherever interchangeable triggers with
+different events meet, in any game. Fixing the move's order changes only games where a random order onto the bottom
+moves cards whose leaving triggers something: `LeavesGraveyard` events exist only in games holding a card that
+triggers on them (`SEEN_GY_LEAVE`: Murktide Regent), and the only random bottom order from a graveyard is Endurance's.
+No deck of data/decks holds Endurance (Delver, Doomsday, Sneak and Show, Hogaak Tempo), the cube's games hold no
+Murktide Regent, and the other callers move library or exile cards that trigger nothing per card. The library and the
+RNG's draws are the same. **All digests are equal** (below): lane C's view held. The live stew and meta3 decks cannot
+reach the changed behaviour (none plays Endurance); the Lands deck's sideboard will.
+
+**Tests** (engine/tests/cards_legacy.rs, in `cards_suite`; both fail with the fix reverted, checked: the walk's rows
+differ at P0's world pair 0, step 5, with the Regent triggers on the stack; the trigger orders differ across the eight
+RNG seeds):
+* `engine_271_endurances_random_order_does_not_show_in_murktides_triggers`: P0's Endurance resolving against P1's
+  graveyard of five instants and sorceries and a land, P1's Murktide Regent on the battlefield. For each viewer and
+  twelve world pairs (`determinize` with two RNG seeds) the two worlds are driven through the same actions (the
+  target, the move, the five Regent triggers on the stack, their resolutions) and must keep equal keys, decider, legal
+  actions, view and whole layout v8 row at every step; the two worlds' random library orders must differ (else the
+  walk proves nothing); the Regent ends with five counters.
+* `engine_271_endurances_triggers_come_in_the_graveyards_order` (lane C's 336aaa8b test, on this scenario): over eight
+  RNG seeds, the same order of the Regent triggers' cards on the stack.
+
+**`FUZZ_POOL=endurance`** (fuzz/games.rs; worker/src/fuzz.rs's pool lists, games only): `ENDURANCE_DECK`, the Delver
+60 with four Endurance, four Murktide Regents and Tropical Islands, against the Delver 60 in either seat, one game in
+three the mirror (Endurance on its own controller's graveyard under its own Regent too). Counters: Endurance cast, and
+Regent triggers whose card is in a library (only Endurance's move puts one there); with 200 games or more both must be
+non-zero.
+
+**Digests** (not re-recorded): `--test digest` full **5a09242cf4f2cbab**, `DIGEST_ENCODING=0` **be0626d4b97cebae**,
+v5 **cbae655806dcad36**, v7 **12c92841a2d4f628**; `digest_formats` driver **cab97c01912f7e3f**, pair
+**60e0d7de900cef7e**, metagame **e2884dfcccf49ebe**, constructed **68e6d9334d2fdfdf**, EoE **d754f4eef3c8adae**; dealt
+**cc0d138ac5c80402**, dealt per seat **e2a91849b5b9f372**: **all equal** to the recorded files.
+
+**Checks** (desktop, `CARGO_TARGET_DIR=E:/cargo-target/mtg-zero/lands-fix`, beside the live stew: cargo `-j 8`, fuzz
+4 shards at once at below-normal priority):
+* the full engine suite (`cargo test --release -p engine -p card_ir --no-fail-fast`, incl. `az`): **2,977 passed, 0
+  failed, 45 ignored** (27 binaries);
+* `FUZZ_POOL=endurance`, 2,000 games (`tools/fuzz_shards.py`, 8 shards): **passed** (wins 1,037 / 948, 15 drawn; 32.9
+  turns and 395 decisions a game; Endurance cast 2,030, Regent triggers of a card put into a library 219; 39,624
+  information-set walks, 142,220 states compared), and the fuzz binary's 20 other tests;
+* the same 2,000 on a fuzz binary built with the fix reverted: **failed at seed 530** ("same keys, different rows of
+  P0" at an `OrderTriggers` decision), so the pool catches the leak;
+* `FUZZ_BELIEF=2`, 600 games: **passed** (11,453 weighted worlds; 11,740 walks, 41,813 states compared; Endurance
+  cast 588, Regent triggers of a library card 54);
+* **the lanes' own failing seeds**, each in a scratch worktree of the lane's commit (its own target dir), with the
+  fix reverted and applied: lane A's `FUZZ_POOL=lands_a` seed 231 at 0aaeb192 (the commit whose pool still held
+  Endurance; release) **fails as reported without the fix** (step 6, P1's row, head float 43542, the six Regent
+  triggers' library cards in two orders) **and passes with it**, as does that shard's whole range, seeds 180-239;
+  lane B's `lands_b` seed 936 at 80937ccf with the deck's two Endurance restored (its first pool: 7 Forests, Endurance
+  after Expedition Map) under the `fuzz` profile **fails as reported without the fix** (step 7, P0's row, head float
+  43541) **and passes with it**. Those pools need the lanes' cards, so these are checks, not tests on this branch:
+  the integration's `FUZZ_POOL=lands` (Endurance in the 75) is where they become regression runs.
+* `mtgz_worker` checks (`cargo check -p mtgz_worker`) with `endurance` in its pool lists.
+
+**For the integration.** The lanes dropped Endurance from their pools because of this finding (270.1.8, 270.2.7,
+270.3.5); with this merged, `FUZZ_POOL=lands` can keep the real 75's Endurance. Lane C's 336aaa8b changes the same
+function (the bottom-block form): the merge keeps this section's version, a superset; its test is here as
+`engine_271_endurances_triggers_come_in_the_graveyards_order` (lane C's copy in cards_lands_c.rs can stay).
+
+## 272. Constructed best-of-three with a registered main of at least 60 (CR 100.2a): the Lands 61 plays its real list (branch `feat/bo3-main-60-plus`, 2026-11-24)
+
+**Why.** The user's decision of 2026-11-24 on 270.4.4's open point: a constructed best-of-three accepts a registered
+main of **at least 60** cards (CR 100.2a's minimum), so the Legacy Lands deck (`Decklist::legacy_lands`, 61 main + 15
+sideboard, 270.4) plays best-of-three with its real 61. Until now a best-of-three's decks were exactly 60 (the user's
+format restriction of 2026-11-11, section 120: the registered main and every deck after sideboarding), the 61 was refused
+there, and the fuzz's matches and the best-of-three test took one Forest out (`LANDS_BO3_OUT`).
+
+**The scope (the orchestrator's decision).** A registered main of N >= 60 (CR 100.2a) and a sideboard of at most 15 (CR
+100.4a), as best-of-one already checked (`constructed::check`; the engine's 64-card limit, `MAX_DECK`, unchanged).
+Sideboarding stays what the engine does - one-for-one swaps (`MatchPool::constructed`: `min_deck` = `max_deck` = the
+main's size) - so each deck keeps its registered size N in every game of the match: the format restriction became "the
+registered size" instead of "60". Non-swap sideboarding (a deck changing size between games, which the tournament rules
+allow: a 75 of T cards may board to any main of max(60, T - 15)..=T, so boarding UP is legal for every registered deck
+here) is **not built**: it would change every existing best-of-three run's action space. The point is written up for the
+user outside the repository (the maintainer's notes): it is a format restriction of the same kind as section 120's,
+the user's call.
+
+### 272.1 What assumed 60, and how each handles N now
+
+| Where | Before | Now |
+|---|---|---|
+| `MtgSpec::parse` (`az/mod.rs`), fixed decklists | best-of-three refused a main != 60 ("a constructed best-of-three's decks are exactly 60") | the refusal is gone: `constructed::check` (CR 100.2a at least 60, 100.4a a sideboard of at most 15, four copies over both) and `check_size` (the engine's 64) as for best-of-one; a 59 is refused with the best-of-one message ("59 cards in the deck (CR 100.2a: at least 60)") |
+| `MtgSpec::parse`, a metagame's decks (`DeckMode::Metagame`) | the same refusal by name | gone; `constructed::check` per deck as before |
+| `constructed::BO3_DECK` | the constant 60 | removed (the comment in its place says where the size comes from) |
+| `MatchPool::constructed` (`az/matches.rs`), sideboarding (`Sideboarding`, 36.2 / 120.1) | `min_deck` = `max_deck` = the main's length | unchanged (it never read 60): sideboarding reaches every deck of the main's size N within the 75's copies, each in exactly one decision sequence, `PASS` only at N |
+| `ConstructedPrior` (`az/hidden_decks.rs`), the K-sample deal, the deck tilt, `deal_constructed_between`, dealt decks (`ConstructedPrior::dealt`, 154; `dealt_decks.around`, 261) | sized by the main (`n`) and the request's size (the real decks' sizes) | unchanged (never read 60); a request of another size than the main's panics as before (`assert_eq!(want.n, self.n)`) |
+| the choice table (`az/sbtable.rs`, 168.3; `decks.pN_table`, a metagame deck's `table`, 240) | every context's deck exactly 60 (`const DECK`) | every context's deck one size N >= 60 (`SideboardTable::size`; choices of two sizes, or under 60, refused naming them); `fits(pool)` also asks `pool.min_deck` = `max_deck` = N - one list of 76 cards could be a 61 + 15 or a 60 + 16 (the latter illegal, but a 75 could be 60 + 15 or 61 + 14); the refusals of a table that does not fit its seat or metagame deck name both sizes. `SideboardTable::key` is unchanged (the size is fixed by the choices), so every existing table's key and every digest are as before |
+| the encoding (`az/encode.rs`) | `MY_DECK` / `OPP_DECK` = size / 40, `OPP_POOL` 0.25 per copy, the list block's 64 entries, `KEY_GAME`'s 8-bit sizes, `KEY_DEALT`'s 5-bit counts per entry | unchanged: every size is encoded exactly (61 / 40), nothing sized to 60; the Lands 76 has 33 list entries (<= 64) and at most 4 copies (<= 31) |
+| the deck target, the belief, `sample::knowledge`, the information model (120.2) | sizes from the real decks (public) | unchanged |
+| the fuzz (`fuzz/games.rs`) | `check_legal_60` (a deck of exactly 60), `check_constructed_world`'s pool `(60, 60)`, the match loop's size 60 and sideboard 75 - 60; `LANDS_BO3_OUT` and `bo3_lists` cutting the Lands 61 to 60 | `check_legal_deck(.., size)`: the registered main's size - the match checks at its start that each seat's pool and game-1 deck are its spec's registered main's size (`sp.seats(seed)`), every later game's deck and sideboard (size, T - size), and every world's dealt decks (the real pool's size; the world's pool equal); `LANDS_BO3_OUT` is gone, `bo3_lists` takes the whole main |
+| `mtgz/az/decklists.py` | `mirror_bo3_spec` and `_seat_lists(.., 'bo3')` (so `pair_spec`, `pairing_spec`, `metagame_spec` with `fmt='bo3'`) refused a main != 60 | `_check_bo3`: a main of at least 60 and a sideboard of at most 15 (the engine checks both too); `pair_spec(LEGACY_LANDS, .., fmt='bo3')` gives the real 61 + 15 |
+| `mtgz/az/sideboard_census.py` | each census deck must be 60 cards | each deck the seat's registered main's size (`replays.main_decks`) |
+| the matchup model (`mtgz/az/matchup.py`), the stew's tooling (`mtgz/stew`), the game log readers | count deltas against the registered main (summing to 0), `sum(main)` decks (`strength_optimum`), the prior's tables by the main | unchanged (never read 60); a Lands-vs-Delver pair of tables is of 61s and 60s (test below) |
+| docs | ENGINE.md 120's decision 1 and 270.4.4's open point | a pointer to this section in each |
+
+### 272.2 Tests
+
+* **`engine/tests/bo3_main_60_plus.rs`** (new, `misc_suite`, 8): the spec (the Lands 76 in either seat and its mirror
+  parse, each pool's decks its main's size, sideboards 15, the evaluation spec the spec, no sideboard legal, a main up to
+  the engine's 64 and 65 refused, a 59 main / a 16-card sideboard / a fifth Disruptor Flute refused with CR 100.2a /
+  100.4a); `the_lands_76_is_sideboarded_to_exactly_61_cards` (300 legal 61s drawn by the prior - every swap count 0-15 -
+  each reached by its canonical path, a 60 or 62 by none, 600 random walks ending only at 61 with `PASS` offered exactly
+  there); `cr_100_4a_sideboarding_a_main_above_the_minimum_reaches_every_deck_of_its_size_exactly_once` (the exhaustive
+  DFS on a small pool with mains of 6 and 7: 31 and 35 decks, each once); `the_constructed_prior_of_a_hidden_61_meets_its_contract`
+  (3,200 untilted 61s uniform over the 16 swap counts, conditioned on shown sideboard and main cards, a tilt of 1 draw
+  for draw, the expected fill the draws' mean and summing to 61 - shown, a request for a 60 refused, the dealt prior's
+  range); `lands_against_delver_best_of_three_plays_the_61_in_every_game_and_deals_hidden_61s` (12 whole matches, both
+  seats: every game's decks 61 / 60 with sideboards 15, `KEY_GAME` carrying 61 | 60 | 15 | 15, 4,320 worlds of both
+  viewers with the viewer's whole encoding and the decider's actions kept, 1,232 later-game worlds dealing a hidden 61
+  holding every card the viewer saw); `a_choice_table_of_61s_is_followed_and_a_table_of_another_size_refused` (a table
+  of 61s on the Lands seat: 1,014 teacher decisions, 60 table 61s reached exactly; a table of 60s or 62s over the 76's
+  list refused naming both sizes, the Delver's table of 60s beside it accepted, mixed sizes and 59s refused);
+  `dealt_decks_of_the_61_stay_61_within_their_range` (both seats dealt, swaps 1-8, around the main and around a table of
+  61s: 64 dealt later games, every Lands deck a 61 within the range, 1,132 worlds); `a_best_of_three_metagame_plays_the_lands_61`.
+* Changed: `constructed.rs::the_lands_75_and_its_provenance` (best-of-three plays the 61: pool 61 / 61, deck 61,
+  sideboard 15 - was "refuses the 61") and `the_lands_75_plays_best_of_one_and_best_of_three` (the real 61, no Forest
+  taken out, each seat's deck its registered size at every decision of the match);
+  `constructed_bo3.rs::the_constructed_bo3_spec` (a Delver main + an Island, 61, plays - was refused -; a 59 is
+  refused); `metagame.rs::unsupported_combinations_are_refused_loudly` (a 61 metagame deck accepted in best-of-three, a
+  59 refused - was "exactly 60").
+* Python: `tests/test_delver.py::test_the_lands_deck_and_its_loader` (every helper's best-of-three of the Lands deck
+  runs in the engine: `pair_spec` both seats, `mirror_bo3_spec`, `metagame_spec(fmt='bo3')`; 61 + 15 in the spec; a 59
+  main and a 16-card sideboard refused - was "refuses the 61"); `tests/test_pair_sideboarding.py::test_a_61_card_main_gets_tables_of_61s_the_engine_plays`
+  (the matchup model's pair tables for Lands vs Delver: 61s and 60s, the planted Torpor Orb gain taken with the deck
+  still 61; the engine takes them on the pairing, fixed and mirror specs; a table of 60s for the 76 refused).
+
+### 272.3 Checks
+
+On the desktop beside the live stew: cargo `-j 8` through `tools/slotd.sh`, the fuzz four shards at once at idle priority.
+
+* **Digests: every one EQUAL** (no `DIGEST_WRITE`): `--test digest` full **5a09242cf4f2cbab**, `DIGEST_ENCODING=0`
+  **be0626d4b97cebae**; `--test digest_formats` (each against its recorded file): constructed 33fd025bacb21413, metagame
+  f1ca224f901d809d, pair 9611d13bb054de40, pair_around ebaa7f7e45dc8e32 (40 matches), EoE d754f4eef3c8adae, driver
+  cab97c01912f7e3f; `--test dealt_decks` dealt 4c28ec816ed1245f; dealt per seat (`misc_suite`) passes against its file.
+  Every existing 60-card deck plays exactly as before: the change removes refusals, and the code it touches reads the
+  size the deck already had (`sbtable`'s `fits` adds a size test every existing table passes, its key unchanged).
+* **Engine suite** (`cargo test --release -p engine -p card_ir --no-fail-fast`, 27 binaries including `az`): **3,140
+  passed, 0 failed, 46 ignored** (`misc_suite` 247 with the 8 new, `az` 58, `cards_suite` 1,685, `rules_suite` 510,
+  `rulings_suite` 397, `fuzz` 23, `hidden` 28, `limits` 13).
+* **`FUZZ_POOL=lands`, 2,000 games + 500 matches + 500 post-sideboard matches** with the real 61
+  (`tools/fuzz_shards.py --pool lands --games 2000 --matches 500`): **PASSED**, 289 s. Games: wins 888 / 954, 158
+  drawn, none aborted. Matches: 1,319 games (319 matches of three, 440 drawn games - one match in four 12-turn -, 0
+  aborted), 12,915 sideboarding decisions, 1,577 later-game decks changed, every game's decks checked at their
+  registered size (61 for a Lands seat, 60 for the others) against the spec; 20,740 checked worlds, the opponent's deck
+  hidden in 12,396 (12,252 another than the real one), 12,158 deck-tilted; the sideboard cast: Choke 8, Cursed Totem 19,
+  Damping Sphere 32, Torpor Orb 247, Endurance 10. Post-sideboard (the Lands mirror, `start_game` 2): 500 matches, 347
+  of three, 11,022 sideboarding decisions, 1,361 decks changed. The fuzz binary's 20 other tests passed.
+* **`--belief 2`**, 600 games + 30 matches + 30 post-sideboard: **PASSED**, **11,082 belief-weighted worlds**.
+  **`--chance 10`**, 600 games + 30 + 30: **PASSED**, **23,049 chance walks** (release builds).
+* **pytest** (`bash tools/build_py.sh`, then `python -m pytest -q tests` with `MSYS2_ENV_CONV_EXCL=MTGZ_MAC_HOME`):
+  **3,663 passed, 25 skipped**, 0 failed (26 min beside the stew).
+* No dealt-deck code changed (the deals were always the main's size); the dealt and around-the-table deals of the 61
+  are covered by `dealt_decks_of_the_61_stay_61_within_their_range` above.
+* **The gates** on eac5457d (this section's commit; the next adds this paragraph only): `python tools/gate.py suite
+  --fuzz-pools default,default+hidden,delver_dealt,lands,cross --offload local --throttle on --jobs 8` - **GATE PASSED
+  suite eac5457d8fdd in 452s** (privacy; the engine suite 3,135 passed over 24 binaries; the sharded 2,000-game fuzz of
+  each pool with 100 matches + 100 post-sideboard, `lands` playing the real 61; the checkout unchanged); `python
+  tools/gate.py engine --tested-sha eac5457d8fdd --expect-digest 5a09242cf4f2cbab --expect-digest0 be0626d4b97cebae
+  --offload mac` - **GATE PASSED WITH SKIPS engine eac5457d8fdd in 705s** (skipped: one live-run-hazard test fenced by
+  the live stew): both digests = expected, the formats constructed 33fd025bacb21413, EoE d754f4eef3c8adae, driver
+  cab97c01912f7e3f, metagame f1ca224f901d809d, pair 9611d13bb054de40, pair_around ebaa7f7e45dc8e32 and dealt
+  4c28ec816ed1245f (each = the recorded file); `az` 58, `limits` 13, `hidden` 28; pytest in four Mac shards and the
+  desktop part; the smoke config; **farm compat identical** on `delver-mirror-bo3-dealt` (gate 2: 6 games, 2,542 rows,
+  150 batches; gate 3 identical); the suite evidence; the checkout unchanged.
+
+### 272.4 Limits, decisions, merge points
+
+* **Non-swap sideboarding is not built** (the scope above): every deck of a match is its registered size N. The
+  tournament rules let a player board to any main of max(60, T - 15)..=T from a 75 of T cards (so a 60 + 15 may board up
+  to 75, the Lands 61 + 15 to 76, never down to 60); the engine reaches the registered size only - a format restriction
+  as section 120's "exactly 60" was, not a rules approximation inside the format. Building it would offer `PASS` at
+  every legal size (an action-space change for every best-of-three run), condition the constructed prior on the
+  current game's public size and deal the first sideboarder's hidden size between games (a prior over sizes: a
+  modelling decision), and give `sbtable`, the matchup model, the dealt decks and the census a size per choice. The
+  user's call.
+* **The Lands deck in runs**: still in no preset, stew or metagame spec (`legacy-meta3`, the stew's decks, the
+  yardsticks' cells unchanged); `decklists.pair_spec` / `metagame_spec` / `mirror_bo3_spec` and the engine now take it in
+  best-of-three, so adding it to a run is a spec change only - the user's call.
+* **The farm**: farm compatibility is unchanged for every existing spec (the release worker plays the same games; the
+  gate's farm-compat runs `delver-mirror-bo3-dealt`). The release worker's `FUZZ_POOL=lands` matches play the real 61
+  from the first release built on this commit (until then the published worker cuts a Forest).
+* The fuzz's printed lines still say "the opponent's 60 hidden" (a label; the checks read the registered size).
+
+## 273. The matchup model reads farm self-play: its games from the run's game records (`mtgz/az/bo3_records.py`; branch `fix/matchup-from-records`, 2026-11-24)
+
+### 273.1 Why
+
+The per-pairing matchup model (sections 168, 240, 261) was fitted on the run's best-of-three **game log**
+(`<run>/games/games-<pid>.jsonl`), which only the run's own process writes: its local self-play. The stew's specialists
+self-play on the farm only (`selfplay_local` 0), so their models starved and then stopped. The first stew's Delver mirror:
+v0048 fitted on 40,446 games, v0064 on 6,411 (the farm took over during its window), and the retrain of v0080 failed
+("no logged self-play game in iterations 49-80 ... keeping v0064.json"); the run went on with v0064's tables and nothing
+said so beyond that one log line. Its Sneak and Show and Doomsday pairings failed the same way at v0080 / v0112 ("games of
+1 iterations: too few for 2 validation iterations"). Under farm self-play no choice table could learn.
+
+### 273.2 What
+
+* **The records as the model's data** (`mtgz.az.bo3_records`, `matchup.load_games`). zero-core's game records
+  (`game_records`, `<run>/records/iter_NNNN/*.jsonl.gz` + DONE.json) hold every game an iteration's quota accepted -
+  local, a remote host's and the farm's - each best-of-three match one chained contest (`{"next": seat}` episode
+  boundaries in its steps, section 121). Each match is replayed by tools/gamedb.py's own replay (`replay_match`, light,
+  section 259: every check it makes - each episode's end, a concession, the match's result, the 60s against the match
+  block - a mismatch raising, never a dropped game) with the engine's game log on for that match; the `bo3-spec` and
+  `bo3` lines the engine writes are the lines the live match wrote to its process's log, and they become game dicts
+  through the log reader's own line handling (`matchup.game_line`: the same filters). Two fields differ by meaning: a
+  game's `iter` is its record's accepting iteration (the log's is the first metrics line after its wall-clock time) and
+  its `time` the record's (`t`), not the replay's. Nothing downstream changed: the same `the_pairing`, fit, selection,
+  ensembles and tables, only their input's coverage.
+* **gamedb's replay gives the lines** (`replay_match(..., glog_out=)`). One fix on the way: a match whose last game is
+  conceded without an `episodes` list (the farm's records) finds the conceding seat by trying `next_episode` of each
+  seat, and each try ends the game and writes a line - three `bo3` lines for that game. gamedb's own readers took the
+  last line per game (right by luck: the real concession comes last); `glog_out` gives one line per game in game order,
+  the last, checked against the replayed game's result.
+* **The source rule** (`matchup.data_source`), per retrain window: the **game log** when it covers the window - no
+  iteration of it has records, or every one that has them accepted local self-play only (DONE.json's sources all
+  `local`) -, the **records** otherwise (any iteration with a remote host's or the farm's games). So pb3 and every
+  local-only run publish exactly the versions they always did (the log's iteration attribution and order kept), and a
+  window with any farm game reads every accepted game. In records mode an iteration of the window without records (the
+  setting turned on mid-window) comes from the log (its local games), said in the data note.
+* **The engine.** A record replays only on the engine that played it (gamedb's identity check over the files' build
+  lines). The retrain runs in the run's pinned checkout, so after a re-pin the window's iterations played by the
+  previous engine cannot replay there: they are **left out, counted and said** (not refused): refusing would starve the
+  model for a whole window after every re-pin - the failure this section fixes - and the left-out share is exact
+  (matches and games per engine and iterations, from the records themselves, with gamedb's hint for replaying them from
+  a checkout of that engine). A window with nothing left fails loudly, as before.
+* **Loud failure and starvation.** The version (`v*.json` `data`: the source and why, games per source, the left-out
+  games, accepted games without a record, the replay's seconds; `starved`), its `index.jsonl` row (`source`,
+  `excluded_games`, `starved`) and the job's `status.json` (`data`, `data_note`, `starved`, `min_games`) record what the
+  model was fitted on; a version is **STARVED** below `matchup.MIN_GAMES_PER_ITER` (500) games per iteration of its window
+  (published - fewer games are still data - and said). A module constant, not a run setting: every run setting must be
+  known to the farm worker's setting classes (`tests/test_farm_release.py`), so a setting would need a worker release
+  for a threshold the worker never reads. The run log: the published line
+  carries the data note, plus `MATCHUP MODEL STARVED vNNNN: fitted on N games (< X ...)` and `MATCHUP MODEL vNNNN: N
+  games of its window LEFT OUT`; a failure stays `MATCHUP RETRAIN FAILED` with the data note in its error. **sb-health**
+  (section 260, `sbhealth.model_health`) alerts per specialist, in the stew's report and `stew.py status`: "matchup
+  model: no new version since vNNNN (last retrain failed: ...)" (a retrain after the newest version that failed or died
+  without a status), "matchup model vNNNN: fitted on N games (< X ...)" (a version without recorded data: its games against the constant), "... games of its window left out". On the live first stew it now alerts all three
+  specialists (each "no new version since v0064", the Delver mirror and Doomsday also "fitted on 6,411 / 8,136 games
+  (< 16,000)").
+* **Cost.** A cold window of the first stew (iterations 65-96, 27,712 matches, 67,576 games) replays in 80.6 s with 6
+  processes (~7 ms a game per process; one process: iteration 65's 2,085 games in 13 s); the retrain replays in
+  `matchup_threads` processes at below-normal priority (gamedb's worker init) and caches each iteration's lines
+  (`<run>/matchup/replayed/iter_NNNN.json.gz`, keyed by its DONE.json, the engine and the format; pruned below the
+  window), so a rolling retrain (every 16 iterations over 32) replays only its new half. The fit and the table after
+  it: 47 s.
+* Unchanged: `sbhealth.play_from_log` reads the log only (`source='log'`: its rows are labelled local self-play, the game
+  database is its full source); `census` and `fit` take the rule (`fit --source --jobs --cache`).
+
+### 273.3 Tests and checks
+
+* `tests/test_matchup_records.py` (random-move Delver mirror matches with per-seat dealt decks and random concessions,
+  played with the engine's game log on and recorded as the farm records them): the source rule (local-only records -> the
+  log; one farm iteration -> the records for the whole window); records-sourced game dicts **equal to the log's, field
+  for field** (the time aside) and the spec lines equal; an iteration without records from the log; the cache (reused,
+  replayed again when DONE.json changes, pruned); another engine's records left out with exact matches and games and the
+  note; a record that does not replay failing the load; a starved version (status, version, index, the run log's
+  `MATCHUP MODEL STARVED`, the sb-health alert); a failed retrain (status with the data, `MATCHUP RETRAIN FAILED` with
+  the left-out note, sb-health's "no new version since ..."); a version recorded before its data (its games against the
+  setting); pb3's window 113-144 read from its log, exactly `log_games`'s 61,967 games of v0144 (skipped without the
+  maintainer's data).
+* **Real data, log vs records** (read-only; the first stew's Sneak and Show specialist, iterations 45-48 - 45 local
+  only, 46-48 local + farm - on a checkout of their engine 790483c5 with this branch's Python): 9,359 games in both, **every
+  field equal** but the iteration attribution and the time; the log puts many games one or two iterations earlier than
+  the records' accepting iteration (2,910 of iteration 45's 4,237 logged games are the records' 45, 1,162 the records'
+  46, ...), and it holds 3 game-1 lines twice (an interrupted attempt's games played again after the resume; no record
+  - the reader takes the finished attempt's files only). So the two sources give the same games, attributed to
+  iterations differently: the reason the rule keeps the log wherever it covers a window (identical versions) and never
+  mixes the two within an iteration.
+* **pb3 regression** (by hand: window 113-144 of `delver-bo3-pb3`, the branch's path `load_games` -> `the_pairing` ->
+  `_mirror_version`): **identical** - source `log` ("no game records in the window"), 61,967 games, and `list`,
+  `main`, `members`, `report`, `table`, `table_detail`, `dealt_swaps` each equal to the published `v0144.json` (248 s).
+* **The real fit** (read-only, a checkout of the records' engine 52e05153 = b703aa2e with this branch's Python, a scratch
+  directory): the first stew's Delver mirror, iterations 65-96 from its records (all farm): **67,576 games** (27,712
+  matches, none left out), held-out log loss 0.67999 vs play / draw 0.69296, **gain +0.01297 nats** (above the 0.005
+  table bar), selected dim 0, l2_w 0.003; the table: **0 swaps in all 24 contexts** (every context the main; the plain
+  argmax would board e.g. +3 Pyroblast +2 Hydroblast in game 2, but no swap clears `matchup_swap_z` 2). The strongest
+  copies against the main: Volcanic Island +0.112, Murktide Regent +0.042; the weakest: Meltdown -0.132, Price of
+  Progress -0.112, Consign to Memory -0.105, Rough // Tumble -0.103. v0048 / v0064 were all main as well.
+* **The gate** on 03080832 (this section's code; the next commit adds this line only): `python tools/gate.py python` -
+  **GATE PASSED WITH SKIPS python 03080832a95b in 150s** (skipped: one live-run-hazard test fenced by the live stew). An
+  earlier commit (f6b7c361) failed it on a new run setting the farm worker's setting classes did not know
+  (`tests/test_farm_release.py`): the threshold became the module constant above.
+
+## 274. Thompson-sampled sideboard plans: a table's `"explore"`, run setting `matchup_explore` (fix A of the stew's sideboarding plan; branch `feat/thompson-plans`, 2026-11-24)
+
+Branch `feat/thompson-plans` from main 57449923 (273); zero-core pinned at 9538e15, unchanged (the existing teacher
+hook suffices: `SearchGame::teacher_policy`, 168.3). Section number: the next free after 273 on 2026-11-24, claimed in
+the maintainer's thread notes.
+
+### 274.1 Why
+
+The per-pairing matchup model (168, 240, 261, 273) publishes a choice table by a GUARDED climb (`confident_climb`,
+`matchup_swap_z` 2): a card leaves the main only when the swap's gain clears two standard errors across the bootstrap
+members. Measured on the first stew's Delver mirror (273.3's real fit, iterations 65-96 from the records, 67,576 games):
+gain +0.013 nats over play / draw, and the plain argmax climb boards +3 Pyroblast +2 Hydroblast in game 2 (pb3's plan,
+which beat "board nothing" 55.7% +- 2.5% in a forced A/B: 260) - but no swap clears z 2, so the table stays all main in
+all 24 contexts. The guard prevents exploration: a plan the table seats never play never collects the evidence that
+would let it clear the guard. Fix A: Thompson sampling over the bootstrap members - each table seat plays a plan one
+member prefers in a share of its matches, so plausible plans are played and generate evidence.
+
+### 274.2 The semantics (the decisions, each the exact option and why)
+
+* **What a member's plan is.** For bootstrap member k of the published ensemble (`matchup_members`, 20), each context's
+  60 is the plain argmax climb on member k's model alone: `confident_climb` with z 0 over `Objective.member(k)` (the
+  table's own objective restricted to member k; `PairObjective.member` for two 75s), from the main, against the SAME
+  worlds as the table's own context (`member_plans`). A bootstrap fit is a draw from the estimate's sampling
+  distribution, so playing member k's argmax is Thompson sampling over that posterior: a plan a share s of the members
+  prefers is played in s of the explored matches. With dim 0 a member's objective increases with its own w . dA, so the
+  climb ends at the member's exact strength optimum (tested against `strength_optimum`); with a matchup term it is the
+  same local climb as the table's (168.3's statement of its exactness).
+* **When a seat plays a member's plan.** Per match and seat, once: the table's `"explore": {"share": e, "members":
+  [choices_0, ...]}` (each member a `"choices"` list) and the match's seed give the seat's draw
+  (`sbtable::draw_member`): a stream of the match's seed of its own per seat (salt `0x7403_5A3F_1E00_0274`, the seat
+  through `split64(seat + 1)`), a 53-bit uniform below e -> a member, uniform over the members by exact rejection
+  sampling, else the table's own choices. `matchup_explore` e = the share of a table seat's matches that play a member
+  plan (1: always a member - pure Thompson sampling; 0: off). Per match, not per game: one posterior sample per match
+  (games 2 and 3 of one match play one member's plan - its context's 60 for each game), the usual Thompson unit; the
+  draw is made at the match's start (`MtgAz::new`, after the seat tables) into `MatchState::table_member`.
+* **The teacher target** is the plan played. zero-core's teacher decision records the action it plays (168.3: the
+  canonical path's next action, one-hot); a seat cannot play member k's path and be taught the table's own (the
+  canonical paths part at the first differing entry, and `next_action` on a state off its target's path is undefined).
+  So the prior learns the mixture: (1 - e) the guarded table's 60, e the members' plans in proportion to the members
+  that prefer them - the posterior-predictive plan distribution. The evaluation spec drops the tables (168.3, 240.1):
+  evaluation, keep_h2h and the census measure what the network's own sideboarding learned.
+* **A dealt seat's base stays the table's OWN choice** (`MtgAz::dealt_base`, 261), never the seat's drawn plan. Why:
+  under `"around": "table"` the other player's worlds deal a dealt seat's 60 around its base, so the base must be
+  public (261.2: "the base is as public as the table"). The draw is a function of the match's seed the other player
+  does not know - making the base follow it would either leak it (worlds clone the real draw) or need the draw declared
+  public, and then the matchup model's choice table would have to condition on the opponent's draw (24 x (K + 1)
+  contexts) to stay a best response. Keeping the base public keeps 261's information rules unchanged and the matchup
+  model's dealt-opponent belief EXACT with no new code: `sample_around` around the opponent deck's table's own choice
+  for `opponent_context` (tested: with explore the job draws exactly the bases it drew without). The cost: exploration
+  reaches the table seats only (at the stew's p 0.85 per seat, ~15% of seat-games of games 2 and 3); a later option
+  could deal around member plans with the draw made public.
+* **Information.** `MatchState::table_member` is classified **Hidden** in the public-state gate (a seat's own policy,
+  as `table`, 168.3): never encoded, never reseeded - drawn once from the match's seed, so every world of either viewer
+  carries the real draw unchanged (determinize never touches it; tested), and nothing reads it but the seat's own
+  teacher decisions and the game log. The other player's worlds deal a choosing seat's 60 from the constructed prior
+  (168.3, unchanged), so the draw never reaches them. The table itself (with its members) is the spec's: public, as
+  before. Replays (a record's, the farm's worker, the trainer's) rebuild the match from its seed: the same draw.
+* **The guarded table is unchanged.** Each member's climb draws no random number, so with e > 0 the job's tables'
+  own choices, details and worlds are exactly e = 0's (tested); `matchup_explore` 0 writes no `explore` key at all.
+
+### 274.3 The engine
+
+* **Spec** (`sbtable.rs`): a table (pb3's `sideboard_table`, a seat's `decks.pN_table`, a metagame deck's `table`) may
+  carry `"explore": {"share", "members"}`. Refused loudly ("mtg spec: <where>: explore...", ENGINE.md 274): explore
+  not an object, an unknown key, a share not a number in (0, 1], members not a non-empty list (at most 65,536), any
+  member's choices malformed by the table's own rules (24 contexts once each, within the list's copies) or of another
+  size than the table's (`explore.members[k]: ...`). `parse_choices` is now one function for the table's own choices
+  and each member's. A table without `explore` parses to exactly what it was (its `key` unchanged; with `explore` the
+  key mixes in the share and the members). `Metagame::pair_json` and the seat tables carry it as any table key;
+  `eval_json` drops the tables with it.
+* **Play**: `MtgAz::table_action` targets `SideboardTable::plan(table_member[p], context)`; `MtgAz::new` sets
+  `table_member` (None without `explore`, so every existing spec plays byte for byte as before: the digests below).
+* **The game log** (168.2): only when a seat's table has `explore`, each `bo3` line carries `"table": [[version, member
+  or null] or null, x2]` (per seat: its table's version and its drawn member, null the table's own; null without a
+  table) and the spec line `"explore": [{"share", "members"} or null, x2]`; every other line is what it was.
+* **The farm worker** plays the engine crate (no code of its own); `worker/src/main.rs` classifies `matchup_explore`
+  `trainer` (the retrain writes the members into the table, which reaches self-play through the phase spec). A farm run
+  using the option needs a release of this commit (an older worker refuses the `explore` key loudly).
+
+### 274.4 Python
+
+* **`mtgz.az.matchup`**: setting `matchup_explore` (default 0.0: off); `launch_if_due` passes `--explore e` (refused
+  outside [0, 1]); `retrain(..., explore)`, `choice_table` / `pair_choice_tables(..., explore)` -> the table's `explore`
+  (`member_plans`, `explore_of`); the version records `explore`, its `index.jsonl` row `explore` and `member_plans`
+  (`member_plan_summary`: per table the share, members, how many board, the most common plans per context); `fit
+  --table --explore e`; `census` adds per mode the seats' drawn plans (`plans`: own / m<k>) from the lines' `table`.
+  `with_tables` places a table with its `explore` unchanged.
+* **Sideboarding health** (`mtgz.stew.sbhealth`, 260): per deck with `explore`, `thompson` in the table plan (share,
+  members boarding, the most common member plans over members x contexts; `member_stats`) and a status-line suffix;
+  per specialist `played` - the table seats' played 60s in the window (`played_plans`: seats, how many boarded, the
+  most common 60s as changes) from the game database's `table`-mode seats (`PLANS_SQL`; the database holds the 60,
+  not the member index - no new gamedb column: an old database would have no such column, and the 60 is what was
+  played), or from the run's game log with each seat's drawn member; a report table "Thompson-sampled plans".
+* **The stew**: `recipe.settings` / `recipe.pair_settings` carry `matchup_explore` like every run setting (tested);
+  no preset or recipe default changed.
+
+### 274.5 The real fit's member plans
+
+The first stew's Delver mirror, the scratch refit of 273.3 (v0096: iterations 65-96 from the records, 67,576 games, 20
+members, around the table, 8,000 worlds, z 2), its tables recomputed with explore (read-only, 246 s on this desktop's
+CPU for the 24 contexts' table and 20 x 24 member climbs): the table's own choices EQUAL the published v0096 (all main,
+24 of 24 contexts); **all 20 members board**, every member's plan brings in **+3 Pyroblast +2 Hydroblast** (each
+member's plan is one 60 for all 24 contexts: dim 0, no context term reaches the deck), the outs differ by member: -3
+Tamiyo -2 Unholy Heat (2 members), -4 Lightning Bolt -1 Cori-Steel Cutter -1 Prismari Charm +1 Unholy Heat (2), -4
+Tamiyo -1 Unholy Heat (1), -3 Cori-Steel Cutter -3 Daze +1 Unholy Heat (1), ... So with `matchup_explore` 1 every
+table seat of that mirror would play a +3 Pyroblast +2 Hydroblast plan with a member-specific set of outs, where the
+guarded table plays the main.
+
+### 274.6 Tests
+
+* **Engine** (`engine/tests/thompson_plans.rs` in `misc_suite`, 4): `explore_parses_and_malformed_alternatives_are_refused`
+  (members read exactly; a table without explore keeps its key; eleven refusals each naming explore; `pair_json`
+  carries it, `eval_json` drops it); `the_draw_is_the_seeds_per_seat_and_uniform_over_its_members` (40,000 seeds at
+  share 0.5, 3 members: the table's own and each member within 5 se of 0.5 / 1/6 per seat, both seats' own within 5 se
+  of 0.25 - independent seats; share 1 always a member; `MtgAz::new` sets the draws, none without explore);
+  `a_table_seat_plays_its_drawn_plan_and_a_replay_draws_the_same` (40 whole matches with two seat tables: 158 table
+  seats' next 60s each its drawn plan's for its context, P0's 4 members all drawn, 122 plans other than the table's own;
+  each replay from the seed and actions the same draws and final state); `worlds_keep_the_draw_and_a_dealt_base_is_the_tables_own_choice`
+  (4,980 worlds of both viewers keep the draws; 86 dealt 60s at swaps [1, 1] each 1 swap from the table's OWN choice,
+  all 86 not 1 from the drawn plan). `bo3_game_log.rs`: `a_thompson_table_seat_logs_its_drawn_member_and_plays_its_plan`
+  (40 post-sideboard mirror matches: every line's `table` the seed's draw, the spec line's `explore`, each table seat's
+  60 its drawn plan's, all four plans seen; the binary's two tests now take the process-wide sink one at a time).
+* **Python** (`tests/test_thompson_plans.py`, 7): member plans are each member's exact strength optimum (dim 0) and
+  the plain climb by hand, the guarded table and its details unchanged, the members disagree; the same per deck for two
+  75s; the dealt-opponent worlds with explore drawn around exactly the bases drawn without (the table's own choices,
+  never a member's); the engine parses the placed table and refuses four malformed `explore`s, and 300 logged matches'
+  `table` fields equal an independent Python reimplementation of the draw (splitmix64 + xoshiro256++, rejection), the
+  table's own within 5 se of 0.5, every member seen, no field or key without explore; the setting off by default and in
+  no preset, `--explore` in the job's command only when set, 1.5 refused; the stew's `recipe.settings` and
+  `pair_settings` set it; sb-health's member stats, played plans from the game log (with members) and from database
+  rows, the Markdown table.
+* **Fuzz** (`FUZZ_POOL=meta_pair`, 240.6): in half the matches with tables (`(seed / 18) % 2 == 1`) every deck's
+  table carries `explore` (share 1 or 0.5 by `(seed / 36) % 2`, 1-4 members of random legal 60s); every seat's draw
+  recomputed by the harness's own code (`harness_member`) against `table_member`; a table seat's sideboarding target is
+  its drawn plan's; the lockstep with the pairing's fixed spec compares the draws; every constructed world of either
+  viewer keeps them; with 100 matches or more some seat must have drawn a member (`thompson_member`).
+* **Digests**: every existing one EQUAL (no spec of theirs has `explore`; the gates below). **New**:
+  `digest_formats.rs::pair_explore_digests`, `tests/data/digests_pair_explore.txt` - `pair_around_digests`' three
+  specs with every table's `explore` (share 0.5, three members: each context's deck that of a rotated context), each
+  line naming the match's draws: combined **b2a4ed50ae9c0d4f** (recorded with `DIGEST_WRITE=1` for this test alone,
+  re-run equal). `gate.py`'s `digest-formats` step now expects seven lines and "7 passed" (`tests/test_gate.py`).
+
+### 274.7 The CPU smoke
+
+`python -m mtgz.az.run --run <scratch>/mirror --preset delver-bo3-varied-smoke --iters 4 --games 32 --conc 32
+--infer-device cpu --train-device cpu --matchup-explore 1.0 --matchup-table-min-gain -10` (CUDA hidden; the table bar
+off so the tiny network's model publishes tables; `matchup_every` 1, 5 members, 1,000 worlds - the preset's): iterations
+1-3 self-played without a table; the retrains published v0002 (114 games) and v0003 (166 games), each with
+`"explore": 1.0` and its table's `explore` of 5 members (`index.jsonl` `member_plans`: 5 of 5 members boarding in
+both); iteration 4 self-played with v0002 ("the chosen-60 seats sideboard by the matchup model's choice table
+v0002.json"). The game log: 56 `bo3` lines carry `"table"`; the iteration's 6 table seats each played EXACTLY its drawn
+member's 60 for its context (checked line by line against v0002's members by a script outside the repo: 0 mismatches),
+members m1 (2 seats), m3 (2), m2, m4 - 4 different plans, 4 different 60s (each member's plan differs from the
+others' and from the table's own); `python -m mtgz.az.matchup census` lists the seats' plans per game (`plans`: m1, m3
+...). (At this size the plans are noise: 50 games an iteration.)
+
+**Farm compatibility with a Thompson table** (`tools/farm_compat.py --preset delver-mirror-bo3-varied --set spec=<the
+preset's spec with the smoke's v0002 table, explore share 1, 5 members>` on this commit's release worker): PASSED -
+gate 2 identical, 6 games, 3,200 rows, 150 batches; gate 3 identical, 6 games, 2,480 rows; the torch worker identical
+(6 of 6 games, 1,987 rows).
+
+### 274.8 Gates (warm pool; this section's own lines are docs only after f360f1f1)
+
+* `python tools/gate.py suite --fuzz-pools default,default+hidden,delver_dealt,meta_pair` on f360f1f1: **GATE FAILED
+  suite f360f1f1b29f in 410s** - every step passed (the full engine suite 3,140 passed in 24 binaries; the default
+  pool, its hidden decklists, `delver_dealt`) but `meta_pair`: its match 19 fails "determinize changed the encoding of
+  P1 (mover P0) at 146: 0 -> 1" (head segment 0 slot 0 float 18, at P0's ChooseGraveyardCard decision). **Main's own
+  failure, not this branch's**: the same match fails identically on main 57449923 (a warm worktree of it, the fuzz
+  binary of main), and on bd45a8c8 and its parent (the Legacy Lands merge, 270); match 19's spec has no `explore` with
+  or without this branch's fuzz change (its trajectory plays no table decision at all), and no suite gate since
+  261 ran `meta_pair` (270.4.6's and 272.3's ran default, default+hidden, delver_dealt, lands, cross). Left for main's owner (an
+  encoding / determinize gap reached since 270's merge); rerun: `FUZZ_POOL=meta_pair FUZZ_FIRST=19 FUZZ_MATCHES=1
+  cargo test --release -p engine --test fuzz fuzz_random_matches -- --exact --nocapture`.
+* The same `meta_pair` fuzz from seed 20 (`python tools/fuzz_shards.py --pool meta_pair --games 2000 --first 20`, by
+  hand on f360f1f1's code): **PASSED** - 2,000 games, 100 matches + 100 post-sideboard in 16 shards, the merged checks,
+  20 other fuzz tests; seats that drew a Thompson member: 58 over the matches' shards (`thompson_member`).
+* `python tools/gate.py suite --fuzz-pools default,default+hidden,delver_dealt` on f360f1f1: **GATE PASSED suite
+  f360f1f1b29f in 167s** (the report the engine tier reads).
+* `python tools/gate.py engine --tested-sha f360f1f1b29f --suite-report <that report> --expect-digest
+  5a09242cf4f2cbab --expect-digest0 be0626d4b97cebae` on f360f1f1: **GATE PASSED WITH SKIPS engine f360f1f1b29f in
+  936s** - skipped: one live-run-hazard test fenced (the live stew). Full 5a09242cf4f2cbab and encoding-free
+  be0626d4b97cebae (= main's); digest formats constructed 33fd025bacb21413, eoe d754f4eef3c8adae, driver
+  cab97c01912f7e3f, metagame f1ca224f901d809d, pair 9611d13bb054de40, pair_around ebaa7f7e45dc8e32 (each = main's
+  recorded file, unchanged), pair_explore b2a4ed50ae9c0d4f (new); dealt 4c28ec816ed1245f (unchanged); farm compat
+  identical (gate 2: 6 games, 2,542 rows, 150 batches; gate 3: 6 games, 2,634 rows).
+* `python tools/gate.py python` on f360f1f1: **GATE PASSED WITH SKIPS python f360f1f1b29f in 1130s** (the same fence).
+
+### 274.9 Open
+
+* `meta_pair` match 19 (274.8): main's failure; the suite gate with `meta_pair` passes again once main fixes it.
+* No preset or stew recipe turns the option on (default 0). A stew using it sets `recipe.settings.matchup_explore` (or
+  per pairing) and needs a farm release of this commit before its specialists' farm self-play plays an `explore` table
+  (an older worker refuses the key).
+* Exploration reaches table seats only (the dealt base stays the table's own, 274.2). The option not built: deal around
+  the drawn plan with the draw declared public, and condition the tables on the opponent's draw.
+* The member climbs cost ~20 x the guarded climb's per context at dim 0 (246 s for the real mirror's tables at 20
+  members and 8,000 worlds, against ~47 s for the fit and the guarded table: 273.2) - on the retrain's CPU job, never in
+  self-play.
+* The member index is in the game log and every record's replay (gamedb's `replay_match` lines), not a gamedb column;
+  sb-health reads the played 60s from the database and the members from the log.
+
+## 275. The fuzz checks an opponent's world inside a drawn forced-find resolution without the option (`FUZZ_POOL=meta_pair` post-sideboard match 19; branch `fix/m19-hidden-info`, 2026-11-25)
+
+Branch `fix/m19-hidden-info` from main 071f2337 (274). Section number: the next free after 274, as the maintainer's
+thread notes listed it on 2026-11-24.
+
+### 275.1 The failure
+
+`FUZZ_POOL=meta_pair FUZZ_FIRST=19 FUZZ_MATCHES=1 cargo test --release -p engine --test fuzz fuzz_random_matches --
+--exact --nocapture`: "match 19: determinize changed the encoding of P1 (mover P0) at 146: 0 -> 1". Found by the T5
+Thompson agent's suite gate (274.8). It fails on main 57449923 and 071f2337, and on bd45a8c8 and its parent. It passes
+at 52e05153 and e8187195, and fails from 7cd4a742 (the merge of the Legacy Lands lane C, 270). That merge only moved the
+match's random stream into the state; the check it trips is older. No suite gate ran `meta_pair` from 261 to 274 (they
+ran default, default+hidden, delver_dealt, lands and cross), which is how it slipped through.
+
+**Which match.** The match with seed 19 passes; the failure is in the post-sideboard match with seed 19
+(`post_sideboard_matches`, `delver_post_spec(19)`: start_game 2). `random_matches` plays that pass after it prints the
+first pass's summary and totals. A test that replays `play_match(19, true)` never reaches the state.
+
+### 275.2 The state
+
+Step 271 at the release profile's checkpoint denominator (40):
+
+* P0 is resolving Doomsday (def 558) with the spec's forced find on (card 458, Thassa's Oracle; `unless_in_hand`), and
+  the game's draw forces this resolution (`ff_draw() == Some(true)`).
+* P0 has picked four graveyard cards. The fifth pick is asked (`ChooseGraveyardCard`: Dark Ritual or `PASS`).
+* P0 holds Thassa's Oracle, so in the real game the forcing does not apply (`ff_must` returns None on
+  `unless_in_hand`).
+* A world determinized for P1 deals P0 another hand, without the Oracle, and an Oracle can be found in the library.
+  `ff_must` returns `Must::Library` and the world's pile jumps to the library search. Float 146 is the context's
+  decision-kind one-hot 18 (`SearchLibrary` where the real game asks `ChooseGraveyardCard`).
+
+### 275.3 The cause: the check, not the engine
+
+`ff_must` reads the caster's hand and library, which are hidden from the opponent. 180.4 accepts the consequence: the
+opponent's beliefs are not conditioned on the forcing, and its search worlds apply the rule as the real game does, to
+the world's own dealt hand and library (the warm-up mismatch the user accepted). So inside a drawn resolution, an
+opponent's world can be at another pending decision than the real game, by design. The fuzz's viewer loop compared that
+world's encoding against the real game's, which holds only where the forcing reads nothing hidden.
+
+**Not a hidden-information bug; no effect on self-play.** Nothing the engine deals, keys, shows or encodes changes.
+Worlds used by search are as before, at any commit.
+
+### 275.4 The fix (fuzz only)
+
+In `play_match_spec`'s viewer loop (engine/src/fuzz/games.rs), the viewer is the mover's opponent and the pending
+decision belongs to a drawn forced-find resolution (`in_drawn_ff_resolution`: the spec's forced find,
+`ff_draw() == Some(true)`, and the agenda's last task the spell's frame). Then every check of that viewer runs on a
+clone of the same state with `Game::strip_forced_find`. That state is the same game without the option: its encoding
+is the same (180.4, `nothing_of_it_reaches_an_encoding`), and its worlds read nothing hidden. Those checks are
+determinize, the encoding, the constructed world, the tilted deal and the private keys. The mover's own worlds are
+still checked with the option (the forcing reads only the mover's own cards, which its worlds keep). The test draws
+nothing from the match's random stream, so no seed's match moves.
+
+Counter `ff_opp_stripped`: in both passes' `FUZZ_TOTALS` (the post-sideboard pass's own count). The first pass prints
+it in its `meta_pair` line (240). The post-sideboard pass prints it in a new `FUZZ_POOL=meta_pair post-sideboard
+matches (ENGINE.md 275)` line.
+
+### 275.5 Tests
+
+* `an_opponents_world_inside_a_forced_doomsday_is_checked_without_the_option` (engine/tests/fuzz.rs): the
+  post-sideboard match 19 under `meta_pair` at denominator 40. It plays through, and the counter moves (positive
+  evidence). Without the fix it fails with the original message, as the repro does (checked with a temporary switch
+  that was not kept).
+* The repro above: passes, and the post-sideboard line reads 1.
+
+### 275.6 Gates
+
+* `python tools/gate.py suite --fuzz-pools default,default+hidden,delver_dealt,meta_pair` on e1304af9: every step
+  passed, but the gate FAILED its tree-unchanged check (this section was appended to the checkout while it ran). The
+  same gate on 35b6cc26 (e1304af9 + this section): **GATE PASSED suite 35b6cc2633a9 in 176s**. The full engine
+  suite, 3,141 passed in 24 binaries. The default pool, its hidden decklists, `delver_dealt`, and `meta_pair`: 2,000
+  games, 100 matches + 100 post-sideboard from seed 0 (so the post-sideboard match 19 too).
+* Tier (feedback_tiered_gates): a fuzz check only, with no engine behaviour change (the check draws nothing from a
+  match's random stream), as 234 was. The engine tier's digests are not affected and were not re-run.
+
+### 275.7 Open
+
+* The suite tier's default `--fuzz-pools` (tools/gate.py `FUZZ_POOLS`) still leaves out `meta_pair`. The maintainer
+  decides whether to add it; without it, no suite gate reached this failure from 261 to 274.
+* The first pass's `meta_pair` line (240) counts forced-find resolutions over both passes but prints before the
+  post-sideboard pass, so that pass's resolutions are not reported.
+
+### 275.8 meta_pair in the suite tier's default fuzz pools
+
+The user's decision (2026-11-25, 275.7's open point): tools/gate.py `FUZZ_POOLS` is now
+`default,default+hidden,delver_dealt,meta_pair`, so every suite gate runs the best-of-three metagame pool (the forced
+find, choice tables, dealt decks around a table, Thompson members) that no gate reached from 261 to 274. Cost: one
+more sharded fuzz step, ~1-1.5 min on the Mac (75 s and 61 s in 275.6's two runs).
+
+## 276. The dealt share's schedule: `"dealt_decks"` p moved over a run's iterations (run setting `dealt_decks_schedule`, `mtgz.az.dealt_schedule`; branch `feat/dealt-decks-schedule`, 2026-11-23)
 
 (253 is left to the open branch whose section 252 collides with main's.)
 

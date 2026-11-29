@@ -127,16 +127,16 @@ impl Eq for Share {}
 /// a `team_draft` payload plays exactly the event's match. Without these
 /// keys every spec is what it was (the behaviour digests are unchanged).
 ///
-/// Constructed (ENGINE.md 54): `"constructed": true` plays fixed 60-card
+/// Constructed (ENGINE.md 54): `"constructed": true` plays fixed
 /// decklists (`decks` lists, CR 100.2a: at least 60 cards, at most four of a
 /// card but basic lands, a sideboard of at most 15, 100.4a, the four-card
 /// limit over deck and sideboard together) with the card table of constructed
 /// play (`CardDb::constructed`: the cube's cards and the legacy ones, Murktide
 /// Regent, Prismari Charm), and never random, evaluation or drafted decks
 /// (those are limited's). With `"format": "bo3"` (ENGINE.md 120) each
-/// player's pool is exactly their 75 (`pN` the registered main of exactly 60
-/// cards, `pN_sideboard` at most 15), every deck after sideboarding exactly
-/// 60 of it; game 1 plays the mains (open), each later game's deck is hidden
+/// player's pool is exactly their 75 (`pN` the registered main of N >= 60
+/// cards, `pN_sideboard` at most 15; ENGINE.md 272), every deck after sideboarding
+/// N of it (one-for-one swaps); game 1 plays the mains (open), each later game's deck is hidden
 /// from the other player within the public 75 (`hidden_decks::ConstructedPrior`).
 ///
 /// Hidden decklists (ENGINE.md 102): `"hidden_decklists": true` (default false; best-of-one,
@@ -174,7 +174,10 @@ impl Eq for Share {}
 /// 60s from the same restricted prior, untilted. A self-play setting: the evaluation spec drops it (`eval_json`).
 /// Without the key every spec is what it was. `"per_seat": true` (ENGINE.md 168.1; default false): each seat is
 /// dealt independently with probability p (`matches::dealt_seats`), so a match has none, one or two dealt seats; with
-/// two, nobody decides at a sideboarding and seat 1's deals come from a stream of their own.
+/// two, nobody decides at a sideboarding and seat 1's deals come from a stream of their own. `"around": "table"`
+/// (ENGINE.md 261; default `"main"`, the deal above): each deal's swaps are counted from the 60 the dealt seat's choice
+/// table picks for the deal's context (the next game, whether it sideboards first, its game wins less the other's,
+/// whether the other seat is dealt) instead of the main - the main for a seat without a table; any other value refused.
 ///
 /// Sideboarding by a choice table (ENGINE.md 168.3): `"sideboard_table": {"version": name, "list": [[name, copies],
 /// ...], "choices": [[game, first, lead, opp_dealt, [copies per list entry]], ...]}` (a constructed best-of-three
@@ -188,6 +191,10 @@ impl Eq for Share {}
 /// best-of-three; not with `"sideboard_table"` or `keep_deck`): seat p sideboards by its own table, whose list must be
 /// exactly seat p's 75 - two different 75s each with its deck's table; in a metagame a deck entry's `"table"` (below).
 /// A self-play setting: the evaluation spec drops them.
+///
+/// Thompson-sampled plans (ENGINE.md 274): any of these tables may carry `"explore": {"share": e, "members":
+/// [choices, ...]}` - each seat of the table draws its plan for the match from the match's seed (a member with
+/// probability e, uniform; else the table's own choices) and its teacher decisions play that plan (`sbtable.rs`).
 ///
 /// A metagame (ENGINE.md 176, `metagame.rs`): `"metagame": {"decks": [{"name", "main", "sideboard"}, ...], "weights":
 /// [[...], ...]}` (with `"constructed": true`, instead of `decks`) plays, in each game (a best-of-three: each match), the
@@ -334,19 +341,42 @@ pub struct DealtDecks {
     /// Each seat dealt independently with probability `p` (ENGINE.md 168.1); false: one dealt seat with probability
     /// `p`, each seat 1/2 (ENGINE.md 154).
     pub per_seat: bool,
+    /// What a dealt 60 is dealt around (ENGINE.md 261, `"around"`; default `Main`: ENGINE.md 154's deal, unchanged).
+    pub around: DealtAround,
+}
+
+/// The base a dealt 60's swaps are counted from (ENGINE.md 261, the spec's `dealt_decks.around`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum DealtAround {
+    /// `"main"` (the default): the registered main (ENGINE.md 154, 168.1).
+    #[default]
+    Main,
+    /// `"table"`: the 60 the seat's choice table picks for the deal's context (the next game, whether the dealt seat
+    /// sideboards first, its game wins less the other's, whether the other seat is dealt - `table_action`'s context,
+    /// ENGINE.md 168.3, 240); the main for a seat without a table.
+    Table,
 }
 
 impl DealtDecks {
     /// `{"p": p, "swaps": [lo, hi]}`: p in (0, 1], 0 <= lo <= hi <= 15 (a constructed sideboard's most; the spec
-    /// checks each seat's own sideboard), no other key.
+    /// checks each seat's own sideboard), optional `"per_seat"` (a boolean) and `"around"` (`"main"` or `"table"`), no
+    /// other key.
     fn parse(x: &Value) -> Result<DealtDecks, String> {
         let o = x.as_object().ok_or("mtg spec: dealt_decks must be {\"p\": share, \"swaps\": [lo, hi]} (ENGINE.md 154)")?;
-        if let Some(k) = o.keys().find(|k| !matches!(k.as_str(), "p" | "swaps" | "per_seat")) {
-            return Err(format!("mtg spec: unknown dealt_decks key {k:?} (p, swaps, per_seat)"));
+        if let Some(k) = o.keys().find(|k| !matches!(k.as_str(), "p" | "swaps" | "per_seat" | "around")) {
+            return Err(format!("mtg spec: unknown dealt_decks key {k:?} (p, swaps, per_seat, around)"));
         }
         let per_seat = match o.get("per_seat") {
             None => false,
             Some(v) => v.as_bool().ok_or("mtg spec: dealt_decks.per_seat must be a boolean (ENGINE.md 168.1)")?,
+        };
+        let around = match o.get("around") {
+            None => DealtAround::Main,
+            Some(v) => match v.as_str() {
+                Some("main") => DealtAround::Main,
+                Some("table") => DealtAround::Table,
+                _ => return Err(format!("mtg spec: dealt_decks.around {v}: \"main\" (the registered main) or \"table\" (the seat's choice table's 60 for the context; ENGINE.md 261)")),
+            },
         };
         let p = o
             .get("p")
@@ -364,7 +394,7 @@ impl DealtDecks {
             (Some(lo), Some(hi)) if lo <= hi => (lo as u8, hi as u8),
             _ => return Err(format!("mtg spec: dealt_decks.swaps {} must be [lo, hi] with 0 <= lo <= hi <= {most} (a sideboard's most)", Value::Array(a.clone()))),
         };
-        Ok(DealtDecks { p: Share(p), swaps: (lo, hi), per_seat })
+        Ok(DealtDecks { p: Share(p), swaps: (lo, hi), per_seat, around })
     }
 }
 
@@ -783,8 +813,10 @@ impl MtgSpec {
                     if let Some(t) = t {
                         if !t.fits(&matches::MatchPool::constructed(seats[p].0, seats[p].1).0) {
                             return Err(format!(
-                                "mtg spec: decks.p{p}_table (version {:?}) is not of p{p}'s 75: a seat's table lists exactly that seat's main and sideboard (ENGINE.md 240)",
-                                t.version
+                                "mtg spec: decks.p{p}_table (version {:?}) is not of p{p}'s 75: a seat's table lists exactly that seat's main and sideboard, its decks the main's size (ENGINE.md 240, 272; {} cards here, the table's {})",
+                                t.version,
+                                seats[p].0.len(),
+                                t.size
                             ));
                         }
                     }
@@ -845,39 +877,16 @@ impl MtgSpec {
                 }
                 DeckMode::Metagame(m) => {
                     for d in &m.decks {
+                        // (ENGINE.md 272: in best-of-three too the main is any legal size, N >= 60, CR 100.2a)
                         constructed::check(db, &d.main, &d.sideboard).map_err(|e| format!("mtg spec: metagame deck {:?}: {e}", d.name))?;
-                        if s.format == Format::Bo3 && d.main.len() != constructed::BO3_DECK {
-                            return Err(format!(
-                                "mtg spec: metagame deck {:?}'s main has {} cards: a constructed best-of-three's decks are exactly {} (ENGINE.md 120)",
-                                d.name,
-                                d.main.len(),
-                                constructed::BO3_DECK
-                            ));
-                        }
                     }
                 }
                 _ => return Err("mtg spec: constructed needs decklists (decks: {\"p0\": [...], \"p1\": [...]}) or a metagame (ENGINE.md 176)".into()),
             }
-            // Constructed best-of-three (ENGINE.md 120): the pool is the 75 and every deck after
-            // sideboarding is exactly 60 cards (the user's format restriction), so the registered
-            // main is exactly 60 too.
+            // Constructed best-of-three (ENGINE.md 120, 272): the pool is the 75 and the registered main any legal
+            // size N >= 60 (CR 100.2a, `constructed::check` above; a sideboard of at most 15, 100.4a); sideboarding is
+            // one-for-one swaps, so every deck after it keeps the main's N (`MatchPool::constructed`).
             if s.format == Format::Bo3 {
-                let mains: Vec<&Vec<DefId>> = match &s.decks {
-                    DeckMode::Lists(a, b) => vec![a, b],
-                    DeckMode::ListsWithSideboards(p) => p.iter().map(|x| &x.0).collect(),
-                    // (checked above, by name)
-                    DeckMode::Metagame(_) => Vec::new(),
-                    _ => unreachable!("refused above"),
-                };
-                for (p, d) in mains.into_iter().enumerate() {
-                    if d.len() != constructed::BO3_DECK {
-                        return Err(format!(
-                            "mtg spec: p{p}'s constructed main has {} cards: a constructed best-of-three's decks are exactly {} (ENGINE.md 120)",
-                            d.len(),
-                            constructed::BO3_DECK
-                        ));
-                    }
-                }
                 // (ENGINE.md 154: a dealt 60 swaps at most the seat's whole sideboard; either seat may be dealt)
                 if let Some(dd) = &s.dealt_decks {
                     // (ENGINE.md 240: a metagame deals each seat from its own 75 - every deck of a played pairing)
@@ -889,7 +898,7 @@ impl MtgSpec {
                             let d = &m.decks[i as usize];
                             if dd.swaps.1 as usize > d.sideboard.len() {
                                 return Err(format!(
-                                    "mtg spec: dealt_decks.swaps [{}, {}]: metagame deck {:?}'s sideboard has {} cards, a 60 of its 75 swaps at most {} (ENGINE.md 154, 223)",
+                                    "mtg spec: dealt_decks.swaps [{}, {}]: metagame deck {:?}'s sideboard has {} cards, a deck of its 75 swaps at most {} (ENGINE.md 154, 223)",
                                     dd.swaps.0,
                                     dd.swaps.1,
                                     d.name,
@@ -908,7 +917,7 @@ impl MtgSpec {
                     for (p, &n) in sides.iter().enumerate() {
                         if dd.swaps.1 as usize > n {
                             return Err(format!(
-                                "mtg spec: dealt_decks.swaps [{}, {}]: p{p}'s sideboard has {n} cards, a 60 of its 75 swaps at most {n} (ENGINE.md 154)",
+                                "mtg spec: dealt_decks.swaps [{}, {}]: p{p}'s sideboard has {n} cards, a deck of its 75 swaps at most {n} (ENGINE.md 154)",
                                 dd.swaps.0, dd.swaps.1
                             ));
                         }
@@ -1153,7 +1162,8 @@ impl MtgAz {
         let t = self.m.table[p as usize].as_ref()?;
         let o = 1 - p;
         let lead = self.m.wins[p as usize] as i8 - self.m.wins[o as usize] as i8;
-        let target = t.choice(self.m.game_no + 1, sb.turn == 0, lead, self.m.is_dealt(o));
+        // (ENGINE.md 274: the seat's drawn plan - the table's own without Thompson-sampled plans)
+        let target = t.plan(self.m.table_member[p as usize], self.m.game_no + 1, sb.turn == 0, lead, self.m.is_dealt(o));
         let from = sb.last.map_or(0, |l| l as usize + 1);
         Some(sbtable::SideboardTable::next_action(&self.m.pools[p as usize], &sb.counts, from, sb.asking, target))
     }
@@ -1207,16 +1217,18 @@ impl MtgAz {
                     let ds = matches::dealt_seats(seed, dd.p.0);
                     for d in 0..2u8 {
                         if ds[d as usize] {
-                            az.set_dealt(d, dd.swaps, &seats[d as usize], seed);
+                            az.set_dealt(d, dd.swaps, &seats[d as usize], seed, dd.around);
                         }
                     }
                 } else if let Some(d) = matches::dealt_seat(seed, dd.p.0) {
-                    az.set_dealt(d, dd.swaps, &seats[d as usize], seed);
+                    az.set_dealt(d, dd.swaps, &seats[d as usize], seed, dd.around);
                 }
             }
             // (ENGINE.md 168.3: the seats that sideboard by the choice table - its list is their 75; ENGINE.md 240: or each
             // seat by its own deck's table)
             az.m.table = spec.seat_tables_of(seed, &az.m.pools);
+            // (ENGINE.md 274: each table seat's plan for the match, drawn from its seed - None without `explore`)
+            az.m.table_member = [0u8, 1].map(|p| az.m.table[p as usize].as_ref().and_then(|t| t.draw(seed, p)));
             // (ENGINE.md 141: the other seat's worlds know the keepers keep - the yardstick's informed arm)
             az.m.keep_known = spec.keep_known;
             if spec.start_game == 2 {
@@ -1366,7 +1378,7 @@ impl MtgAz {
     }
 
     /// A constructed best-of-three whose first game has these seats (ENGINE.md 120; `MtgAz::new`'s
-    /// and the fuzz's): each seat's deck its registered main (exactly 60) and its sideboard, the pools
+    /// and the fuzz's): each seat's deck its registered main (N >= 60 cards, ENGINE.md 272) and its sideboard, the pools
     /// their 75s (`MatchState::constructed`), each seat's deck prior a `ConstructedPrior` of its 75
     /// (the prior of its later decks as the other player deals them). `gspec` is game 1's: open
     /// decks (`hidden_decks` false); the later games hide them.

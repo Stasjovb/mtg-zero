@@ -211,9 +211,12 @@ fn the_hogaak_75_and_its_provenance() {
     assert_eq!(in_main, ["Hogaak, Arisen Necropolis", "Stitcher's Supplier", "Mockingbird", "Dark Matter Manipulator", "Moonshadow", "Dryad Arbor"]);
     let side_only: Vec<&str> = reg.iter().copied().filter(|n| has(&d.sideboard, n) && !has(&d.main, n)).collect();
     assert_eq!(side_only, ["Consign to Memory", "Massacre"]);
-    // The seven new cards are the registry's last lines, in the deck's order (identities 569-575).
+    // The seven new cards are the registry's lines after Rough // Tumble, in the deck's order (identities 569-575;
+    // later decks' cards follow them, ENGINE.md 270).
+    let k = reg.iter().position(|&n| n == "Hogaak, Arisen Necropolis").unwrap();
+    assert_eq!(reg[k - 1], "Rough // Tumble");
     assert_eq!(
-        reg[reg.len() - 7..],
+        reg[k..k + 7],
         ["Hogaak, Arisen Necropolis", "Stitcher's Supplier", "Mockingbird", "Dark Matter Manipulator", "Moonshadow", "Dryad Arbor", "Massacre"]
     );
 }
@@ -253,6 +256,134 @@ fn the_hogaak_75_plays_best_of_one_and_best_of_three() {
             )
             .unwrap();
             let (games, _) = play(&bo3, 100 + 10 * k as u64 + seat);
+            assert!((2..=3).contains(&games), "a best-of-three of {games} games");
+        }
+    }
+}
+
+/// The Legacy Lands 76 (ENGINE.md 270): its provenance, the export it was read from (MTGGoldfish's export field, a
+/// `sideboard` line before the 15; Carnivorous Cultivator by its front face there), 61 main as listed - legal, CR
+/// 100.2a's minimum is 60 - and 15 sideboard, every card supported in constructed play, the deck rules over both
+/// together (CR 100.2a, 100.4a: Disruptor Flute two and one), and the legacy cards in it - the sixteen of ENGINE.md
+/// 270.1-270.3 and the Delver sideboard's Disruptor Flute - in the registry's order.
+#[test]
+fn the_lands_75_and_its_provenance() {
+    let d = Decklist::legacy_lands();
+    assert_eq!(d.name, "Lands");
+    assert_eq!(
+        (d.player.as_str(), d.event.as_str(), d.date.as_str()),
+        ("juubs", "North American Eternal Weekend - Legacy Championship", "2026-10-31")
+    );
+    assert_eq!(d.source, "https://www.mtggoldfish.com/deck/8027955");
+    assert_eq!(d.main.iter().map(|e| e.0).sum::<u32>(), 61);
+    assert_eq!(d.sideboard.iter().map(|e| e.0).sum::<u32>(), 15);
+    let (main, side) = d.parse_export(constructed::LEGACY_LANDS_EXPORT).unwrap();
+    assert_eq!(main, d.main);
+    assert_eq!(side, d.sideboard);
+    assert!(constructed::LEGACY_LANDS_EXPORT.lines().any(|l| l.trim_end() == "4 Carnivorous Cultivator"));
+    assert!(d.main.contains(&(4, "Carnivorous Cultivator // Enroot".to_string())));
+    assert!(d.unsupported_sideboard(db()).is_empty());
+    let (ids, sb) = (Decklist::ids(db(), &d.main).unwrap(), Decklist::ids(db(), &d.sideboard).unwrap());
+    assert_eq!((ids.len(), sb.len()), (61, 15));
+    assert!(ids.len() <= constructed::MAX_DECK);
+    constructed::check(db(), &ids, &sb).unwrap();
+    // Disruptor Flute is two in the deck and one in the sideboard: two more in the sideboard make five over both
+    // (100.4a).
+    let flute = db().expect_id("Disruptor Flute").unwrap();
+    let mut five = sb.clone();
+    five[..2].fill(flute);
+    assert!(constructed::check(db(), &ids, &five).unwrap_err().contains("5 copies of Disruptor Flute"));
+    // The registered 61 plays best-of-one and best-of-three (ENGINE.md 272: a best-of-three main of at least 60, CR
+    // 100.2a - until then exactly 60, the 61 refused there, 270.4.4), its decks 61 in every game.
+    let (m, sbn) = (d.main_names(), d.sideboard.iter().flat_map(|e| std::iter::repeat_n(e.1.clone(), e.0 as usize)).collect::<Vec<_>>());
+    let bo3 = serde_json::json!({"constructed": true, "format": "bo3", "decks": {"p0": m, "p1": m, "p0_sideboard": sbn, "p1_sideboard": sbn}});
+    let g = MtgAz::new_game(&MtgSpec::parse(&bo3.to_string()).unwrap(), 2, 1).unwrap();
+    assert_eq!((g.m.pools[0].min_deck, g.m.pools[0].max_deck, g.m.deck(0).len(), g.g.sideboard_size(0)), (61, 61, 61, 15));
+    MtgSpec::parse(&serde_json::json!({"constructed": true, "decks": {"p0": m, "p1": m}}).to_string()).unwrap();
+    let has = |list: &[(u32, String)], n: &str| list.iter().any(|e| e.1 == n);
+    let reg = identity::legacy_registry();
+    let in_main: Vec<&str> = reg.iter().copied().filter(|n| has(&d.main, n)).collect();
+    assert_eq!(
+        in_main,
+        [
+            "Disruptor Flute",
+            "Exploration",
+            "Ghost Quarter",
+            "The Tabernacle at Pendrell Vale",
+            "Pithing Needle",
+            "Maze of Ith",
+            "Life from the Loam",
+            "Bojuka Bog",
+            "Dark Depths",
+            "Carnivorous Cultivator // Enroot",
+            "Yavimaya, Cradle of Growth",
+            "Thespian's Stage",
+            "Blast Zone"
+        ]
+    );
+    let side_only: Vec<&str> = reg.iter().copied().filter(|n| has(&d.sideboard, n) && !has(&d.main, n)).collect();
+    assert_eq!(side_only, ["Choke", "Cursed Totem", "Damping Sphere", "Torpor Orb"]);
+    // The sixteen new cards are the registry's lines after Massacre, in the deck's order - main then sideboard, each
+    // at its first appearance (identities 576-591; ENGINE.md 270.4).
+    let k = reg.iter().position(|&n| n == "Exploration").unwrap();
+    assert_eq!(reg[k - 1], "Massacre");
+    assert_eq!(reg.len(), k + 16);
+    let mut order: Vec<&str> = Vec::new();
+    for (_, n) in d.main.iter().chain(&d.sideboard) {
+        if reg[k..].contains(&n.as_str()) && !order.contains(&n.as_str()) {
+            order.push(n);
+        }
+    }
+    assert_eq!(reg[k..], order[..]);
+}
+
+/// The Lands deck plays: best-of-one games of its 61 against the Delver, Doomsday, Sneak and Show and Hogaak 60s and
+/// itself, and constructed best-of-three matches of its real 76 - the 61 and its sideboard (Endurance too), a
+/// best-of-three main of at least 60 (ENGINE.md 272) - against each 75, each by random actions to its end; every deck
+/// of a match its registered main's size in every game; the network's row finite at every decision.
+#[test]
+fn the_lands_75_plays_best_of_one_and_best_of_three() {
+    let l = Decklist::legacy_lands();
+    let others = [
+        delver(),
+        Decklist::legacy_doomsday(),
+        Decklist::parse(include_str!("../../data/decks/sneak_show_8014220.json")).unwrap(),
+        Decklist::legacy_hogaak(),
+        l.clone(),
+    ];
+    let side = |d: &Decklist| -> Vec<String> { d.sideboard.iter().flat_map(|e| std::iter::repeat_n(e.1.clone(), e.0 as usize)).collect() };
+    let play = |spec: &MtgSpec, seed: u64| -> (u32, usize) {
+        let mut g = MtgAz::new_game(spec, 2, seed).unwrap();
+        let mut rng = Rng::new(seed ^ 0x1A2D5);
+        let (mut keys, mut steps) = (Vec::new(), 0usize);
+        let sizes: Vec<usize> = (0..2u8).map(|q| g.m.deck(q).len()).collect();
+        while g.to_move().is_some() {
+            let lg = legal(&g);
+            let p = g.to_move().unwrap();
+            for q in 0..2u8 {
+                assert_eq!(g.m.deck(q).len(), sizes[q as usize], "seed {seed} game {}: P{q}'s deck size", g.m.game_no);
+            }
+            assert!(engine::az::tail_encode::Row::of_az(&g, p).flat().iter().all(|x| x.is_finite()));
+            g.step(lg[rng.below(lg.len() as u32) as usize], &mut keys).unwrap();
+            steps += 1;
+            assert!(steps < 200_000, "seed {seed}: no end");
+        }
+        (g.m.game_no as u32, steps)
+    };
+    for (k, o) in others.iter().enumerate() {
+        for seat in 0..2u64 {
+            let (p0, p1) = if seat == 0 { (l.main_names(), o.main_names()) } else { (o.main_names(), l.main_names()) };
+            let bo1 = MtgSpec::parse(&serde_json::json!({"max_turns": 60, "constructed": true, "decks": {"p0": p0, "p1": p1}}).to_string()).unwrap();
+            play(&bo1, 20 * k as u64 + seat);
+            let (p0, p1) = if seat == 0 { (l.main_names(), o.main_names()) } else { (o.main_names(), l.main_names()) };
+            let (s0, s1) = if seat == 0 { (side(&l), side(o)) } else { (side(o), side(&l)) };
+            let bo3 = MtgSpec::parse(
+                &serde_json::json!({"max_turns": 60, "constructed": true, "format": "bo3",
+                    "decks": {"p0": p0, "p1": p1, "p0_sideboard": s0, "p1_sideboard": s1}})
+                .to_string(),
+            )
+            .unwrap();
+            let (games, _) = play(&bo3, 200 + 20 * k as u64 + seat);
             assert!((2..=3).contains(&games), "a best-of-three of {games} games");
         }
     }
@@ -352,39 +483,76 @@ fn the_constructed_card_table_keeps_the_cubes_and_adds_the_legacy_cards() {
     }
     assert!(cube.unsupported().is_empty() && con.unsupported().is_empty());
     // Every cube card at the same id, with the same definition; its tokens
-    // and faces k ids later (after the k legacy cards), the same too; the
-    // face-down characteristics (the cube table's last definition) after the
-    // legacy cards' faces.
+    // k ids later (after the k legacy cards), then the legacy cards' tokens
+    // (Marit Lage, Dark Depths', ENGINE.md 270.1: t of them), then the cube's
+    // faces k + t ids later, the same too; the face-down characteristics (the
+    // cube table's last definition) after the legacy cards' faces.
     let k = legacy.len() as u16;
     assert_eq!(k as usize, engine::db::load_legacy_document().cards.len());
     assert_eq!(con.num_cards(), cube.num_cards() + k as usize);
     assert_eq!(cube.face_down_def() as usize, cube.len() - 1);
-    // The legacy cards make no token; their faces are Rough // Tumble's two
-    // halves (a split card, ENGINE.md 122), each with its card's identity,
-    // after the cube's tokens and faces.
+    let first_face = |db: &CardDb| (db.num_cards()..db.face_down_def() as usize).find(|&i| db.is_face(i as u16)).unwrap() as u16;
+    let (cube_ff, con_ff) = (first_face(cube), first_face(con));
+    let cube_tokens = cube_ff - cube.num_cards() as u16;
+    let t = con_ff - con.num_cards() as u16 - cube_tokens;
+    let legacy_tokens: Vec<&str> = (con.num_cards() as u16 + cube_tokens..con_ff).map(|i| con.def(i).name.as_str()).collect();
+    assert_eq!(legacy_tokens, ["Marit Lage"], "the legacy cards' tokens");
+    // The legacy cards' faces are Carnivorous Cultivator's prepare spell Enroot
+    // (CR 723, ENGINE.md 270.2) and Rough // Tumble's two halves (a split card,
+    // ENGINE.md 122), each with its card's identity, after the cube's faces.
     let rt = con.id("Rough // Tumble").unwrap();
+    let cc = con.id("Carnivorous Cultivator // Enroot").unwrap();
     let ik_all = identity::identities(con);
-    let faces: Vec<usize> = (cube.len() - 1 + k as usize..con.face_down_def() as usize).collect();
+    let faces: Vec<usize> = (cube.len() - 1 + (k + t) as usize..con.face_down_def() as usize).collect();
     let names: Vec<&str> = faces.iter().map(|&i| con.def(i as u16).name.as_str()).collect();
-    assert_eq!(names, ["Rough", "Tumble"]);
-    for &i in &faces {
-        assert!(con.is_face(i as u16) && !con.def(i as u16).token && con.def(i as u16).front == Some(rt));
-        assert_eq!(ik_all[i], ik_all[rt as usize], "a face has its card's identity");
+    assert_eq!(names, ["Enroot", "Rough", "Tumble"]);
+    for (j, &i) in faces.iter().enumerate() {
+        let card = if j == 0 { cc } else { rt };
+        assert!(con.is_face(i as u16) && !con.def(i as u16).token && con.def(i as u16).front == Some(card));
+        assert_eq!(ik_all[i], ik_all[card as usize], "a face has its card's identity");
     }
-    assert_eq!(con.def(rt).halves, Some((faces[0] as u16, faces[1] as u16)));
-    // Then, at the end, the abilities of a nonbasic land that is a Mountain
-    // (Magus of the Moon's, CR 305.7: EoE W2's `moon_base` and one variant per
+    assert_eq!(con.def(cc).prepare, Some(faces[0] as u16));
+    assert_eq!(con.def(rt).halves, Some((faces[1] as u16, faces[2] as u16)));
+    // Then Thespian's Stage's "becomes a copy of target land, except it has
+    // this ability" (CR 707.9b; EoE W6's `add_kept_ability_defs`, ENGINE.md
+    // 270.1): one definition a definition of the table that lacks the ability
+    // (the Stage's own has it), each with its original's identity; then, at
+    // the end, the abilities of a nonbasic land that is a Mountain (Magus of
+    // the Moon's, CR 305.7: EoE W2's `moon_base` and one variant per
     // definition with latent abilities, ENGINE.md 99.12, 123).
+    let fd = con.face_down_def() as usize;
+    let kept: Vec<usize> = (fd + 1..con.len()).take_while(|&i| con.kept_original(i as u16).is_some()).collect();
+    let stage = con.id("Thespian's Stage").unwrap();
+    assert_eq!(kept.len(), fd, "every definition up to the face-down one but the Stage's own: {}", kept.len());
+    for &i in &kept {
+        let o = con.kept_original(i as u16).unwrap();
+        assert!(o != stage && (o as usize) <= fd);
+        assert_eq!(con.def(i as u16).name, con.def(o).name);
+        assert_eq!(ik_all[i], ik_all[o as usize], "{}: its original's identity", con.def(o).name);
+    }
     let latent = (0..con.len()).filter(|&i| con.def(i as u16).latent > 0 && !con.def(i as u16).name.is_empty()).count();
-    assert_eq!(con.len(), cube.len() + k as usize + faces.len() + 1 + latent, "the legacy faces; the Mountain's definitions");
+    // (And the five basic land types' intrinsic mana abilities, which Yavimaya, Cradle of Growth's Forest grant
+    // brings: `CardDb::basic_abilities`, CR 305.6, ENGINE.md 270.2; the cube's table has none.)
+    assert_eq!(con.len(), fd + 1 + kept.len() + 1 + latent + 5, "the legacy faces; the made definitions; the Mountain's definitions; the basic land types' abilities");
     // (the Mountain's definitions: no name, a registered key, as in the EoE table)
-    for i in con.face_down_def() as usize + 1..con.len() {
+    for i in fd + 1 + kept.len()..con.len() {
         assert!(con.def(i as u16).name.is_empty() && ik_all[i] != identity::UNKNOWN, "definition {i}");
     }
     let (fd_cube, fd_con) = (cube.face_down_def(), con.face_down_def());
-    let to_cube = |id: u16| if id < cube.num_cards() as u16 { id } else if id == fd_con { fd_cube } else { id - k };
+    let cube_nc = cube.num_cards() as u16;
+    let to_cube = |id: u16| {
+        if id < cube_nc {
+            id
+        } else if id == fd_con {
+            fd_cube
+        } else if id < con_ff {
+            id - k
+        } else {
+            id - k - t
+        }
+    };
     for i in 0..cube.len() as u16 {
-        let j = if i < cube.num_cards() as u16 { i } else if i == fd_cube { fd_con } else { i + k };
+        let j = if i < cube_nc { i } else if i == fd_cube { fd_con } else if i < cube_ff { i + k } else { i + k + t };
         let a = cube.def(i);
         let mut b = con.def(j).clone();
         b.back = b.back.map(to_cube);

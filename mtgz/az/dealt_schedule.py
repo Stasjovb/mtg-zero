@@ -1,4 +1,4 @@
-"""The dealt share's schedule (docs/ENGINE.md 254): the `"dealt_decks"` p of a constructed best-of-three self-play spec
+"""The dealt share's schedule (docs/ENGINE.md 276): the `"dealt_decks"` p of a constructed best-of-three self-play spec
 (docs/ENGINE.md 154, 168.1: the share of seats whose 60 is dealt from the 75 instead of chosen) moved over a run's
 iterations - high while the network learns to play every card of its 75, low once the matchup model's choice table
 (docs/ENGINE.md 168) teaches the sideboarding, so most seats then play the 60s the table chooses.
@@ -70,7 +70,7 @@ def _refused(msg):
     from zero.run import EncodingMismatch
 
     class DealtScheduleRefused(EncodingMismatch):
-        """The dealt share's schedule refused (docs/ENGINE.md 254)."""
+        """The dealt share's schedule refused (docs/ENGINE.md 276)."""
 
     return DealtScheduleRefused(msg)
 

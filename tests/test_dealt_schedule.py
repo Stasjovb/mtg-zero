@@ -1,4 +1,4 @@
-"""The dealt share's schedule (docs/ENGINE.md 254, mtgz.az.dealt_schedule): the schedule's checks and p, its
+"""The dealt share's schedule (docs/ENGINE.md 276, mtgz.az.dealt_schedule): the schedule's checks and p, its
 selfplay_specs hook (chained after the matchup model's table and before the forced find's p), its refusals, the package
 setting and the engine's parse of the hook's specs through the bindings. No network, no process started."""
 import json

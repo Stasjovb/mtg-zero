@@ -158,6 +158,11 @@
 //! Show 60 (colourless spells, Emrakul's cast trigger), by seed. Constructed play's card table;
 //! every check of the default mode, and with 200 games or more each of the five must have been
 //! cast and a Consign to Memory aimed at a triggered ability. Games only (best-of-one).
+//! `FUZZ_POOL=endurance` (ENGINE.md 271): Endurance (`ENDURANCE_DECK`: four, in a Delver 60 with four
+//! Murktide Regents and Tropical Islands) against the Delver 60 in either seat, one game in three
+//! the mirror: a random order onto the bottom of a library that triggers Murktide Regent once per
+//! card. With 200 games or more Endurance must have been cast and a Regent trigger's card put into a
+//! library. Constructed play's table; games only.
 //! `FUZZ_POOL=hogaak_c` (ENGINE.md 220.3): lane C of the Legacy Hogaak Tempo deck (MTGGoldfish 8027954): its 60
 //! with the other lanes' cards (Hogaak, Mockingbird) out and lane C's four each (`HOGAAK_C_DECK`: Stitcher's
 //! Supplier, Dark Matter Manipulator, Moonshadow, Dryad Arbor) beside the deck's fetch lands, Wasteland, Orcish
@@ -165,6 +170,21 @@
 //! the mirror; constructed play's table; every check of the default mode, and with 200 games or more each of the four
 //! must have been cast (Dryad Arbor played as a land), a Moonshadow -1/-1 counter removed by its trigger, a Dark
 //! Matter Manipulator at +2/+0 or more, and a Dryad Arbor attacking and tapped for mana. Games only (best-of-one).
+//! `FUZZ_POOL=lands_b` (ENGINE.md 270.2): lane B of the Legacy Lands deck (MTGGoldfish 8027955): its 61 with the
+//! other lanes' cards (Dark Depths, Thespian's Stage, Ghost Quarter, Maze of Ith, Bojuka Bog, The Tabernacle at
+//! Pendrell Vale, Pithing Needle, Blast Zone) out and lane B's four each (`LANDS_B_DECK`: Life from the Loam,
+//! Exploration, Carnivorous Cultivator // Enroot, Yavimaya, Cradle of Growth) beside the deck's supported cards, more
+//! Forests and sideboard cards (Force of Vigor, Dismember), against the Delver 60 in either seat, one game
+//! in three the mirror; constructed play's table; every check of the default mode, and with 200 games or more each of
+//! the four cast or played, a draw dredged and a dredge declined, a second land played in a turn, Enroot cast, the
+//! Cultivator's combat trigger, and a land a Forest by Yavimaya alone (`LANDS_B_SEEN`). Games only (best-of-one).
+//! `FUZZ_POOL=lands_c` (ENGINE.md 270.3): lane C of the Legacy Lands deck (MTGGoldfish 8027955): Pithing Needle,
+//! Cursed Totem, Torpor Orb, Damping Sphere, Choke and The Tabernacle at Pendrell Vale four each (`LANDS_C_DECK`)
+//! with the deck's other cards on this branch (Ancient Tomb, Urza's Saga, Mox Diamond, Karakas, Otawara, Boseiju,
+//! Wasteland, Crop Rotation, Malevolent Rumble, Icetill Explorer, Endurance) and Dryad Arbor, against the Delver 60
+//! in either seat, one game in three the mirror; constructed play's table; every check of the default mode, and with
+//! 200 games or more each of the six must have been cast (the Tabernacle played) and each rule seen at work
+//! (`LANDS_C_KINDS`). Games only (best-of-one).
 //! `FUZZ_POOL=hogaak` (ENGINE.md 220.4): the Legacy Hogaak Tempo deck (MTGGoldfish 8027954,
 //! `data/decks/hogaak_tempo_8027954.json`, `Decklist::legacy_hogaak`). Games: its real 60 against the real Delver,
 //! Doomsday and Sneak and Show 60s in either seat, one game in four the mirror (`seed % 8`), best-of-one, constructed
@@ -175,6 +195,26 @@
 //! of the three in either seat and its mirror twice (`HOGAAK_PAIRS`, `seed % 8`; one match in four 12-turn games),
 //! then post-sideboard matches of its mirror, every check of `FUZZ_POOL=delver`'s matches; with 500 matches or more a
 //! Massacre (a sideboard card) must have resolved.
+//! `FUZZ_POOL=lands` (ENGINE.md 270.4): the Legacy Lands deck (MTGGoldfish 8027955, `data/decks/lands_8027955.json`,
+//! `Decklist::legacy_lands`). Games: its real 61 against the real Delver, Doomsday, Sneak and Show and Hogaak 60s in
+//! either seat, one game in five the mirror (`seed % 10`), best-of-one, constructed play's table, every check of the
+//! default mode; the three lanes' counters (`LANDS_A_SEEN`, `LANDS_B_SEEN`, `LANDS_C_SEEN`) count in its games, and
+//! with 200 games or more each of lane A's and lane B's and lane C's main-deck ones (The Tabernacle played and its
+//! triggers, Pithing Needle cast and named) must be non-zero. Matches: constructed best-of-three between the real 75s,
+//! the Lands 76 against each of the four in either seat and its mirror twice (`LANDS_PAIRS`, `seed % 10`; one match in
+//! four 12-turn games), then post-sideboard matches of its mirror, every check of `FUZZ_POOL=delver`'s matches. The
+//! matches play the real 61 (a best-of-three main of N >= 60 cards, every deck of the match N: ENGINE.md 272; until
+//! then one Forest was taken out) and the real 15 with Endurance; with 500 matches or more each of the sideboard's Choke, Cursed Totem, Damping Sphere, Torpor Orb and
+//! Endurance must have been cast (`LANDS_SB_SEEN`). `FUZZ_HIDDEN_DECKS=1` is refused (Sneak and Show's Show and Tell).
+//! `FUZZ_POOL=lands_a` (ENGINE.md 270.1): lane A of the Legacy Lands deck (MTGGoldfish 8027955): its 61 with the
+//! other lanes' cards (Exploration, Life from the Loam, Carnivorous Cultivator, Yavimaya, The Tabernacle at Pendrell
+//! Vale, Pithing Needle) out and lane A's six four each (`LANDS_A_DECK`: Dark Depths, Thespian's Stage, Blast Zone,
+//! Ghost Quarter, Maze of Ith, Bojuka Bog) beside the deck's other lands, Crop Rotation, Mox Diamond, Malevolent
+//! Rumble, Expedition Map and Disruptor Flute, against the Delver 60 in either seat, one game in three the
+//! mirror; constructed play's table; every check of the default mode, and with 200 games or more an ice counter must
+//! have been removed, Marit Lage created, a Thespian's Stage become a copy (and one of Dark Depths), Blast Zone's
+//! destruction, Ghost Quarter's destruction, Maze of Ith's and Bojuka Bog's trigger put on the stack. Games only
+//! (best-of-one).
 //! `FUZZ_POOL=cross` (ENGINE.md 148): the deck pairs on main no other pool plays. Games: the real
 //! Legacy Doomsday 60 against the real Sneak and Show 60 (seats by seed), constructed play's table,
 //! every check of the default mode, and with 200 games or more Doomsday and Show and Tell must have
@@ -608,10 +648,19 @@ pub enum PoolMode {
     /// `FUZZ_POOL=hogaak_c` (ENGINE.md 220.3): the Legacy Hogaak Tempo deck's
     /// lane C cards four each against the Delver 60 and itself.
     HogaakC,
+    /// `FUZZ_POOL=lands_a` (ENGINE.md 270.1): the Legacy Lands deck's lane A
+    /// cards four each against the Delver 60 and itself.
+    LandsA,
+    /// `FUZZ_POOL=lands_c` (ENGINE.md 270.3): the Legacy Lands deck's lane C
+    /// cards four each against the Delver 60 and itself.
+    LandsC,
     /// `FUZZ_POOL=hogaak` (ENGINE.md 220.4): the Legacy Hogaak Tempo deck's real
     /// 60 against the Delver, Doomsday and Sneak and Show 60s and its mirror;
     /// best-of-three between its 75 and theirs.
     Hogaak,
+    /// `FUZZ_POOL=lands_b` (ENGINE.md 270.2): the Legacy Lands deck's lane B
+    /// cards four each against the Delver 60 and itself.
+    LandsB,
     /// `FUZZ_POOL=cross` (ENGINE.md 148): the deck pairs no other pool plays -
     /// Doomsday against Sneak and Show, and best-of-three between the real 75s.
     Cross,
@@ -625,6 +674,10 @@ pub enum PoolMode {
     MetaWheel,
     /// `FUZZ_POOL=meta_pair` (ENGINE.md 240): `meta` with per-seat dealt decks, per-deck tables and the forced find.
     MetaPair,
+    /// `FUZZ_POOL=endurance` (ENGINE.md 271): Endurance in a Delver shell against the Delver 60 and itself.
+    Endurance,
+    /// `FUZZ_POOL=lands` (ENGINE.md 270.4): the Legacy Lands deck against the real 75s and itself.
+    Lands,
 }
 
 thread_local! {
@@ -655,14 +708,19 @@ pub fn pool_mode() -> PoolMode {
         Ok("names") => PoolMode::Names,
         Ok("delver_sb") => PoolMode::DelverSb,
         Ok("hogaak_c") => PoolMode::HogaakC,
+        Ok("lands_a") => PoolMode::LandsA,
+        Ok("lands_c") => PoolMode::LandsC,
         Ok("hogaak") => PoolMode::Hogaak,
+        Ok("lands_b") => PoolMode::LandsB,
         Ok("cross") => PoolMode::Cross,
         Ok("delver_dealt") => PoolMode::DelverDealt,
         Ok("delver_dealt2") => PoolMode::DelverDealtPerSeat,
         Ok("meta") => PoolMode::Meta,
         Ok("meta_wheel") => PoolMode::MetaWheel,
         Ok("meta_pair") => PoolMode::MetaPair,
-        Ok(other) => panic!("FUZZ_POOL={other}: unknown (unset, \"interactions\", \"exponential\", \"drafted\", \"delver\", \"delver_dealt\", \"delver_dealt2\", \"dd_a\", \"dd_b\", \"dd_c\", \"doomsday\", \"sneak_show\", \"sns\", \"hogaak_a\", \"hogaak_b\", \"hogaak_c\", \"hogaak\", \"names\", \"delver_sb\", \"cross\", \"meta\", \"meta_pair\", \"meta_wheel\", \"eoe\" or \"sealed\")"),
+        Ok("endurance") => PoolMode::Endurance,
+        Ok("lands") => PoolMode::Lands,
+        Ok(other) => panic!("FUZZ_POOL={other}: unknown (unset, \"interactions\", \"exponential\", \"drafted\", \"delver\", \"delver_dealt\", \"delver_dealt2\", \"dd_a\", \"dd_b\", \"dd_c\", \"doomsday\", \"sneak_show\", \"sns\", \"hogaak_a\", \"hogaak_b\", \"hogaak_c\", \"hogaak\", \"lands_a\", \"lands_b\", \"lands_c\", \"lands\", \"endurance\", \"names\", \"delver_sb\", \"cross\", \"meta\", \"meta_pair\", \"meta_wheel\", \"eoe\" or \"sealed\")"),
     }
 }
 
@@ -782,6 +840,32 @@ fn dealt_main(sp: &crate::az::MtgSpec, p: usize, seed: u64) -> (Vec<u16>, (usize
     (main, (dd.swaps.0 as usize, dd.swaps.1 as usize))
 }
 
+/// The base dealt seat `q`'s 60 for game `game` (2 or 3) of match `g` was dealt around (ENGINE.md 261): with
+/// `"around": "table"` and a table of the seat, its choice for the deal's context - `first` (the seat sideboarded first
+/// before that game: that game's chooser, CR 103.1), `lead` (its game wins less the other's before that game), the other
+/// seat dealt -, else its registered main (ENGINE.md 154). Card ids, sorted. Computed here from the match's course,
+/// not by the engine's `dealt_base`.
+fn dealt_base_vs(sp: &crate::az::MtgSpec, g: &crate::az::MtgAz, q: usize, seed: u64, game: u8, first: bool, lead: i8) -> Vec<u16> {
+    let (main, _) = dealt_main(sp, q, seed);
+    let around = sp.dealt_decks.expect("a dealt spec").around == crate::az::DealtAround::Table;
+    match (around, &g.m.table[q]) {
+        (true, Some(t)) => g.m.pools[q].deck(t.choice(game, first, lead, g.m.is_dealt(1 - q as u8))),
+        _ => main,
+    }
+}
+
+/// The lead of seat `q` before game `game` of match `g` (its game wins less the other's then): the results of the games
+/// before it (a draw is no win).
+fn lead_before(g: &crate::az::MtgAz, q: usize, game: u8) -> i8 {
+    let mut w = [0i8; 2];
+    for i in 0..(game as usize - 1) {
+        if let r @ (1 | 2) = g.m.results[i] {
+            w[(r - 1) as usize] += 1;
+        }
+    }
+    w[q] - w[1 - q]
+}
+
 /// `FUZZ_POOL=dd_a` (ENGINE.md 124.1).
 fn dd_a_mode() -> bool {
     pool_mode() == PoolMode::DdA
@@ -793,8 +877,8 @@ fn dd_b_mode() -> bool {
 }
 
 /// Constructed play's table (`FUZZ_POOL=delver`, `dd_a`, `dd_b`, `dd_c`,
-/// `doomsday`, `sneak_show`, `sns`, `hogaak_a`, `hogaak_b`, `hogaak_c`, `hogaak`, `names`, `delver_sb`,
-/// `cross` or `meta`).
+/// `doomsday`, `sneak_show`, `sns`, `hogaak_a`, `hogaak_b`, `hogaak_c`, `hogaak`, `lands_a`, `lands_b`, `lands_c`, `names`, `delver_sb`,
+/// `endurance`, `lands`, `cross` or `meta`).
 pub fn constructed_mode() -> bool {
     delver_mode()
         || dd_a_mode()
@@ -805,9 +889,14 @@ pub fn constructed_mode() -> bool {
         || hogaak_a_mode()
         || hogaak_b_mode()
         || hogaak_c_mode()
+        || lands_a_mode()
+        || lands_c_mode()
         || hogaak_mode()
+        || lands_b_mode()
         || names_mode()
         || delver_sb_mode()
+        || endurance_mode()
+        || lands_mode()
         || cross_mode()
         || meta_mode()
         || wheel_mode()
@@ -999,13 +1088,18 @@ pub fn pair_mode() -> bool {
 
 /// `FUZZ_POOL=meta_pair`'s per-deck settings of match `seed` merged into `v` (a best-of-three metagame spec value): each
 /// seat dealt from its own 75, a choice table per deck in two matches of three (random legal 60s of the deck's own 75:
-/// `fuzz_table`), the forced find (module docs).
+/// `fuzz_table`), the forced find (module docs); in half the matches (`(seed / 9) % 2 == 1`: every combination of the
+/// range and the tables) the dealt 60s around each seat's table (ENGINE.md 261, `"around": "table"`; around the main
+/// without a table).
 fn pair_settings(seed: u64, v: &mut serde_json::Value) {
     v["dealt_decks"] = match seed % 3 {
         0 => serde_json::json!({"p": 0.85, "swaps": [0, 15], "per_seat": true}),
         1 => serde_json::json!({"p": 1.0, "swaps": [0, 15], "per_seat": true}),
         _ => serde_json::json!({"p": 0.5, "swaps": [2, 6], "per_seat": true}),
     };
+    if (seed / 9) % 2 == 1 {
+        v["dealt_decks"]["around"] = serde_json::json!("table");
+    }
     let p = [1.0, 0.5, 0.25][((seed / 3) % 3) as usize];
     v["forced_find"] = serde_json::json!({"spell": "Doomsday", "card": "Thassa's Oracle", "p": p});
     if seed % 3 != 2 {
@@ -1013,6 +1107,28 @@ fn pair_settings(seed: u64, v: &mut serde_json::Value) {
             let names = |x: &serde_json::Value| -> Vec<String> { x.as_array().map_or(Vec::new(), |a| a.iter().map(|n| n.as_str().unwrap().to_string()).collect()) };
             let (main, side) = (names(&d["main"]), names(&d["sideboard"]));
             d["table"] = fuzz_table(seed ^ (k as u64) << 40, &main, &side);
+            // (ENGINE.md 274: Thompson-sampled plans in half the matches with tables, by `(seed / 18) % 2` - share 1
+            // or 0.5 by `(seed / 36) % 2`, 1 to 4 members of random legal 60s of the deck's own 75)
+            if (seed / 18) % 2 == 1 {
+                let n = 1 + (seed / 72) % 4;
+                let members: Vec<serde_json::Value> = (0..n).map(|j| fuzz_table(seed ^ (k as u64) << 40 ^ (j + 1) << 48, &main, &side)["choices"].clone()).collect();
+                d["table"]["explore"] = serde_json::json!({"share": if (seed / 36) % 2 == 0 { 1.0 } else { 0.5 }, "members": members});
+            }
+        }
+    }
+}
+
+/// A seat's Thompson draw recomputed by the fuzz harness (ENGINE.md 274), independently of `SideboardTable::draw`: its
+/// own stream of the match's seed per seat, a uniform below the share, then a member uniform by rejection.
+fn harness_member(seed: u64, seat: u8, share: f64, n: u64) -> Option<u16> {
+    let mut r = Rng::new(crate::rng::split64(seed ^ 0x7403_5A3F_1E00_0274 ^ crate::rng::split64(seat as u64 + 1)));
+    if (r.next_u64() >> 11) as f64 / (1u64 << 53) as f64 >= share {
+        return None;
+    }
+    loop {
+        let x = r.next_u64();
+        if x < u64::MAX / n * n {
+            return Some((x % n) as u16);
         }
     }
 }
@@ -1088,6 +1204,7 @@ fn meta_lockstep(meta: &str, seed: u64) -> ([u8; 2], u64, u64) {
     // (ENGINE.md 240: the per-deck settings follow the pairing - each seat's dealt flag and choice table)
     assert_eq!([a.m.is_dealt(0), a.m.is_dealt(1)], [b.m.is_dealt(0), b.m.is_dealt(1)], "seed {seed}: the dealt seats");
     assert_eq!(a.m.table, b.m.table, "seed {seed}: the seats' choice tables");
+    assert_eq!(a.m.table_member, b.m.table_member, "seed {seed}: the seats' Thompson draws (ENGINE.md 274)");
     assert_eq!(a.m.pools, b.m.pools, "seed {seed}: the match's pools are the pairing's 75s");
     let (ra, rb): (serde_json::Value, serde_json::Value) = (serde_json::from_str(&a.record_setup()).unwrap(), serde_json::from_str(&b.record_setup()).unwrap());
     assert_eq!((&ra["decks"], &ra["pairing"]), (&rb["decks"], &pairing.json()), "seed {seed}: the record");
@@ -1208,27 +1325,29 @@ fn cross_mode() -> bool {
 }
 
 /// Constructed best-of-three matches: `FUZZ_POOL=delver`'s (ENGINE.md 120), `cross`'s (ENGINE.md 148), `meta`'s
-/// (ENGINE.md 176) or `hogaak`'s (ENGINE.md 220.4).
+/// (ENGINE.md 176), `hogaak`'s (ENGINE.md 220.4) or `lands`'s (270.4).
 pub fn constructed_bo3_mode() -> bool {
-    delver_mode() || cross_mode() || meta_mode() || hogaak_mode()
+    delver_mode() || cross_mode() || meta_mode() || hogaak_mode() || lands_mode()
 }
 
-/// The real 75s on main (ENGINE.md 148): the Izzet Delver, Legacy Doomsday, Sneak and Show and (ENGINE.md 220.4)
-/// Legacy Hogaak Tempo lists.
+/// The real 75s on main (ENGINE.md 148): the Izzet Delver, Legacy Doomsday, Sneak and Show, (ENGINE.md 220.4)
+/// Legacy Hogaak Tempo and (270.4) Legacy Lands lists.
 fn real_75(k: usize) -> crate::az::constructed::Decklist {
     use crate::az::constructed::Decklist;
     match k {
         0 => Decklist::izzet_delver(),
         1 => Decklist::legacy_doomsday(),
         2 => Decklist::parse(include_str!("../../../data/decks/sneak_show_8014220.json")).unwrap(),
-        _ => Decklist::legacy_hogaak(),
+        3 => Decklist::legacy_hogaak(),
+        _ => Decklist::legacy_lands(),
     }
 }
 
-const REAL_75_NAMES: [&str; 4] = ["Delver", "Doomsday", "Sneak and Show", "Hogaak"];
+const REAL_75_NAMES: [&str; 5] = ["Delver", "Doomsday", "Sneak and Show", "Hogaak", "Lands"];
 
-/// A 75 as a constructed best-of-three spec takes it: the main's names and the sideboard cards
-/// this checkout supports (as `FUZZ_POOL=delver`'s matches; the rest left out, named by `cross_75_report`).
+/// A 75 as a constructed best-of-three spec takes it: the main's names - the whole registered main, any legal size
+/// (the Lands 61: ENGINE.md 272) - and the sideboard cards this checkout supports (as `FUZZ_POOL=delver`'s matches; the
+/// rest left out, named by `cross_75_report`).
 fn bo3_lists(d: &crate::az::constructed::Decklist) -> (Vec<String>, Vec<String>) {
     let db = CardDb::constructed();
     let side = d.sideboard.iter().filter(|(_, n)| db.id(n).is_some()).flat_map(|(k, n)| std::iter::repeat_n(n.clone(), *k as usize)).collect();
@@ -1244,16 +1363,32 @@ const CROSS_PAIRS: [(usize, usize); 15] =
 /// in either seat, and its mirror twice (one match in four, as its games).
 const HOGAAK_PAIRS: [(usize, usize); 8] = [(3, 0), (0, 3), (3, 1), (1, 3), (3, 2), (2, 3), (3, 3), (3, 3)];
 
+/// `FUZZ_POOL=lands`'s pairings of the real 75s for matches (ENGINE.md 270.4): the Lands 76 against each other 75 in
+/// either seat, and its mirror twice (one match in five, as its games).
+const LANDS_PAIRS: [(usize, usize); 10] = [(4, 0), (0, 4), (4, 1), (1, 4), (4, 2), (2, 4), (4, 3), (3, 4), (4, 4), (4, 4)];
+
 /// `FUZZ_POOL=cross`'s match `seed` (ENGINE.md 148): constructed best-of-three between `CROSS_PAIRS[seed % 15]`'s
 /// 75s (`FUZZ_POOL=hogaak`: `HOGAAK_PAIRS[seed % 8]`'s), one match in four (by `seed / pairs`) 12-turn games; `extra`
 /// merged into the spec (the post-sideboard matches').
 fn cross_bo3_spec_with(seed: u64, extra: serde_json::Value) -> crate::az::MtgSpec {
-    let pairs: &[(usize, usize)] = if hogaak_mode() { &HOGAAK_PAIRS } else { &CROSS_PAIRS };
+    let pairs: &[(usize, usize)] = if hogaak_mode() {
+        &HOGAAK_PAIRS
+    } else if lands_mode() {
+        &LANDS_PAIRS
+    } else {
+        &CROSS_PAIRS
+    };
     let (p0, p1) = pairs[(seed % pairs.len() as u64) as usize];
     // (A post-sideboard match is a mirror, ENGINE.md 147.4: `"start_game": 2` draws game 1 as a fair coin, exact for a
     // mirror only; the pair's first 75 in both seats - `FUZZ_POOL=hogaak`'s, the Hogaak 75's.)
     let post = extra.get("start_game").and_then(|x| x.as_u64()) == Some(2);
-    let p0 = if post && hogaak_mode() { 3 } else { p0 };
+    let p0 = if post && hogaak_mode() {
+        3
+    } else if post && lands_mode() {
+        4
+    } else {
+        p0
+    };
     let p1 = if post { p0 } else { p1 };
     let ((m0, s0), (m1, s1)) = (bo3_lists(&real_75(p0)), bo3_lists(&real_75(p1)));
     let max_turns = if (seed / pairs.len() as u64) % 4 == 3 { 12 } else { 60 };
@@ -1484,6 +1619,190 @@ fn count_delver_sb(g: &Game, seen: &mut Vec<u32>) {
     }
 }
 
+/// `FUZZ_POOL=lands_a` (ENGINE.md 270.1).
+fn lands_a_mode() -> bool {
+    pool_mode() == PoolMode::LandsA
+}
+
+/// The deck of `FUZZ_POOL=lands_a` (ENGINE.md 270.1): the Legacy Lands 61 (MTGGoldfish 8027955) with the other lanes'
+/// Exploration (4), Life from the Loam (3), Carnivorous Cultivator (4), Yavimaya (3), The Tabernacle at Pendrell Vale
+/// and Pithing Needle out; lane A's six four each; two Wastelands out, two more Expedition Maps and a fourth Forest in:
+/// 60 cards. (Not the sideboard's Endurance: with the Delver 60's Murktide Regent it fails the information-set walk,
+/// pool seed 231 with it in - ENGINE.md 270.1.8, outside this lane's cards.)
+const LANDS_A_DECK: &[(u32, &str)] = &[
+    (4, "Dark Depths"),
+    (4, "Thespian's Stage"),
+    (4, "Blast Zone"),
+    (4, "Ghost Quarter"),
+    (4, "Maze of Ith"),
+    (4, "Bojuka Bog"),
+    (4, "Forest"),
+    (1, "Otawara, Soaring City"),
+    (1, "Karakas"),
+    (2, "Wasteland"),
+    (1, "Ancient Tomb"),
+    (4, "Urza's Saga"),
+    (4, "Boseiju, Who Endures"),
+    (4, "Crop Rotation"),
+    (4, "Mox Diamond"),
+    (4, "Malevolent Rumble"),
+    (3, "Expedition Map"),
+    (1, "Icetill Explorer"),
+    (1, "Skateboard"),
+    (2, "Disruptor Flute"),
+];
+
+fn lands_a_deck() -> Vec<u16> {
+    let list: Vec<(u32, String)> = LANDS_A_DECK.iter().map(|&(n, s)| (n, s.to_string())).collect();
+    let deck = crate::az::constructed::Decklist::ids(CardDb::constructed(), &list).unwrap();
+    crate::az::constructed::check(CardDb::constructed(), &deck, &[]).unwrap_or_else(|e| panic!("LANDS_A_DECK: {e}"));
+    deck
+}
+
+/// `FUZZ_POOL=lands_a`'s counters (`LANDS_A_KINDS`): ice counters removed from a Dark Depths (a count that went
+/// down on the same object), Marit Lage tokens (each object once), Thespian's Stages that became a copy (each object
+/// and copied definition once) and those that became a Dark Depths, and the stack items (each once, by its id) of
+/// Blast Zone's destruction, Ghost Quarter's destruction, Maze of Ith's ability and Bojuka Bog's trigger.
+static LANDS_A_SEEN: [AtomicU64; 8] =
+    [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
+const LANDS_A_KINDS: [&str; 8] = [
+    "ice counters removed",
+    "Marit Lage created",
+    "Stage copies",
+    "Stage copies of Dark Depths",
+    "Blast Zone destructions",
+    "Ghost Quarter destructions",
+    "Maze of Ith activations",
+    "Bojuka Bog triggers",
+];
+
+/// One game's `FUZZ_POOL=lands_a` bookkeeping: each Dark Depths' last ice count, the Marit Lages counted, the Stage
+/// copies counted (object, definition), the stack items counted.
+#[derive(Default)]
+struct LandsASeen {
+    ice: Vec<(crate::ids::ObjRef, u64)>,
+    lages: Vec<crate::ids::ObjRef>,
+    copies: Vec<(crate::ids::ObjRef, crate::ids::DefId)>,
+    items: Vec<u32>,
+}
+
+fn count_lands_a(g: &Game, s: &mut LandsASeen) {
+    let db = g.db();
+    let ice = db.subtype_id("counter:ice").map(crate::db::Counter::Named);
+    let stage = db.id("Thespian's Stage");
+    for &c in g.battlefield() {
+        let r = g.obj_ref(c);
+        let name = g.name(c);
+        if let (Some(k), true) = (ice, db.def(g.own_def(c)).name == "Dark Depths") {
+            let n = g.counters_on(c, k) as u64;
+            match s.ice.iter_mut().find(|x| x.0 == r) {
+                Some(x) => {
+                    if n < x.1 {
+                        LANDS_A_SEEN[0].fetch_add(x.1 - n, Ordering::Relaxed);
+                    }
+                    x.1 = n;
+                }
+                None => s.ice.push((r, n)),
+            }
+        }
+        if name == "Marit Lage" && !s.lages.contains(&r) {
+            s.lages.push(r);
+            LANDS_A_SEEN[1].fetch_add(1, Ordering::Relaxed);
+        }
+        let d = g.obj(c).def;
+        if Some(g.own_def(c)) == stage && Some(d) != stage && !s.copies.contains(&(r, d)) {
+            s.copies.push((r, d));
+            LANDS_A_SEEN[2].fetch_add(1, Ordering::Relaxed);
+            if name == "Dark Depths" {
+                LANDS_A_SEEN[3].fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+    for it in g.stack() {
+        if s.items.contains(&it.id) {
+            continue;
+        }
+        s.items.push(it.id);
+        if let crate::game::StackKind::Ability { ability, .. } = it.kind {
+            let d = db.def(ability.def);
+            let k = match (d.name.as_str(), ability.slot) {
+                // (Blast Zone's and Ghost Quarter's destructions: their abilities with a sacrifice.)
+                ("Blast Zone", crate::db::AbilitySlot::Activated(i)) if d.activated[i as usize].cost.sac_self => Some(4),
+                ("Ghost Quarter", crate::db::AbilitySlot::Activated(i)) if d.activated[i as usize].cost.sac_self => Some(5),
+                ("Maze of Ith", crate::db::AbilitySlot::Activated(_)) => Some(6),
+                ("Bojuka Bog", crate::db::AbilitySlot::Trigger(_)) => Some(7),
+                _ => None,
+            };
+            if let Some(k) = k {
+                LANDS_A_SEEN[k].fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+}
+
+/// `FUZZ_POOL=endurance` (ENGINE.md 271).
+fn endurance_mode() -> bool {
+    pool_mode() == PoolMode::Endurance
+}
+
+/// The deck of `FUZZ_POOL=endurance` (ENGINE.md 271): the Delver 60 with four Endurance (for two Unholy Heat, Prismari
+/// Charm and Urza's Bauble), four Murktide Regent (two more, for two Cori-Steel Cutters) and green mana (four
+/// Tropical Islands for Thundering Falls, an Island and two Wastelands; Polluted Delta two, Scalding Tarn two).
+const ENDURANCE_DECK: &[(u32, &str)] = &[
+    (4, "Endurance"),
+    (4, "Murktide Regent"),
+    (4, "Brainstorm"),
+    (1, "Cori-Steel Cutter"),
+    (4, "Daze"),
+    (4, "Dragon's Rage Channeler"),
+    (4, "Force of Will"),
+    (4, "Lightning Bolt"),
+    (4, "Mishra's Bauble"),
+    (4, "Ponder"),
+    (4, "Tamiyo, Inquisitive Student // Tamiyo, Seasoned Scholar"),
+    (4, "Volcanic Island"),
+    (4, "Tropical Island"),
+    (2, "Flooded Strand"),
+    (2, "Misty Rainforest"),
+    (2, "Polluted Delta"),
+    (2, "Scalding Tarn"),
+    (2, "Wasteland"),
+    (1, "Island"),
+];
+
+fn endurance_deck() -> Vec<u16> {
+    let list: Vec<(u32, String)> = ENDURANCE_DECK.iter().map(|&(n, s)| (n, s.to_string())).collect();
+    let deck = crate::az::constructed::Decklist::ids(CardDb::constructed(), &list).unwrap();
+    crate::az::constructed::check(CardDb::constructed(), &deck, &[]).unwrap_or_else(|e| panic!("ENDURANCE_DECK: {e}"));
+    deck
+}
+
+/// `FUZZ_POOL=endurance`: Endurance spells seen on the stack, and Murktide Regent triggers whose event's card is in a
+/// library (each stack item once, by its id): a card Endurance's random order put there (the pool's one way from a
+/// graveyard to a library).
+static ENDURANCE_SEEN: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+const ENDURANCE_KINDS: [&str; 2] = ["Endurance cast", "Murktide Regent triggers of a card put into a library"];
+
+fn count_endurance(g: &Game, seen: &mut Vec<u32>) {
+    for it in g.stack() {
+        if seen.contains(&it.id) {
+            continue;
+        }
+        seen.push(it.id);
+        match it.kind {
+            crate::game::StackKind::Spell { card } if g.name(card) == "Endurance" => {
+                ENDURANCE_SEEN[0].fetch_add(1, Ordering::Relaxed);
+            }
+            crate::game::StackKind::Ability { source, .. }
+                if g.name(source.idx) == "Murktide Regent" && it.ev.obj.is_some_and(|r| g.obj(r.idx).zone == crate::Zone::Library) =>
+            {
+                ENDURANCE_SEEN[1].fetch_add(1, Ordering::Relaxed);
+            }
+            _ => {}
+        }
+    }
+}
+
 /// `FUZZ_POOL=hogaak_c` (ENGINE.md 220.3).
 fn hogaak_c_mode() -> bool {
     pool_mode() == PoolMode::HogaakC
@@ -1610,6 +1929,286 @@ fn count_hogaak_c(g: &Game, s: &mut HogaakCSeen) {
     }
 }
 
+/// `FUZZ_POOL=lands_b` (ENGINE.md 270.2).
+fn lands_b_mode() -> bool {
+    pool_mode() == PoolMode::LandsB
+}
+
+/// The deck of `FUZZ_POOL=lands_b` (ENGINE.md 270.2): the Legacy Lands 61 (MTGGoldfish 8027955) with the other
+/// lanes' cards out (Dark Depths 3, Thespian's Stage 3, Ghost Quarter, Maze of Ith, Bojuka Bog, The Tabernacle at
+/// Pendrell Vale, Pithing Needle, Blast Zone), Life from the Loam 3 -> 4 and Yavimaya 3 -> 4, six more Forests and
+/// the sideboard's Force of Vigor 2 and a Dismember in: lane B's four cards four each, 60 cards. (Not the sideboard's
+/// Endurance: against the Delver 60 its random bottom order under Murktide Regent's triggers is a hidden-information
+/// finding outside these cards, ENGINE.md 270.2.7.)
+const LANDS_B_DECK: &[(u32, &str)] = &[
+    (4, "Life from the Loam"),
+    (4, "Exploration"),
+    (4, "Carnivorous Cultivator // Enroot"),
+    (4, "Yavimaya, Cradle of Growth"),
+    (1, "Otawara, Soaring City"),
+    (9, "Forest"),
+    (2, "Disruptor Flute"),
+    (1, "Icetill Explorer"),
+    (1, "Karakas"),
+    (4, "Wasteland"),
+    (4, "Crop Rotation"),
+    (1, "Ancient Tomb"),
+    (1, "Skateboard"),
+    (4, "Malevolent Rumble"),
+    (4, "Mox Diamond"),
+    (4, "Urza's Saga"),
+    (4, "Boseiju, Who Endures"),
+    (1, "Expedition Map"),
+    (2, "Force of Vigor"),
+    (1, "Dismember"),
+];
+
+fn lands_b_deck() -> Vec<u16> {
+    let list: Vec<(u32, String)> = LANDS_B_DECK.iter().map(|&(n, s)| (n, s.to_string())).collect();
+    let deck = crate::az::constructed::Decklist::ids(CardDb::constructed(), &list).unwrap();
+    crate::az::constructed::check(CardDb::constructed(), &deck, &[]).unwrap_or_else(|e| panic!("LANDS_B_DECK: {e}"));
+    deck
+}
+
+/// `FUZZ_POOL=lands_b`'s counters (`LANDS_B_KINDS`): spells seen on the stack (each stack item once, by its id), a
+/// dredge question answered by dredging or by drawing (`Task::Dredge`, before the answer is applied), a land played
+/// as the second or later of a turn, Yavimaya played, the Cultivator's combat-damage trigger put on the stack, and a
+/// land that is a Forest by Yavimaya alone (no printed Forest type; each object once a turn).
+static LANDS_B_SEEN: [AtomicU64; 10] = [const { AtomicU64::new(0) }; 10];
+const LANDS_B_KINDS: [&str; 10] = [
+    "Life from the Loam cast",
+    "draws dredged",
+    "dredges declined",
+    "Exploration cast",
+    "second lands of a turn played",
+    "Carnivorous Cultivator cast",
+    "Enroot cast",
+    "Cultivator combat triggers",
+    "Yavimaya played",
+    "lands a Forest by Yavimaya",
+];
+
+/// One game's `FUZZ_POOL=lands_b` bookkeeping: the stack items counted, the (land, turn) Forests counted.
+#[derive(Default)]
+struct LandsBSeen {
+    items: Vec<u32>,
+    forests: Vec<(crate::ids::ObjRef, u32)>,
+}
+
+/// Before action `a` is applied: a dredge question's answer, a land played.
+fn count_lands_b_choice(g: &Game, a: u16) {
+    let Some(d) = g.pending_decision() else { return };
+    let Some(o) = d.options.iter().find(|o| o.action == a) else { return };
+    let dredge = matches!(g.agenda.last(), Some(crate::flow::Task::Dredge { .. }));
+    match (d.kind, o.choice) {
+        (DecisionKind::ChooseGraveyardCard, Choice::Card(_)) if dredge => {
+            LANDS_B_SEEN[1].fetch_add(1, Ordering::Relaxed);
+        }
+        (DecisionKind::ChooseGraveyardCard, Choice::Pass) if dredge => {
+            LANDS_B_SEEN[2].fetch_add(1, Ordering::Relaxed);
+        }
+        (DecisionKind::Priority | DecisionKind::ChooseGraveyardCard, Choice::Play(c) | Choice::PlayFace(c)) => {
+            if g.player(d.player).lands_played >= 1 {
+                LANDS_B_SEEN[4].fetch_add(1, Ordering::Relaxed);
+            }
+            if g.name(c) == "Yavimaya, Cradle of Growth" {
+                LANDS_B_SEEN[8].fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn count_lands_b(g: &Game, s: &mut LandsBSeen) {
+    for it in g.stack() {
+        if s.items.contains(&it.id) {
+            continue;
+        }
+        s.items.push(it.id);
+        match it.kind {
+            crate::game::StackKind::Spell { card } => {
+                let k = match g.name(card) {
+                    "Life from the Loam" => 0,
+                    "Exploration" => 3,
+                    "Carnivorous Cultivator" | "Carnivorous Cultivator // Enroot" => 5,
+                    "Enroot" => 6,
+                    _ => continue,
+                };
+                LANDS_B_SEEN[k].fetch_add(1, Ordering::Relaxed);
+            }
+            crate::game::StackKind::Ability { ability, .. } if g.db().def(ability.def).name == "Carnivorous Cultivator // Enroot" => {
+                LANDS_B_SEEN[7].fetch_add(1, Ordering::Relaxed);
+            }
+            _ => {}
+        }
+    }
+    let Some(forest) = g.db().subtype_id("Forest") else { return };
+    let turn = g.turn().number;
+    for &c in g.battlefield() {
+        if g.is_type(c, crate::db::types::LAND) && !g.def_of(c).subtypes.contains(&forest) && g.has_subtype(c, forest) {
+            let r = g.obj_ref(c);
+            if !s.forests.contains(&(r, turn)) {
+                s.forests.push((r, turn));
+                LANDS_B_SEEN[9].fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+}
+
+/// `FUZZ_POOL=lands_c` (ENGINE.md 270.3).
+fn lands_c_mode() -> bool {
+    pool_mode() == PoolMode::LandsC
+}
+
+/// The deck of `FUZZ_POOL=lands_c` (ENGINE.md 270.3): lane C's six cards four each, with the Legacy Lands deck's
+/// cards this branch has (MTGGoldfish 8027955: the other lanes' Dark Depths, Thespian's Stage, Exploration, Life from
+/// the Loam, ... out) and Dryad Arbor (a land creature: Cursed Totem, Torpor Orb and the Tabernacle at once).
+const LANDS_C_DECK: &[(u32, &str)] = &[
+    (4, "Pithing Needle"),
+    (4, "Cursed Totem"),
+    (4, "Torpor Orb"),
+    (4, "Damping Sphere"),
+    (4, "Choke"),
+    (4, "The Tabernacle at Pendrell Vale"),
+    (3, "Icetill Explorer"),
+    (2, "Endurance"),
+    (2, "Dryad Arbor"),
+    (4, "Mox Diamond"),
+    (4, "Ancient Tomb"),
+    (4, "Urza's Saga"),
+    (1, "Karakas"),
+    (2, "Otawara, Soaring City"),
+    (2, "Boseiju, Who Endures"),
+    (3, "Wasteland"),
+    (2, "Crop Rotation"),
+    (2, "Malevolent Rumble"),
+    (5, "Forest"),
+];
+
+fn lands_c_deck() -> Vec<u16> {
+    let list: Vec<(u32, String)> = LANDS_C_DECK.iter().map(|&(n, s)| (n, s.to_string())).collect();
+    let deck = crate::az::constructed::Decklist::ids(CardDb::constructed(), &list).unwrap();
+    crate::az::constructed::check(CardDb::constructed(), &deck, &[]).unwrap_or_else(|e| panic!("LANDS_C_DECK: {e}"));
+    deck
+}
+
+/// `FUZZ_POOL=lands_c`'s counters (`LANDS_C_KINDS`): the six cards cast (each stack item once; the Tabernacle played
+/// as a land, `Choice::Play`); Pithing Needles with a name chosen (each object once); the Tabernacle's granted
+/// triggers put on the stack; spells cast while a Damping Sphere was on the battlefield by a player who had cast
+/// another this turn (taxed); a land that makes two or more mana (Ancient Tomb) chosen as a mana source while a
+/// Damping Sphere was on the battlefield; creatures that entered while a Torpor Orb was on the battlefield (each object
+/// once); Islands tapped at their controller's upkeep with a Choke on the battlefield (per turn); creatures on the
+/// battlefield beside a Cursed Totem (per object and turn).
+static LANDS_C_SEEN: [AtomicU64; 13] = [const { AtomicU64::new(0) }; 13];
+const LANDS_C_CARDS: [&str; 6] = ["The Tabernacle at Pendrell Vale", "Pithing Needle", "Choke", "Cursed Totem", "Damping Sphere", "Torpor Orb"];
+const LANDS_C_KINDS: [&str; 13] = [
+    "The Tabernacle at Pendrell Vale played",
+    "Pithing Needle cast",
+    "Choke cast",
+    "Cursed Totem cast",
+    "Damping Sphere cast",
+    "Torpor Orb cast",
+    "Pithing Needle names chosen",
+    "Tabernacle triggers",
+    "spells taxed by Damping Sphere",
+    "Ancient Tomb tapped under Damping Sphere",
+    "creatures entering under Torpor Orb",
+    "Islands held by Choke",
+    "creatures under Cursed Totem",
+];
+
+/// One game's `FUZZ_POOL=lands_c` bookkeeping: the stack items counted, the Needles named, the creatures seen
+/// entering under an Orb, the (turn) Choke counts, the (creature, turn) Totem counts.
+#[derive(Default)]
+struct LandsCSeen {
+    items: Vec<u32>,
+    needles: Vec<crate::ids::ObjRef>,
+    entered: Vec<crate::ids::ObjRef>,
+    choke_turns: Vec<u32>,
+    totem: Vec<(crate::ids::ObjRef, u32)>,
+}
+
+fn on_battlefield(g: &Game, name: &str) -> bool {
+    g.battlefield().iter().any(|&c| g.name(c) == name)
+}
+
+/// Before action `a` is applied: the Tabernacle played, Ancient Tomb chosen as a mana source under a Sphere.
+fn count_lands_c_choice(g: &Game, a: u16) {
+    let Some(d) = g.pending_decision() else { return };
+    let Some(o) = d.options.iter().find(|o| o.action == a) else { return };
+    match (d.kind, o.choice) {
+        (DecisionKind::Priority, Choice::Play(c)) if g.name(c) == LANDS_C_CARDS[0] => {
+            LANDS_C_SEEN[0].fetch_add(1, Ordering::Relaxed);
+        }
+        (DecisionKind::PayMana | DecisionKind::ActivateMana, Choice::Card(c) | Choice::Ability(c, _))
+            if g.name(c) == "Ancient Tomb" && on_battlefield(g, "Damping Sphere") =>
+        {
+            LANDS_C_SEEN[9].fetch_add(1, Ordering::Relaxed);
+        }
+        _ => {}
+    }
+}
+
+fn count_lands_c(g: &Game, s: &mut LandsCSeen) {
+    let sphere = on_battlefield(g, "Damping Sphere");
+    for it in g.stack() {
+        if s.items.contains(&it.id) {
+            continue;
+        }
+        s.items.push(it.id);
+        match it.kind {
+            crate::game::StackKind::Spell { card } => {
+                if let Some(k) = LANDS_C_CARDS[1..].iter().position(|&n| n == g.name(card)) {
+                    LANDS_C_SEEN[1 + k].fetch_add(1, Ordering::Relaxed);
+                }
+                if sphere && g.player(it.controller).spells_cast >= 2 {
+                    LANDS_C_SEEN[8].fetch_add(1, Ordering::Relaxed);
+                }
+            }
+            crate::game::StackKind::Ability { ability, .. } if g.db().def(ability.def).name == LANDS_C_CARDS[0] => {
+                LANDS_C_SEEN[7].fetch_add(1, Ordering::Relaxed);
+            }
+            _ => {}
+        }
+    }
+    let turn = g.turn().number;
+    let (orb, totem) = (on_battlefield(g, "Torpor Orb"), on_battlefield(g, "Cursed Totem"));
+    for &c in g.battlefield() {
+        let r = g.obj_ref(c);
+        if g.name(c) == "Pithing Needle" && !s.needles.contains(&r) && g.marks.iter().any(|&(o, m)| o == r && matches!(m, crate::game::Mark::ChosenName(_))) {
+            s.needles.push(r);
+            LANDS_C_SEEN[6].fetch_add(1, Ordering::Relaxed);
+        }
+        if g.is_creature(c) {
+            if orb && !s.entered.contains(&r) && g.obj(c).timestamp > 0 {
+                // (Seen first while an Orb is there: it entered with one there, or the Orb came later. Counted
+                // only when it is newer than the newest Orb.)
+                let newest_orb = g.battlefield().iter().filter(|&&o| g.name(o) == "Torpor Orb").map(|&o| g.obj(o).timestamp).max().unwrap_or(0);
+                if g.obj(c).timestamp >= newest_orb {
+                    LANDS_C_SEEN[10].fetch_add(1, Ordering::Relaxed);
+                }
+            }
+            if totem && !s.totem.contains(&(r, turn)) {
+                s.totem.push((r, turn));
+                LANDS_C_SEEN[12].fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        if !s.entered.contains(&r) {
+            s.entered.push(r);
+        }
+    }
+    if g.turn().step == crate::game::Step::Upkeep && !s.choke_turns.contains(&turn) && on_battlefield(g, "Choke") {
+        let ap = g.turn().active;
+        if let Some(island) = g.db().subtype_id("Island") {
+            let held = g.permanents_of(ap).filter(|&c| g.obj(c).tapped && g.has_subtype(c, island)).count() as u64;
+            if held > 0 {
+                s.choke_turns.push(turn);
+                LANDS_C_SEEN[11].fetch_add(held, Ordering::Relaxed);
+            }
+        }
+    }
+}
+
 /// `FUZZ_POOL=hogaak` (ENGINE.md 220.4).
 fn hogaak_mode() -> bool {
     pool_mode() == PoolMode::Hogaak
@@ -1639,6 +2238,42 @@ fn hogaak_decks(seed: u64) -> [(Vec<u16>, Vec<u16>); 2] {
         [(other, Vec::new()), (h, Vec::new())]
     }
 }
+
+/// `FUZZ_POOL=lands` (ENGINE.md 270.4).
+fn lands_mode() -> bool {
+    pool_mode() == PoolMode::Lands
+}
+
+/// The real Legacy Lands 61 (`data/decks/lands_8027955.json`'s main deck, ENGINE.md 270.4).
+fn lands_deck() -> Vec<u16> {
+    let d = crate::az::constructed::Decklist::legacy_lands();
+    let deck = crate::az::constructed::Decklist::ids(CardDb::constructed(), &d.main).unwrap();
+    crate::az::constructed::check(CardDb::constructed(), &deck, &[]).unwrap_or_else(|e| panic!("the Lands 61: {e}"));
+    deck
+}
+
+/// `FUZZ_POOL=lands`'s decks of game `seed` (ENGINE.md 270.4): the Lands 61 against the Delver, Doomsday, Sneak and
+/// Show and Hogaak 60s in either seat, one game in five the mirror.
+fn lands_decks(seed: u64) -> [(Vec<u16>, Vec<u16>); 2] {
+    let l = lands_deck();
+    let other = match (seed % 10) / 2 {
+        0 => delver_deck(),
+        1 => doomsday_deck(),
+        2 => sneak_show_deck(),
+        3 => hogaak_deck(),
+        _ => l.clone(),
+    };
+    if seed % 2 == 0 {
+        [(l, Vec::new()), (other, Vec::new())]
+    } else {
+        [(other, Vec::new()), (l, Vec::new())]
+    }
+}
+
+/// `FUZZ_POOL=lands`'s matches: the Lands sideboard's cards cast (each stack item once per game; matches, then
+/// post-sideboard matches), the five `LANDS_SB_CARDS`.
+static LANDS_SB_SEEN: [AtomicU64; 10] = [const { AtomicU64::new(0) }; 10];
+const LANDS_SB_CARDS: [&str; 5] = ["Choke", "Cursed Totem", "Damping Sphere", "Torpor Orb", "Endurance"];
 
 /// `FUZZ_POOL=hogaak`'s own counters (ENGINE.md 220.4; the lanes' counters - `HOGAAK_A_SEEN`, `HOGAAK_B_COUNTS`,
 /// `HOGAAK_C_*` - count the rest in its games too): a Hogaak spell cast from a graveyard paid by convoke and delve
@@ -3347,9 +3982,48 @@ fn decks(seed: u64) -> [(Vec<u16>, Vec<u16>); 2] {
     if hogaak_mode() {
         return hogaak_decks(seed);
     }
+    if lands_mode() {
+        return lands_decks(seed);
+    }
+    if lands_a_mode() {
+        // Against Delver in either seat; one game in three the mirror.
+        let mine = lands_a_deck();
+        return match seed % 3 {
+            0 => [(mine, Vec::new()), (delver_deck(), Vec::new())],
+            1 => [(delver_deck(), Vec::new()), (mine, Vec::new())],
+            _ => [(mine.clone(), Vec::new()), (mine, Vec::new())],
+        };
+    }
+    if lands_b_mode() {
+        // Against Delver in either seat; one game in three the mirror.
+        let mine = lands_b_deck();
+        return match seed % 3 {
+            0 => [(mine, Vec::new()), (delver_deck(), Vec::new())],
+            1 => [(delver_deck(), Vec::new()), (mine, Vec::new())],
+            _ => [(mine.clone(), Vec::new()), (mine, Vec::new())],
+        };
+    }
+    if lands_c_mode() {
+        // Against Delver in either seat; one game in three the mirror.
+        let mine = lands_c_deck();
+        return match seed % 3 {
+            0 => [(mine, Vec::new()), (delver_deck(), Vec::new())],
+            1 => [(delver_deck(), Vec::new()), (mine, Vec::new())],
+            _ => [(mine.clone(), Vec::new()), (mine, Vec::new())],
+        };
+    }
     if hogaak_c_mode() {
         // Against Delver in either seat; one game in three the mirror.
         let mine = hogaak_c_deck();
+        return match seed % 3 {
+            0 => [(mine, Vec::new()), (delver_deck(), Vec::new())],
+            1 => [(delver_deck(), Vec::new()), (mine, Vec::new())],
+            _ => [(mine.clone(), Vec::new()), (mine, Vec::new())],
+        };
+    }
+    if endurance_mode() {
+        // Against Delver in either seat; one game in three the mirror.
+        let mine = endurance_deck();
         return match seed % 3 {
             0 => [(mine, Vec::new()), (delver_deck(), Vec::new())],
             1 => [(delver_deck(), Vec::new()), (mine, Vec::new())],
@@ -3427,8 +4101,14 @@ pub fn play(seed: u64, checks: bool) -> Played {
     let (mut names_named, mut names_seen): (Vec<crate::ids::ObjRef>, Vec<u32>) = (Vec::new(), Vec::new());
     // (`FUZZ_POOL=hogaak_c`'s counts, ENGINE.md 220.3.)
     let mut hogaak_c_seen = HogaakCSeen::default();
+    // (`FUZZ_POOL=lands_a`'s counts, ENGINE.md 270.1.)
+    let mut lands_a_seen = LandsASeen::default();
+    // (`FUZZ_POOL=lands_c`'s counts, ENGINE.md 270.3.)
+    let mut lands_c_seen = LandsCSeen::default();
     // (`FUZZ_POOL=hogaak`'s Stitcher's Supplier triggers counted, ENGINE.md 220.4.)
     let mut hogaak_stitchers: Vec<u32> = Vec::new();
+    // (`FUZZ_POOL=lands_b`'s counts, ENGINE.md 270.2.)
+    let mut lands_b_seen = LandsBSeen::default();
     let (mut turn, mut turn_steps) = (g.turn().number, 0u64);
     // The rules checks (ENGINE.md 150), after every step.
     let mut rc = checks.then(|| RulesCheck::new(&g));
@@ -3488,6 +4168,12 @@ pub fn play(seed: u64, checks: bool) -> Played {
         if hogaak_c_mode() || hogaak_mode() {
             count_hogaak_c_choice(&g, a);
         }
+        if lands_b_mode() || lands_mode() {
+            count_lands_b_choice(&g, a);
+        }
+        if lands_c_mode() || lands_mode() {
+            count_lands_c_choice(&g, a);
+        }
         g.apply(a, &mut keys).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
         count_dropped_loop_records(&g, false);
         g.check_invariants().unwrap_or_else(|e| panic!("seed {seed} step {steps}: {e}
@@ -3544,8 +4230,20 @@ pub fn play(seed: u64, checks: bool) -> Played {
         if delver_sb_mode() && !g.stack().is_empty() {
             count_delver_sb(&g, &mut stack_seen);
         }
+        if endurance_mode() && !g.stack().is_empty() {
+            count_endurance(&g, &mut stack_seen);
+        }
         if hogaak_c_mode() || hogaak_mode() {
             count_hogaak_c(&g, &mut hogaak_c_seen);
+        }
+        if lands_a_mode() || lands_mode() {
+            count_lands_a(&g, &mut lands_a_seen);
+        }
+        if lands_b_mode() || lands_mode() {
+            count_lands_b(&g, &mut lands_b_seen);
+        }
+        if lands_c_mode() || lands_mode() {
+            count_lands_c(&g, &mut lands_c_seen);
         }
         if cross_mode() && !g.stack().is_empty() {
             count_cross(&g, &mut stack_seen);
@@ -4209,6 +4907,28 @@ pub fn random_games(first: u64, n: u64, hooks: &mut dyn Hooks) -> Run {
             l(&HOGAAK_C_ARBOR_MANA)
         );
     }
+    if lands_mode() {
+        println!("FUZZ_POOL=lands (ENGINE.md 270.4): the lanes' counters in the Lands 61's games follow");
+    }
+    if lands_a_mode() || lands_mode() {
+        let l = |x: &AtomicU64| x.load(Ordering::Relaxed);
+        println!(
+            "FUZZ_POOL=lands_a: {}",
+            LANDS_A_KINDS.iter().zip(&LANDS_A_SEEN).map(|(n, c)| format!("{n} {}", l(c))).collect::<Vec<_>>().join(", ")
+        );
+    }
+    if lands_b_mode() || lands_mode() {
+        println!(
+            "FUZZ_POOL=lands_b (ENGINE.md 270.2): {}",
+            LANDS_B_KINDS.iter().zip(&LANDS_B_SEEN).map(|(n, c)| format!("{n} {}", c.load(Ordering::Relaxed))).collect::<Vec<_>>().join(", ")
+        );
+    }
+    if lands_c_mode() || lands_mode() {
+        println!(
+            "FUZZ_POOL=lands_c: {}",
+            LANDS_C_KINDS.iter().zip(&LANDS_C_SEEN).map(|(n, c)| format!("{n} {}", c.load(Ordering::Relaxed))).collect::<Vec<_>>().join(", ")
+        );
+    }
     if hogaak_mode() {
         let l = |x: &AtomicU64| x.load(Ordering::Relaxed);
         println!(
@@ -4233,6 +4953,10 @@ pub fn random_games(first: u64, n: u64, hooks: &mut dyn Hooks) -> Run {
             "FUZZ_POOL=delver_sb: seen on the stack {}; Consign to Memory aimed at a triggered ability {at}",
             DELVER_SB_SPELLS.iter().zip(&seen).map(|(n, c)| format!("{n} {c}")).collect::<Vec<_>>().join(", ")
         );
+    }
+    if endurance_mode() {
+        let seen: Vec<u64> = ENDURANCE_SEEN.iter().map(|x| x.load(Ordering::Relaxed)).collect();
+        println!("FUZZ_POOL=endurance: {}", ENDURANCE_KINDS.iter().zip(&seen).map(|(n, c)| format!("{n} {c}")).collect::<Vec<_>>().join(", "));
     }
     if cross_mode() {
         let seen: Vec<u64> = CROSS_SEEN.iter().map(|x| x.load(Ordering::Relaxed)).collect();
@@ -4357,7 +5081,7 @@ fn games_totals(companions_used: u64) -> Totals {
     ] {
         t.set(k, v);
     }
-    let arrays: [(&str, &[AtomicU64]); 10] = [
+    let arrays: [(&str, &[AtomicU64]); 14] = [
         ("dd_a_cast", &DD_A_CASTS),
         ("doomsday_cast", &DOOMSDAY_CASTS),
         ("doomsday_ability", &DOOMSDAY_ABILITY_COUNTS),
@@ -4367,7 +5091,11 @@ fn games_totals(companions_used: u64) -> Totals {
         ("hogaak_a_seen", &HOGAAK_A_SEEN),
         ("hogaak_b", &HOGAAK_B_COUNTS),
         ("hogaak_c_seen", &HOGAAK_C_SEEN),
+        ("lands_c_seen", &LANDS_C_SEEN),
         ("hogaak_seen", &HOGAAK_SEEN),
+        ("lands_a_seen", &LANDS_A_SEEN),
+        ("lands_b_seen", &LANDS_B_SEEN),
+        ("endurance_seen", &ENDURANCE_SEEN),
     ];
     for (name, a) in arrays {
         for (i, x) in a.iter().enumerate() {
@@ -4523,6 +5251,26 @@ pub fn check_games(n: u64, t: &Totals) {
             "lane C's cards weren't played: {seen:?} {trig} {removed} {big} {attacks} {mana}"
         );
     }
+    if lands_a_mode() && n >= 200 {
+        let seen = totals_vec(t, "lands_a_seen", LANDS_A_SEEN.len());
+        assert!(seen.iter().all(|&c| c > 0), "FUZZ_POOL=lands_a: lane A's cards weren't played: {:?}", LANDS_A_KINDS.iter().zip(&seen).collect::<Vec<_>>());
+    }
+    if lands_b_mode() && n >= 200 {
+        let seen = totals_vec(t, "lands_b_seen", LANDS_B_SEEN.len());
+        assert!(seen.iter().all(|&c| c > 0), "lane B's cards weren't played: {:?}", LANDS_B_KINDS.iter().zip(&seen).collect::<Vec<_>>());
+    }
+    if lands_c_mode() && n >= 200 {
+        let seen = totals_vec(t, "lands_c_seen", LANDS_C_SEEN.len());
+        assert!(seen.iter().all(|&c| c > 0), "lane C's cards weren't played: {:?}", LANDS_C_KINDS.iter().zip(&seen).collect::<Vec<_>>());
+    }
+    if lands_mode() && n >= 200 {
+        // (ENGINE.md 270.4: the real 61's cards - every lane A and lane B counter, lane C's main-deck ones: The
+        // Tabernacle played and its triggers, Pithing Needle cast and named; the sideboard's are the matches'.)
+        let (a, b, c) = (totals_vec(t, "lands_a_seen", LANDS_A_SEEN.len()), totals_vec(t, "lands_b_seen", LANDS_B_SEEN.len()), totals_vec(t, "lands_c_seen", LANDS_C_SEEN.len()));
+        assert!(a.iter().all(|&x| x > 0), "FUZZ_POOL=lands: lane A's cards weren't played: {:?}", LANDS_A_KINDS.iter().zip(&a).collect::<Vec<_>>());
+        assert!(b.iter().all(|&x| x > 0), "FUZZ_POOL=lands: lane B's cards weren't played: {:?}", LANDS_B_KINDS.iter().zip(&b).collect::<Vec<_>>());
+        assert!([0, 1, 6, 7].iter().all(|&k| c[k] > 0), "FUZZ_POOL=lands: lane C's main-deck cards weren't played: {:?}", LANDS_C_KINDS.iter().zip(&c).collect::<Vec<_>>());
+    }
     if hogaak_mode() && n >= 200 {
         // (ENGINE.md 220.4: the seven cards; Massacre, a sideboard card, is the matches')
         let own = totals_vec(t, "hogaak_seen", HOGAAK_SEEN.len());
@@ -4544,6 +5292,10 @@ pub fn check_games(n: u64, t: &Totals) {
         let at = g("delver_sb_at_ability");
         assert!(seen[..5].iter().all(|&c| c > 0) && at > 0, "the five cards weren't played: {seen:?} {at}");
     }
+    if endurance_mode() && n >= 200 {
+        let seen = totals_vec(t, "endurance_seen", ENDURANCE_SEEN.len());
+        assert!(seen.iter().all(|&c| c > 0), "FUZZ_POOL=endurance: {:?}", ENDURANCE_KINDS.iter().zip(&seen).collect::<Vec<_>>());
+    }
     if cross_mode() && n >= 200 {
         let seen = totals_vec(t, "cross_seen", CROSS_SEEN.len());
         assert!(seen[0] > 0 && seen[2] > 0, "Doomsday or Show and Tell never cast: {seen:?}");
@@ -4563,6 +5315,12 @@ pub fn check_matches(n: u64, t: &Totals) {
         // it about once in 35 matches and resolve it about once in 70)
         assert!(g("hogaak_massacre") > 0, "FUZZ_POOL=hogaak: no Massacre resolved in {n} matches");
     }
+    if lands_mode() && n >= 500 {
+        // (ENGINE.md 270.4: the Lands sideboard's new cards and Endurance, cast in the matches by random sideboarding
+        // and random play)
+        let sb: Vec<u64> = ["lands_sb_choke", "lands_sb_cursed_totem", "lands_sb_damping_sphere", "lands_sb_torpor_orb", "lands_sb_endurance"].iter().map(|k| g(k)).collect();
+        assert!(sb.iter().all(|&c| c > 0), "FUZZ_POOL=lands: the sideboard's cards weren't cast in {n} matches: {:?}", LANDS_SB_CARDS.iter().zip(&sb).collect::<Vec<_>>());
+    }
     if dealt_mode() || pair_mode() {
         assert!(g("dealt_matches") > 0 && g("dealt_decks") > 0, "no dealt match");
     }
@@ -4572,6 +5330,10 @@ pub fn check_matches(n: u64, t: &Totals) {
     if pair_mode() && n >= 100 {
         // (ENGINE.md 240: the forced find beside the dealt decks in best-of-three)
         assert!(g("ff_res") > 0 && g("ff_forced") > 0, "FUZZ_POOL=meta_pair: no Doomsday resolution forced in {n} matches ({} resolutions)", g("ff_res"));
+        // (ENGINE.md 261: dealt 60s around a seat's table, half the matches deal so)
+        assert!(g("dealt_around_table") > 0, "FUZZ_POOL=meta_pair: no dealt 60 around a choice table in {n} matches");
+        // (ENGINE.md 274: some seat drew a Thompson member's plan)
+        assert!(g("thompson_member") > 0, "FUZZ_POOL=meta_pair: no seat drew a Thompson member's plan in {n} matches");
     }
     assert!(g("pk_new_games") > 0 && g("pk_new_game_keys") > 0, "the private-key check reached no game a world started (ENGINE.md 141)");
     assert!(g("sb") > 0 && g("changed") > 0 && g("three") > 0, "no sideboarding, changed deck or match of three");
@@ -4619,7 +5381,7 @@ pub fn match_spec(seed: u64) -> crate::az::MtgSpec {
     if delver_mode() {
         return delver_bo3_spec(seed);
     }
-    if cross_mode() || hogaak_mode() {
+    if cross_mode() || hogaak_mode() || lands_mode() {
         return cross_bo3_spec_with(seed, serde_json::json!({}));
     }
     if meta_mode() {
@@ -4670,9 +5432,9 @@ pub fn delver_post_spec(seed: u64) -> crate::az::MtgSpec {
     if seed % 3 == 2 && !dealt_mode() {
         extra["keep_deck"] = serde_json::json!([(seed / 3) % 2]);
     }
-    if cross_mode() || hogaak_mode() {
-        // (`FUZZ_POOL=cross`, ENGINE.md 148, and `hogaak`, 220.4: their pairings of the real 75s; post-sideboard, their
-        // mirrors, 147.4)
+    if cross_mode() || hogaak_mode() || lands_mode() {
+        // (`FUZZ_POOL=cross`, ENGINE.md 148, `hogaak`, 220.4, and `lands`, 270.4: their pairings of the real 75s;
+        // post-sideboard, their mirrors, 147.4)
         return cross_bo3_spec_with(seed, extra);
     }
     delver_bo3_spec_with(seed, extra, true)
@@ -4852,12 +5614,13 @@ fn holds_all(a: &[u16], b: &[u16]) -> bool {
     })
 }
 
-/// A legal 60 of player `o`'s 75 in match `m` (counts per entry of its constructed pool list).
-fn check_legal_60(m: &crate::az::MatchState, o: usize, counts: &[u8], what: &dyn Fn() -> String) {
+/// A legal deck of player `o`'s 75 in match `m` (counts per entry of its constructed pool list) of `size` cards: the
+/// registered main's (ENGINE.md 272: N >= 60, every deck of the match N).
+fn check_legal_deck(m: &crate::az::MatchState, o: usize, counts: &[u8], size: usize, what: &dyn Fn() -> String) {
     let pool = &m.pools[o];
     let n: usize = counts.iter().map(|&c| c as usize).sum();
     assert_eq!(counts.len(), pool.list.len(), "{}: counts of another list", what());
-    assert_eq!(n, 60, "{}: a deck of {n} cards", what());
+    assert_eq!(n, size, "{}: a deck of {n} cards (the registered main's {size})", what());
     assert!(counts.iter().zip(&pool.list).all(|(&c, e)| c <= e.1), "{}: more copies than the 75 has", what());
 }
 
@@ -4878,9 +5641,14 @@ fn check_constructed_world(g: &crate::az::MtgAz, d: &crate::az::MtgAz, viewer: u
     assert_eq!(g.m.pools[ou].list, d.m.pools[ou].list, "{}: the opponent's 75 is public", what());
     // (ENGINE.md 176: a metagame match's pairing is public, the same in every world; None in every other match)
     assert_eq!(g.m.pairing, d.m.pairing, "{}: a world changed the metagame pairing", what());
+    // (ENGINE.md 274: the seats' Thompson draws are the match's, never reseeded: the same in every world)
+    assert_eq!(g.m.table_member, d.m.table_member, "{}: a world changed a seat's Thompson draw", what());
     let pool = &d.m.pools[ou];
-    assert_eq!((pool.n_cards, pool.min_deck, pool.max_deck), (pool.list.len(), 60, 60), "{}: the constructed pool", what());
-    check_legal_60(&d.m, ou, &d.m.decks[ou], &what);
+    // (ENGINE.md 272: the deck size is the registered main's - the real match's pool, checked against the spec when
+    // the match began - and public: the same in every world)
+    let size = g.m.pools[ou].min_deck;
+    assert_eq!((pool.n_cards, pool.min_deck, pool.max_deck), (pool.list.len(), size, size), "{}: the constructed pool", what());
+    check_legal_deck(&d.m, ou, &d.m.decks[ou], size, &what);
     let deck = pool.deck(&d.m.decks[ou]);
     let real = g.m.pools[ou].deck(&g.m.decks[ou]);
     stats.worlds += 1;
@@ -4896,20 +5664,28 @@ fn check_constructed_world(g: &crate::az::MtgAz, d: &crate::az::MtgAz, viewer: u
     // between games its dealt next one) within the spec's swap range, from its dealt prior
     assert_eq!((d.m.dealt, d.m.dealt_both), (g.m.dealt, g.m.dealt_both), "{}: a world changed the dealt seats", what());
     if g.m.is_dealt(o) {
-        if let Some((main, (lo, hi))) = DEALT_SPEC.with(|s| s.borrow().as_ref().map(|sp| dealt_main(sp, ou, seed))) {
+        if let Some(sp) = DEALT_SPEC.with(|s| s.borrow().clone()) {
+            let (_, (lo, hi)) = dealt_main(&sp, ou, seed);
+            // (ENGINE.md 261: counted from the base of the deal - the main, or the seat's table's 60 for its context)
             if g.deck_hidden(o) {
-                assert!((lo..=hi).contains(&swaps_vs(&main, &deck)), "{}: a dealt 60 of {} swaps", what(), swaps_vs(&main, &deck));
+                let game = g.m.game_no;
+                // (the game's chooser sideboarded first before it: in progress the game's own, between games the last's)
+                let chooser = if g.sideboarding().is_some() || g.match_over() { g.m.choosers[game as usize - 1] } else { g.g.turn().chooser };
+                let base = dealt_base_vs(&sp, g, ou, seed, game, chooser == o, lead_before(g, ou, game));
+                assert!((lo..=hi).contains(&swaps_vs(&base, &deck)), "{}: a dealt 60 of {} swaps from its base", what(), swaps_vs(&base, &deck));
             }
             if let Some(x) = d.sideboarding().and_then(|sb| sb.done[ou].as_ref()) {
                 let nd = pool.deck(x);
-                assert!((lo..=hi).contains(&swaps_vs(&main, &nd)), "{}: a dealt next 60 of {} swaps", what(), swaps_vs(&main, &nd));
+                let first = g.sideboarding().expect("between games").order[0] == o;
+                let base = dealt_base_vs(&sp, g, ou, seed, g.m.game_no + 1, first, lead_before(g, ou, g.m.game_no + 1));
+                assert!((lo..=hi).contains(&swaps_vs(&base, &nd)), "{}: a dealt next 60 of {} swaps from its base", what(), swaps_vs(&base, &nd));
             }
         }
     }
     if let Some(sb) = d.sideboarding() {
         let rsb = g.sideboarding().unwrap();
         if let Some(x) = &sb.done[ou] {
-            check_legal_60(&d.m, ou, x, &what);
+            check_legal_deck(&d.m, ou, x, size, &what);
             stats.choices_dealt += 1;
         }
         if let Some(x) = &sb.done[v] {
@@ -5098,6 +5874,25 @@ static PK_NEW_GAME_KEYS: AtomicU64 = AtomicU64::new(0);
 static PAIR_FF_RES: AtomicU64 = AtomicU64::new(0);
 static PAIR_FF_FORCED: AtomicU64 = AtomicU64::new(0);
 static PAIR_FF_FORCED_LATER: AtomicU64 = AtomicU64::new(0);
+/// Worlds of the caster's opponent dealt inside a drawn forced-find resolution, checked against the same state without
+/// the option (ENGINE.md 275: the opponent's worlds are not conditioned on the forcing, 180.4).
+static PAIR_FF_OPP_STRIPPED: AtomicU64 = AtomicU64::new(0);
+
+/// `PAIR_FF_OPP_STRIPPED`'s count so far (this process; ENGINE.md 275's regression test reads it).
+pub fn pair_ff_opp_stripped() -> u64 {
+    PAIR_FF_OPP_STRIPPED.load(Ordering::Relaxed)
+}
+
+/// Whether `g`'s pending decision is asked by a drawn forced-find resolution (the spec's spell's frame running, the
+/// game's draw forcing it: ENGINE.md 180) - where a world of the caster's opponent applies the rule to its own dealt
+/// hand and library (ENGINE.md 180.4, 275).
+fn in_drawn_ff_resolution(g: &crate::az::MtgAz) -> bool {
+    g.g.forced_find().is_some_and(|ff| g.g.ff_draw() == Some(true) && matches!(g.g.agenda.last(), Some(crate::flow::Task::Run(f)) if f.source_def == ff.spell))
+}
+/// Dealt 60s checked around a seat's choice table (ENGINE.md 261, `FUZZ_POOL=meta_pair`'s `"around": "table"` matches).
+static PAIR_AROUND_TABLE: AtomicU64 = AtomicU64::new(0);
+/// Seats whose Thompson draw picked a member's plan (ENGINE.md 274, `FUZZ_POOL=meta_pair`'s tables with `explore`).
+static PAIR_THOMPSON_MEMBER: AtomicU64 = AtomicU64::new(0);
 static PK_NEW_GAMES: AtomicU64 = AtomicU64::new(0);
 static PK_HAND_LOOKS: AtomicU64 = AtomicU64::new(0);
 /// Of `PK_HAND_LOOKS`, the looks in a step that ended the game and began the next (both seats dealt, ENGINE.md 168.1,
@@ -5318,6 +6113,20 @@ pub fn play_match_spec(seed: u64, sp: &crate::az::MtgSpec, checks: bool, stats: 
     // (ENGINE.md 176: a metagame match's pairing is its seed's; None for every other spec)
     assert_eq!(g.m.pairing, sp.pairing(seed), "match {seed}: the metagame pairing");
     DEALT_SPEC.with(|s| *s.borrow_mut() = sp.dealt_decks.map(|_| sp.clone()));
+    // Each seat's registered main's size (ENGINE.md 272: a constructed best-of-three's decks are N >= 60 cards, the
+    // same N in every game of the match): the spec's, and game 1's pool and deck have it.
+    let registered: [usize; 2] = if g.m.constructed_bo3 { sp.seats(seed).map(|s| s.deck.len()) } else { [0, 0] };
+    if g.m.constructed_bo3 {
+        for p in 0..2 {
+            assert!(registered[p] >= crate::az::constructed::MIN_DECK, "match {seed}: P{p}'s main of {} cards", registered[p]);
+            let pool = &g.m.pools[p];
+            assert_eq!(
+                (pool.min_deck, pool.max_deck, g.m.deck(p as u8).len()),
+                (registered[p], registered[p], registered[p]),
+                "match {seed}: P{p}'s pool or game 1 deck is not its registered main's size"
+            );
+        }
+    }
     let mut dealt_decks = 0u32;
     if let Some(dd) = sp.dealt_decks {
         if dd.per_seat {
@@ -5342,6 +6151,12 @@ pub fn play_match_spec(seed: u64, sp: &crate::az::MtgSpec, checks: bool, stats: 
         assert_eq!(g.m.table[p], want, "match {seed}: P{p}'s choice table");
         if let Some(t) = &g.m.table[p] {
             assert!(t.fits(&g.m.pools[p]), "match {seed}: P{p}'s table is not of its 75");
+        }
+        // (ENGINE.md 274: the seat's Thompson draw, recomputed from the spec's JSON by the harness; None without explore)
+        let member = g.m.table[p].as_ref().and_then(|t| t.explore.as_ref().and_then(|e| harness_member(seed, p as u8, e.share, t.members() as u64)));
+        assert_eq!(g.m.table_member[p], member, "match {seed}: P{p}'s Thompson draw");
+        if member.is_some() {
+            PAIR_THOMPSON_MEMBER.fetch_add(1, Ordering::Relaxed);
         }
     }
     // (A post-sideboard match, ENGINE.md 130, starts at the sideboarding before game 2: game 1 drawn, never a
@@ -5418,7 +6233,7 @@ pub fn play_match_spec(seed: u64, sp: &crate::az::MtgSpec, checks: bool, stats: 
             assert!(legal.contains(&t), "match {seed}: the table's action {t} is not legal at {legal:?}");
             let s = g.sideboarding().unwrap();
             let lead = g.m.wins[p] as i8 - g.m.wins[1 - p] as i8;
-            let want = g.m.table[p].as_ref().unwrap().choice(g.m.game_no + 1, s.turn == 0, lead, g.m.is_dealt(1 - p as u8)).clone();
+            let want = g.m.table[p].as_ref().unwrap().plan(g.m.table_member[p], g.m.game_no + 1, s.turn == 0, lead, g.m.is_dealt(1 - p as u8)).clone();
             assert!(table_target[p].as_ref().is_none_or(|x| *x == want), "match {seed}: P{p}'s table target moved in a sideboarding");
             table_target[p] = Some(want);
             table_decisions += 1;
@@ -5445,6 +6260,20 @@ pub fn play_match_spec(seed: u64, sp: &crate::az::MtgSpec, checks: bool, stats: 
             // and encoding, and samples the opponent's hidden pool and deck
             // consistently (ENGINE.md 36.11).
             for viewer in [p, 1 - p] {
+                // (ENGINE.md 275: inside a drawn forced-find resolution, a world of the caster's opponent applies the
+                // forcing to its own dealt hand and library - the opponent's beliefs are not conditioned on it, the
+                // warm-up mismatch of 180.4 - so its pending pick can differ from the real one; that viewer's checks
+                // run on the same state without the option, which reads nothing hidden)
+                let stripped;
+                let g = if viewer != p && in_drawn_ff_resolution(&g) {
+                    let mut s = g.clone();
+                    s.g.strip_forced_find();
+                    PAIR_FF_OPP_STRIPPED.fetch_add(1, Ordering::Relaxed);
+                    stripped = s;
+                    &stripped
+                } else {
+                    &g
+                };
                 let mut d = g.clone();
                 d.determinize(viewer, &mut zero_search::rng::Rng::new(rng.next_u64()));
                 d.legal_actions(&mut legal2);
@@ -5540,6 +6369,18 @@ pub fn play_match_spec(seed: u64, sp: &crate::az::MtgSpec, checks: bool, stats: 
                 HOGAAK_MASSACRE_MATCHES[usize::from(sp.start_game == 2)].fetch_add(1, Ordering::Relaxed);
             }
         }
+        if lands_mode() && g.sideboarding().is_none() {
+            for it in g.g.stack() {
+                if let crate::game::StackKind::Spell { card } = it.kind {
+                    if let Some(k) = LANDS_SB_CARDS.iter().position(|&n| n == g.g.name(card)) {
+                        if !massacres_seen.contains(&(g.m.game_no, it.id)) {
+                            massacres_seen.push((g.m.game_no, it.id));
+                            LANDS_SB_SEEN[k + 5 * usize::from(sp.start_game == 2)].fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                }
+            }
+        }
         if hogaak_mode() && g.sideboarding().is_none() {
             for it in g.g.stack() {
                 if let crate::game::StackKind::Spell { card } = it.kind {
@@ -5573,12 +6414,13 @@ pub fn play_match_spec(seed: u64, sp: &crate::az::MtgSpec, checks: bool, stats: 
                 let pool = &g.m.pools[q as usize];
                 let deck = g.m.deck(q);
                 // (Every fuzzed deck has 40 cards, and a pool's deck keeps
-                // them: ENGINE.md 42; a constructed best-of-three's 60, ENGINE.md 120.)
-                let size = if g.m.constructed_bo3 { 60 } else { 40 };
+                // them: ENGINE.md 42; a constructed best-of-three's its registered
+                // main's N >= 60, ENGINE.md 120, 272.)
+                let size = if g.m.constructed_bo3 { registered[q as usize] } else { 40 };
                 assert_eq!((pool.min_deck, pool.max_deck, deck.len()), (size, size, size), "match {seed}: {} cards", deck.len());
                 if g.m.constructed_bo3 {
-                    check_legal_60(&g.m, q as usize, &g.m.decks[q as usize], &|| format!("match {seed} game {game_no}: P{q}'s deck"));
-                    assert_eq!(g.g.sideboard_size(q), pool.list.iter().map(|e| e.1 as usize).sum::<usize>() - 60);
+                    check_legal_deck(&g.m, q as usize, &g.m.decks[q as usize], size, &|| format!("match {seed} game {game_no}: P{q}'s deck"));
+                    assert_eq!(g.g.sideboard_size(q), pool.list.iter().map(|e| e.1 as usize).sum::<usize>() - size);
                 }
                 for (k, &(_, n)) in pool.list.iter().enumerate() {
                     assert!(g.m.decks[q as usize][k] <= n.max(decks[q as usize][k]));
@@ -5587,12 +6429,18 @@ pub fn play_match_spec(seed: u64, sp: &crate::az::MtgSpec, checks: bool, stats: 
                 if let Some(t) = table_target[q as usize].take() {
                     assert_eq!(&g.m.decks[q as usize][..], &t[..], "match {seed} game {game_no}: P{q} followed the table to another 60");
                 }
-                // a dealt 60 (ENGINE.md 154): its swaps against the registered main within the spec's range
+                // a dealt 60 (ENGINE.md 154): its swaps against the registered main within the spec's range - ENGINE.md
+                // 261: around the seat's table, against its table's 60 for the deal's context
                 if g.m.is_dealt(q) {
-                    let (main, (lo, hi)) = dealt_main(sp, q as usize, seed);
-                    let n = swaps_vs(&main, &deck);
-                    assert!((lo..=hi).contains(&n), "match {seed} game {game_no}: P{q}'s dealt 60 of {n} swaps (range {lo}..={hi})");
+                    let (_, (lo, hi)) = dealt_main(sp, q as usize, seed);
+                    let lead = g.m.wins[q as usize] as i8 - g.m.wins[1 - q as usize] as i8;
+                    let base = dealt_base_vs(sp, &g, q as usize, seed, game_no, g.g.turn().chooser == q, lead);
+                    let n = swaps_vs(&base, &deck);
+                    assert!((lo..=hi).contains(&n), "match {seed} game {game_no}: P{q}'s dealt 60 of {n} swaps from its base (range {lo}..={hi})");
                     dealt_decks += 1;
+                    if sp.dealt_decks.is_some_and(|d| d.around == crate::az::DealtAround::Table) && g.m.table[q as usize].is_some() {
+                        PAIR_AROUND_TABLE.fetch_add(1, Ordering::Relaxed);
+                    }
                 }
                 changed_decks += (g.m.decks[q as usize] != decks[q as usize]) as u32;
             }
@@ -5632,7 +6480,7 @@ pub fn play_match_spec(seed: u64, sp: &crate::az::MtgSpec, checks: bool, stats: 
 /// `random_matches` prints it; None: they are.
 pub fn matches_skipped() -> Option<&'static str> {
     if constructed_mode() && !constructed_bo3_mode() {
-        return Some("FUZZ_POOL=dd_a / dd_b / dd_c / doomsday / sneak_show / sns / hogaak_a / hogaak_b / hogaak_c / names / delver_sb / meta_wheel: games only (constructed best-of-three is FUZZ_POOL=delver's, cross's and meta's)");
+        return Some("FUZZ_POOL=dd_a / dd_b / dd_c / doomsday / sneak_show / sns / hogaak_a / hogaak_b / hogaak_c / lands_a / lands_b / lands_c / names / delver_sb / endurance / meta_wheel: games only (constructed best-of-three is FUZZ_POOL=delver's, cross's and meta's)");
     }
     if eoe_mode() {
         return Some("FUZZ_POOL=eoe: games only (sealed matches come with milestone S2)");
@@ -5706,11 +6554,13 @@ pub fn random_matches(first: u64, n: u64, hooks: &mut dyn Hooks) -> Run {
     }
     if pair_mode() {
         println!(
-            "FUZZ_POOL=meta_pair (ENGINE.md 240): the forced find in best-of-three - {} Doomsday resolutions, {} forced ({} in a game 2 or 3)",
+            "FUZZ_POOL=meta_pair (ENGINE.md 240): the forced find in best-of-three - {} Doomsday resolutions, {} forced ({} in a game 2 or 3); {} opponent worlds inside one checked without the option (275)",
             PAIR_FF_RES.load(Ordering::Relaxed),
             PAIR_FF_FORCED.load(Ordering::Relaxed),
-            PAIR_FF_FORCED_LATER.load(Ordering::Relaxed)
+            PAIR_FF_FORCED_LATER.load(Ordering::Relaxed),
+            PAIR_FF_OPP_STRIPPED.load(Ordering::Relaxed)
         );
+        println!("FUZZ_POOL=meta_pair (ENGINE.md 261): {} dealt 60s checked around their seat's choice table", PAIR_AROUND_TABLE.load(Ordering::Relaxed));
     }
     println!(
         "{n} matches: {games_played} games ({three} matches of three, {draws} drawn games, {aborted} aborted matches), mean decisions {:.1}, \
@@ -5732,10 +6582,23 @@ pub fn random_matches(first: u64, n: u64, hooks: &mut dyn Hooks) -> Run {
     // The information-set walks compared states (ENGINE.md 148).
     let (w, s) = (MATCH_IS_WALKS.load(Ordering::Relaxed), MATCH_IS_STEPS.load(Ordering::Relaxed));
     println!("match information sets (ENGINE.md 148): {w} walks, {s} states compared after a common action");
-    if cross_mode() || hogaak_mode() {
-        let ps: &[(usize, usize)] = if hogaak_mode() { &HOGAAK_PAIRS } else { &CROSS_PAIRS };
+    if cross_mode() || hogaak_mode() || lands_mode() {
+        let (ps, pool): (&[(usize, usize)], &str) = if hogaak_mode() {
+            (&HOGAAK_PAIRS, "hogaak")
+        } else if lands_mode() {
+            (&LANDS_PAIRS, "lands")
+        } else {
+            (&CROSS_PAIRS, "cross")
+        };
         let pairs: Vec<String> = ps.iter().map(|&(a, b)| format!("{} v {}", REAL_75_NAMES[a], REAL_75_NAMES[b])).collect();
-        println!("FUZZ_POOL={} matches: {} by seed % {}; the 75s: {}", if hogaak_mode() { "hogaak" } else { "cross" }, pairs.join(", "), ps.len(), cross_75_report());
+        println!("FUZZ_POOL={pool} matches: {} by seed % {}; the 75s: {}", pairs.join(", "), ps.len(), cross_75_report());
+    }
+    if lands_mode() {
+        let l = |k: usize| LANDS_SB_SEEN[k].load(Ordering::Relaxed);
+        println!(
+            "FUZZ_POOL=lands matches: the Lands sideboard cast: {}",
+            LANDS_SB_CARDS.iter().enumerate().map(|(k, n)| format!("{n} {}", l(k))).collect::<Vec<_>>().join(", ")
+        );
     }
     if hogaak_mode() {
         let l = |k: usize| HOGAAK_MASSACRE_MATCHES[k].load(Ordering::Relaxed);
@@ -5760,6 +6623,9 @@ pub fn random_matches(first: u64, n: u64, hooks: &mut dyn Hooks) -> Run {
         ("ff_res", PAIR_FF_RES.load(Ordering::Relaxed)),
         ("ff_forced", PAIR_FF_FORCED.load(Ordering::Relaxed)),
         ("ff_forced_later", PAIR_FF_FORCED_LATER.load(Ordering::Relaxed)),
+        ("ff_opp_stripped", PAIR_FF_OPP_STRIPPED.load(Ordering::Relaxed)),
+        ("dealt_around_table", PAIR_AROUND_TABLE.load(Ordering::Relaxed)),
+        ("thompson_member", PAIR_THOMPSON_MEMBER.load(Ordering::Relaxed)),
         ("sb", sb),
         ("changed", changed),
         ("three", three),
@@ -5775,6 +6641,12 @@ pub fn random_matches(first: u64, n: u64, hooks: &mut dyn Hooks) -> Run {
         ("choices_dealt", stats.choices_dealt),
         ("tilted", stats.tilted),
         ("hogaak_massacre", HOGAAK_MASSACRE_MATCHES[0].load(Ordering::Relaxed)),
+        // (ENGINE.md 270.4: the Lands sideboard's cards cast in these matches, `LANDS_SB_CARDS`' order)
+        ("lands_sb_choke", LANDS_SB_SEEN[0].load(Ordering::Relaxed)),
+        ("lands_sb_cursed_totem", LANDS_SB_SEEN[1].load(Ordering::Relaxed)),
+        ("lands_sb_damping_sphere", LANDS_SB_SEEN[2].load(Ordering::Relaxed)),
+        ("lands_sb_torpor_orb", LANDS_SB_SEEN[3].load(Ordering::Relaxed)),
+        ("lands_sb_endurance", LANDS_SB_SEEN[4].load(Ordering::Relaxed)),
     ] {
         t.set(k, v);
     }
@@ -5801,6 +6673,7 @@ fn post_sideboard_matches(first: u64, n: u64, hooks: &mut dyn Hooks) -> Run {
     let mut stats = HiddenStats::default();
     let (mut meta_cells, mut meta_steps, mut meta_worlds) = ([0u64; 9], 0u64, 0u64);
     let new_games0 = PK_NEW_GAMES.load(Ordering::Relaxed);
+    let ff_opp_stripped0 = PAIR_FF_OPP_STRIPPED.load(Ordering::Relaxed);
     for seed in first..first + n {
         if !hooks.before(seed) {
             return Run::Stopped { at: seed };
@@ -5844,6 +6717,10 @@ fn post_sideboard_matches(first: u64, n: u64, hooks: &mut dyn Hooks) -> Run {
             println!("post-sideboard choice tables (ENGINE.md 168.3): {table_decisions} table decisions played, each table 60 reached");
         }
     }
+    let ff_opp_stripped = PAIR_FF_OPP_STRIPPED.load(Ordering::Relaxed) - ff_opp_stripped0;
+    if pair_mode() {
+        println!("FUZZ_POOL=meta_pair post-sideboard matches (ENGINE.md 275): {ff_opp_stripped} opponent worlds inside a drawn forced-find resolution checked without the option");
+    }
     // (a keeper's decisions, or with dealt decks - which refuse a keeper - the dealt 60s)
     let kept_or_dealt = if dealt_mode() { dealt_decks } else { kept };
     println!(
@@ -5865,6 +6742,13 @@ fn post_sideboard_matches(first: u64, n: u64, hooks: &mut dyn Hooks) -> Run {
         let l = |k: usize| HOGAAK_MASSACRE_MATCHES[k].load(Ordering::Relaxed);
         println!("FUZZ_POOL=hogaak post-sideboard matches: Massacre cast {}, resolved {}", l(3), l(1));
     }
+    if lands_mode() {
+        let l = |k: usize| LANDS_SB_SEEN[5 + k].load(Ordering::Relaxed);
+        println!(
+            "FUZZ_POOL=lands post-sideboard matches: the Lands sideboard cast: {}",
+            LANDS_SB_CARDS.iter().enumerate().map(|(k, n)| format!("{n} {}", l(k))).collect::<Vec<_>>().join(", ")
+        );
+    }
     let mut t = Totals::default();
     for (k, v) in [
         ("dealt_matches", dealt_matches),
@@ -5877,6 +6761,7 @@ fn post_sideboard_matches(first: u64, n: u64, hooks: &mut dyn Hooks) -> Run {
         ("choices_dealt", stats.choices_dealt),
         ("tilted", stats.tilted),
         ("pk_new_games", PK_NEW_GAMES.load(Ordering::Relaxed) - new_games0),
+        ("ff_opp_stripped", ff_opp_stripped),
     ] {
         t.set(k, v);
     }
@@ -6129,8 +7014,8 @@ pub fn play_hidden(seed: u64) -> Played {
     // (`FUZZ_POOL=meta`: the metagame refuses hidden decklists, ENGINE.md 176)
     assert!(!meta_mode(), "FUZZ_HIDDEN_DECKS=1 with FUZZ_POOL=meta: the metagame's 75s are open decklists (the spec refuses hidden_decklists, ENGINE.md 176)");
     assert!(
-        !(sns_mode() || delver_sb_mode() || cross_mode() || hogaak_mode()),
-        "FUZZ_HIDDEN_DECKS=1 with a pool that casts Show and Tell (sneak_show, sns, delver_sb, cross, hogaak): the table's prior cannot condition a deck on its face-down pick (ENGINE.md 129.3)"
+        !(sns_mode() || delver_sb_mode() || cross_mode() || hogaak_mode() || lands_mode()),
+        "FUZZ_HIDDEN_DECKS=1 with a pool that casts Show and Tell (sneak_show, sns, delver_sb, cross, hogaak, lands): the table's prior cannot condition a deck on its face-down pick (ENGINE.md 129.3)"
     );
     let [(d0, s0), (d1, s1)] = decks(seed);
     let log = super::env::var("FUZZ_LOG").is_ok();
@@ -6160,6 +7045,8 @@ pub fn play_hidden(seed: u64) -> Played {
     let mut crng = Rng::new(seed ^ 0xC0_4D_1E7E);
     let (mut actions, mut keys) = (Vec::new(), Vec::new());
     let (mut names_named, mut names_seen): (Vec<crate::ids::ObjRef>, Vec<u32>) = (Vec::new(), Vec::new());
+    // (`FUZZ_POOL=lands_b`'s counts with hidden decklists too, ENGINE.md 270.2.)
+    let mut lands_b_seen = LandsBSeen::default();
     let mut steps = 0usize;
     let mut mc = MatchCheck::new();
     rules_match_step(&mut mc, &a, &|| format!("seed {seed} (its first state)"));
@@ -6192,6 +7079,9 @@ pub fn play_hidden(seed: u64) -> Played {
         if complete_now(&a.g, &mut crng) {
             check_options_complete(&a.g, seed, "the game");
         }
+        if lands_b_mode() {
+            count_lands_b_choice(&a.g, act);
+        }
         a.step(act, &mut keys).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
         count_dropped_loop_records(&a.g, false);
         a.g.check_invariants().unwrap_or_else(|e| panic!("seed {seed} step {steps}: {e}"));
@@ -6199,6 +7089,9 @@ pub fn play_hidden(seed: u64) -> Played {
         rules_match_step(&mut mc, &a, &|| format!("seed {seed} step {steps} (rerun: FUZZ_FIRST={seed} FUZZ_GAMES=1 FUZZ_LOG=1)"));
         if names_mode() {
             count_names(&a.g, &mut names_named, &mut names_seen);
+        }
+        if lands_b_mode() {
+            count_lands_b(&a.g, &mut lands_b_seen);
         }
         actions.push(act);
         steps += 1;

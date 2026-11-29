@@ -356,6 +356,22 @@ impl Game {
         self.refresh_pending();
     }
 
+    /// Put card `c` into `zone` (its top) by the rules' zone change, as an
+    /// effect would (its leave and enter events): a test's setup; the
+    /// pending decision is asked again (ENGINE.md 270.2).
+    pub fn move_to(&mut self, c: CardIdx, zone: Zone) {
+        self.move_card(c, zone, crate::game::Pos::Top);
+        self.refresh_pending();
+    }
+
+    /// How many activated abilities permanent `c` has now: its own (a
+    /// Mountain's under a Moon effect), then those granted it, the intrinsic
+    /// mana abilities of basic land types an effect gave it included (CR
+    /// 305.6, 613.1f; `Game::granted_activated`).
+    pub fn activated_count(&self, c: CardIdx) -> usize {
+        self.ability_slots_total(c)
+    }
+
     pub fn kind(&self) -> Option<DecisionKind> {
         self.pending.as_ref().map(|d| d.kind)
     }
@@ -528,6 +544,12 @@ impl Game {
                     v.push(h64(&d.stage));
                 }
             }
+        }
+        // The draw instruction in progress under a dredge or miracle question (ENGINE.md 270.4): its draws
+        // left and whether the draw step's beginning event follows them.
+        v.push(u64::MAX - 150);
+        if let Some((left, step)) = self.draw_instruction_rest() {
+            v.extend([left as u64, step as u64]);
         }
         // The picks in progress (ENGINE.md 125, 142.10): every holding task's, innermost first -
         // each object by its public place and its picker, a search's definitions to its searcher.
@@ -1171,6 +1193,15 @@ impl Game {
     #[doc(hidden)]
     pub fn effects_mut(&mut self) -> &mut Vec<crate::layers::Effect> {
         &mut self.effects
+    }
+
+    /// A continuous effect `m` on permanent `c` until end of turn, controlled by `controller`, as a resolving
+    /// ability adds one (`Game::add_effect`; ENGINE.md 270.1's cleanup-step test); the pending decision asked again.
+    #[doc(hidden)]
+    pub fn add_effect_until_eot(&mut self, c: CardIdx, m: crate::db::Mod, controller: PlayerId) {
+        let r = self.obj_ref(c);
+        self.add_effect(crate::layers::Affected::Obj(r), m, crate::layers::Until::EndOfTurn, controller);
+        self.refresh_pending();
     }
 
     /// The cards exiled face down, in the order they were exiled (`Game::face_down`; ENGINE.md

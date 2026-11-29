@@ -42,7 +42,7 @@ import os
 from zero import local_config
 from zero.package import GamePackage, register
 
-from . import deck_reader, decklists
+from . import deck_reader, decklists, single_games
 from .evaldecks import eval_spec
 from .mac import LocalGpuRemote, RunCommitRemote
 from .publish import DELVER_PUBLISH, META3_PUBLISH
@@ -354,14 +354,23 @@ _META3_LAUNCH = dict(aux_belief_w=0.25, aux_deck_w=0.5, belief_mix=0.25, blocks=
                      train_prefetch=2, train_static=1, train_tf32=1, value_q=0.6, value_q_warmup=0, window_cache=1,
                      window_sparse=1, shard_writer_thread=1, shard_writer_queue_mb=2048, game_records=1)
 PAIR_DEALT = {'p': 0.85, 'swaps': [0, 15], 'per_seat': True}
+# (docs/ENGINE.md 261: the dealt 60s around each seat's choice table instead of its main - `pair_varied_specs(...,
+# around='table')`, or `dealt_decks` with 'around'; no preset uses it by default)
+DEALT_AROUND = ('main', 'table')
 PAIR_GAMES = 1018
 
 
-def pair_varied_specs(a, b, forced_find_p=0.0, dealt_decks=PAIR_DEALT, max_turns=60):
+def pair_varied_specs(a, b, forced_find_p=0.0, dealt_decks=PAIR_DEALT, max_turns=60, around=None):
     """(the self-play spec, the evaluation spec) of the stew specialist of decks `a`, `b` (names of data/decks/; a == b:
     the mirror) - docs/ENGINE.md 240: decklists.pairing_spec in best-of-three (game 1 played, one episode per game) with
     each seat dealt from its own 75 (`dealt_decks`), and the forced find (Doomsday for Thassa's Oracle at
-    `forced_find_p`; None: none) when a deck's 75 holds both (the engine refuses it where it could never apply)."""
+    `forced_find_p`; None: none) when a deck's 75 holds both (the engine refuses it where it could never apply).
+    `around` (docs/ENGINE.md 261): None keeps `dealt_decks` as given; 'main' or 'table' sets its `around` (each dealt 60
+    around the seat's main, or its choice table's 60 for the context)."""
+    if around is not None:
+        if around not in DEALT_AROUND or not dealt_decks:
+            raise ValueError(f'around {around!r}: one of {DEALT_AROUND}, with dealt decks (docs/ENGINE.md 261)')
+        dealt_decks = dict(dealt_decks, around=around)
     spec = decklists.pairing_spec(a, b, fmt='bo3', max_turns=max_turns, game_episodes=True, start_game=1,
                                   dealt_decks=dealt_decks)
     ff = forced_find_p is not None and any(
@@ -371,10 +380,10 @@ def pair_varied_specs(a, b, forced_find_p=0.0, dealt_decks=PAIR_DEALT, max_turns
     return sp, eval_spec(sp)
 
 
-def pair_varied_settings(a, b, forced_find_p=0.0, smoke=False):
+def pair_varied_settings(a, b, forced_find_p=0.0, smoke=False, dealt_decks=PAIR_DEALT, around=None):
     """The settings of the stew specialist of decks `a`, `b` (docs/ENGINE.md 240): `legacy-pair-bo3-varied`'s (or its
-    CPU smoke's) with the pairing's specs."""
-    sp, ev = pair_varied_specs(a, b, forced_find_p)
+    CPU smoke's) with the pairing's specs (`dealt_decks`, `around`: `pair_varied_specs`'s)."""
+    sp, ev = pair_varied_specs(a, b, forced_find_p, dealt_decks=dealt_decks, around=around)
     return dict(PRESETS['legacy-pair-bo3-varied-smoke' if smoke else 'legacy-pair-bo3-varied'], spec=sp, eval_spec=ev)
 
 
@@ -586,7 +595,7 @@ PACKAGE = register(GamePackage(
     # the matchup model of a constructed best-of-three mirror and sideboarding by its choice table (docs/ENGINE.md 168,
     # mtgz.az.matchup: matchup_every 0 = off), through `mtg`'s selfplay_specs hook; and the forced find's schedule
     # (docs/ENGINE.md 180, mtgz.az.forced_find: forced_find_schedule {} = off), through the same hook after it; and the
-    # dealt share's schedule (docs/ENGINE.md 254, mtgz.az.dealt_schedule: dealt_decks_schedule {} = off), between them
+    # dealt share's schedule (docs/ENGINE.md 276, mtgz.az.dealt_schedule: dealt_decks_schedule {} = off), between them
     settings=dict(ROLLING_SETTINGS, **REAL_DECKS_SETTINGS, **MATCHUP_SETTINGS, **FORCED_FIND_SETTINGS,
                   **DEALT_SCHEDULE_SETTINGS, publish={}, yardsticks={}),
     setting_classes=SETTING_CLASSES,
@@ -606,6 +615,9 @@ PACKAGE = register(GamePackage(
     # rows by the acting player's deck and the pairing ({"actor"}, {"pairing"}, {"not_pairing"}), read exactly from
     # each row's bags (mtgz.az.rowselect)
     row_selectors={'mtg': 'mtgz.az.rowselect:row_select', 'mtg_v7': 'mtgz.az.rowselect:row_select'},
+    # the single games of one game id (zero-core docs/az.md 82, docs/ENGINE.md 256): 1 for a best-of-one spec, asked of
+    # the engine; a best-of-three match is counted from its record's episodes (`game_episodes`) or not at all
+    id_games=single_games.ID_GAMES,
     remote_eval_inputs={'mtg_eoe': 'mtgz.sealed.rolling:remote_eval_inputs'},
     specs={'mtg': SPEC, 'mtg_v7': SPEC, 'team_draft': SPEC_DRAFT, 'mtg_eoe': SPEC_EOE}, dashboard_port=5340, hub_id='mtg_zero',
     env_prefix='MTGZ', presets=PRESETS,

@@ -538,8 +538,9 @@ pub enum Ext {
     /// Put each legal target of requirement `tgt` into its owner's library
     /// beneath the top X cards.
     PutInLibraryAtX { tgt: u8 },
-    /// Sacrifice the source if it is still the same permanent, else
-    /// continue at `skip` ("you may sacrifice it. If you do").
+    /// Sacrifice the source if it is still the same permanent and the
+    /// ability's controller controls it (CR 701.21a), else continue at
+    /// `skip` ("[you may] sacrifice it. If you do").
     SacrificeSourceThen { skip: u16 },
     /// "You may mill that many cards. If you do, you may put a creature
     /// card from among them into your hand" (the event's amount). Choice:
@@ -1013,6 +1014,8 @@ pub enum Ext {
     SnS(crate::sneak_show::SnS),
     /// The Legacy Izzet Delver 75's sideboard (ENGINE.md 122).
     DelverSb(crate::delver_sb::DelverSb),
+    /// Legacy Lands, lane C (ENGINE.md 270.3).
+    LandsC(crate::lands_c::LC),
 }
 
 /// What a delayed trigger is about ("that card", "that much").
@@ -1328,6 +1331,7 @@ impl Op {
             Op::Ext(Ext::DoomsdayB(x)) => x.uses_event(),
             Op::Ext(Ext::SnS(x)) => x.uses_event(),
             Op::Ext(Ext::DelverSb(x)) => x.uses_event(),
+            Op::Ext(Ext::LandsC(x)) => x.uses_event(),
             Op::DealDamage { amount, .. } | Op::DamageAll { amount, .. } => amt(amount),
             Op::DamagePlayer { amount, who: w } => amt(amount) || who(w),
             Op::Draw { who: w, n } | Op::GainLife { who: w, n } | Op::LoseLife { who: w, n } | Op::DiscardRandom { who: w, n } => {

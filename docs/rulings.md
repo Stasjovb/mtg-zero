@@ -16,17 +16,17 @@ earlier test that checks the same point (an Oracle or rules test naming it; ENGI
 
 | | rulings (card, ruling) | distinct texts |
 |---|---:|---:|
-| fetched | 1690 | 1319 |
-| class a | 1313 | 1040 |
+| fetched | 1752 | 1368 |
+| class a | 1379 | 1093 |
 | class b | 195 | 147 |
-| class c | 182 | 132 |
-| a, tested (passing) | 1313 | 1040 |
-| a, tested by a rulings test (`rulings_*`, `interactions_*`) | 949 | 781 |
-| a, tested only by an earlier test (Oracle or rules) | 364 | 259 |
+| class c | 178 | 128 |
+| a, tested (passing) | 1379 | 1093 |
+| a, tested by a rulings test (`rulings_*`, `interactions_*`) | 955 | 781 |
+| a, tested only by an earlier test (Oracle or rules) | 424 | 312 |
 | a, deferred | 0 | 0 |
 | a, untested | 0 | 0 |
 
-Class a by area (distinct texts): mana 184/184, stack 140/140, triggers 140/140, zones 132/132, other 110/110, copies 102/102, dfc 67/67, replacement 63/63, combat 53/53, protection 27/27, facedown 13/13, walkers 9/9 (tested/all).
+Class a by area (distinct texts): mana 191/191, triggers 149/149, stack 142/142, zones 133/133, other 121/121, copies 108/108, dfc 70/70, replacement 70/70, combat 56/56, protection 27/27, facedown 13/13, walkers 9/9, tested 3/3, removal 1/1 (tested/all).
 
 ## Per card
 
@@ -2073,21 +2073,21 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 | ruling | class | area / reason | point | test |
 |---|---|---|---|---|
 | `912d01f2` | a | triggers | a creature can't become prepared a second time simultaneously; a redundant trigger doesn't create a second exiled copy | `rulings_copies2::emeritus_already_prepared_isnt_prepared_again_cr_722_3a` |
-| `513b768f` | c | NR | a creature without an associated alternate spell can never become 'prepared' [part 3, was a/other: Emeritus of Abundance is the cube's only card with a prepare spell] | not reachable with the cube's cards |
+| `513b768f` | a | tested | a creature without an associated alternate spell can never become 'prepared' [part 3, was a/other: Emeritus of Abundance is the cube's only card with a prepare spell] (triaged c NR; tested) | `cards_lands_b::cr_723_3a_no_prepare_spell_no_preparing` |
 | `1a88f316` | a | dfc | a card with this alternate spell is just its base creature card except while cast as that alternate spell | `rulings_faces2::a_preparation_card_is_a_creature_card_everywhere_and_casts_only_as_one_cr_722_1` |
-| `4afe6989` | a | dfc | becoming prepared exiles a copy of the alternate spell, castable while prepared; casting it ends being prepared | `cards_m7b_copies2::emeritus_of_abundance_enters_prepared_and_casts_its_regrowth_copy_cr_722_3` |
-| `30549a2b` | a | copies | being prepared isnt copiable, so a copy of a prepared creature isnt prepared but keeps the alt characteristics | `rulings_copies2::being_prepared_isnt_copiable_cr_722_2b_707_2` |
-| `a5afe2a8` | c | NR | casting the exiled alternate-spell copy isnt an alt cost itself, so alt-cost effects may still apply [part 3, was a/mana: no cube effect offers an alternative cost for a prepare copy cast from exile] | not reachable with the cube's cards |
+| `4afe6989` | a | dfc | becoming prepared exiles a copy of the alternate spell, castable while prepared; casting it ends being prepared | `cards_lands_b::cr_723_3c_cultivator_enters_prepared_and_casts_enroot`; `cards_m7b_copies2::emeritus_of_abundance_enters_prepared_and_casts_its_regrowth_copy_cr_722_3` |
+| `30549a2b` | a | copies | being prepared isnt copiable, so a copy of a prepared creature isnt prepared but keeps the alt characteristics | `cards_lands_b::cr_707_2_being_prepared_isnt_copiable`; `rulings_copies2::being_prepared_isnt_copiable_cr_722_2b_707_2` |
+| `a5afe2a8` | a | tested | casting the exiled alternate-spell copy isnt an alt cost itself, so alt-cost effects may still apply [part 3, was a/mana: no cube effect offers an alternative cost for a prepare copy cast from exile] (triaged c NR; tested) | `cards_lands_b::cr_601_2f_the_enroot_copy_costs_its_mana_cost_and_increases` |
 | `4d9f48c8` | a | copies | making the exiled alternate-spell copy ignores any copy-exceptions; it keeps its own original characteristics | `cards_m7b_copies2::a_metamorph_copying_emeritus_enters_prepared_cr_722_2b` |
 | `41772f5d` | a | triggers | a land-count-gated ability checks the count both when it triggers and again at resolution, failing either check | `rulings_copies2::emeritus_the_land_count_is_checked_again_on_resolution_cr_603_4` |
-| `4c9245c3` | a | stack | an alternate spell with no legal targets left at resolution fails, and the creature stays unprepared | `rulings_stack3::abilities_and_reflexive_effects_with_their_targets_gone_cr_608_2b` |
-| `f028f400` | a | copies | losing all abilities doesn't undo being prepared or affect its alternate characteristics or exiled spell copy | `rulings_copies2::emeritus_losing_all_abilities_stays_prepared_cr_722_3a_613_1f` |
-| `b775049c` | a | copies | losing creature status or copying something else doesnt undo being prepared; the copy stays castable | `rulings_copies2::emeritus_losing_all_abilities_stays_prepared_cr_722_3a_613_1f` |
-| `c6772882` | c | NR | an unprepare effect ends being prepared and voids the exiled alternate-spell copy; a no-op if not prepared [part 3, was a/replacement: no cube effect makes a creature unprepared (only casting the prepared spell, tested)] | not reachable with the cube's cards |
-| `8c23b69e` | c | NR | choosing a card name may select this kind of alternate spell's name [part 3, was a/dfc: the cube's naming cards look at cards outside the stack, where a prepare spell's name never matches; naming it is naming a card that isn't there] | not reachable with the cube's cards |
-| `341b5cd9` | a | other | only the current controller of a prepared creature may cast its exiled alt-spell copy, regardless of owner | `rulings_copies2::only_the_prepared_creatures_controller_may_cast_its_copy_cr_722_3c` |
+| `4c9245c3` | a | stack | an alternate spell with no legal targets left at resolution fails, and the creature stays unprepared | `cards_lands_b::cr_608_2b_enroot_without_a_land_finds_nothing_and_the_cultivator_stays_unprepared`; `rulings_stack3::abilities_and_reflexive_effects_with_their_targets_gone_cr_608_2b` |
+| `f028f400` | a | copies | losing all abilities doesn't undo being prepared or affect its alternate characteristics or exiled spell copy | `cards_lands_b::cr_613_1f_a_prepared_cultivator_losing_its_abilities_stays_prepared`; `rulings_copies2::emeritus_losing_all_abilities_stays_prepared_cr_722_3a_613_1f` |
+| `b775049c` | a | copies | losing creature status or copying something else doesnt undo being prepared; the copy stays castable | `cards_lands_b::cr_613_1f_a_prepared_cultivator_losing_its_abilities_stays_prepared`; `rulings_copies2::emeritus_losing_all_abilities_stays_prepared_cr_722_3a_613_1f` |
+| `c6772882` | a | tested | an unprepare effect ends being prepared and voids the exiled alternate-spell copy; a no-op if not prepared [part 3, was a/replacement: no cube effect makes a creature unprepared (only casting the prepared spell, tested)] (triaged c NR; tested) | `cards_lands_b::cr_723_3c_cultivator_enters_prepared_and_casts_enroot` |
+| `8c23b69e` | a | dfc | choosing a card name may select a prepare spell's name: Disruptor Flute (constructed play's table) names Enroot, taxing the prepare copy (CR 201.3, 723; ENGINE.md 270.2) [was c NR in part 3: the cube's naming cards named only cards outside the stack] | `cards_lands_b::cr_201_3_disruptor_flute_may_name_enroot` |
+| `341b5cd9` | a | other | only the current controller of a prepared creature may cast its exiled alt-spell copy, regardless of owner | `cards_lands_b::cr_723_3c_only_the_controller_casts_the_enroot_copy`; `rulings_copies2::only_the_prepared_creatures_controller_may_cast_its_copy_cr_722_3c` |
 | `81739185` | a | dfc | a card with this kind of alternate spell can only be cast with its base characteristics, unless it's prepared | `rulings_faces2::a_preparation_card_is_a_creature_card_everywhere_and_casts_only_as_one_cr_722_1` |
-| `94077065` | a | copies | copies in non-stack zones normally cease to exist via SBA, but an exiled alternate-spell copy is an exception | `cards_m7b_copies2::emeritus_of_abundance_enters_prepared_and_casts_its_regrowth_copy_cr_722_3` |
+| `94077065` | a | copies | copies in non-stack zones normally cease to exist via SBA, but an exiled alternate-spell copy is an exception | `cards_lands_b::cr_723_3c_the_enroot_copy_stays_in_exile_while_prepared`; `cards_m7b_copies2::emeritus_of_abundance_enters_prepared_and_casts_its_regrowth_copy_cr_722_3` |
 
 ### Endurance
 
@@ -2978,7 +2978,7 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 
 | ruling | class | area / reason | point | test |
 |---|---|---|---|---|
-| `0e713983` | a | mana | a permanent with X in its mana cost treats X as 0 | `rulings_mana2::x_is_zero_on_the_battlefield_and_in_a_graveyard_whatever_x_was_paid_cr_107_3b` |
+| `0e713983` | a | mana | a permanent with X in its mana cost treats X as 0 | `cards_lands_a::cr_202_3_blast_zone_at_zero_destroys_tokens_and_x_permanents`; `rulings_mana2::x_is_zero_on_the_battlefield_and_in_a_graveyard_whatever_x_was_paid_cr_107_3b` |
 
 ### Alpha Deathclaw
 
@@ -3619,7 +3619,7 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 | ruling | class | area / reason | point | test |
 |---|---|---|---|---|
 | `d858e725` | a | other | activated abilities contain a colon (equip, a fetch land, Sneak Attack); an activated mana ability produces mana: the Flute stops the others, not it (CR 602.1, 605.1a) | `cards_sneak_show::cr_602_5_disruptor_flute_stops_non_mana_activated_abilities` |
-| `044069c9` | a | other | Disruptor Flute naming a card with a mana ability and another activated ability: the mana ability can still be activated (CR 602.5, 605.1a) | `cards_sneak_show::cr_602_5_disruptor_flute_stops_non_mana_activated_abilities`; `cards_sneak_show::cr_602_5_disruptor_flute_stops_fetch_lands_and_works_in_every_zone`; `cards_sneak_show::cr_605_1a_disruptor_flute_naming_mistrise_village_leaves_its_mana_ability`; `cards_sneak_show::cr_702_29a_disruptor_flute_naming_street_wraith_stops_its_cycling_in_hand` |
+| `044069c9` | a | other | Disruptor Flute naming a card with a mana ability and another activated ability: the mana ability can still be activated (CR 602.5, 605.1a) | `cards_lands_c::cr_602_5_pithing_needle_stops_a_non_mana_ability_not_the_mana_ability`; `cards_lands_int::cr_602_5_pithing_needle_naming_dark_depths_stops_its_ability_not_its_state_trigger`; `cards_sneak_show::cr_602_5_disruptor_flute_stops_non_mana_activated_abilities`; `cards_sneak_show::cr_602_5_disruptor_flute_stops_fetch_lands_and_works_in_every_zone`; `cards_sneak_show::cr_605_1a_disruptor_flute_naming_mistrise_village_leaves_its_mana_ability`; `cards_sneak_show::cr_702_29a_disruptor_flute_naming_street_wraith_stops_its_cycling_in_hand` |
 | `20e62c09` | a | dfc | Disruptor Flute may name either name of a split, adventurer or double-faced card; the other name is unaffected (CR 709.3, 715.3, 712) | `cards_sneak_show::cr_201_3_disruptor_flute_offers_every_name_of_the_games_cards_and_their_faces`; `cards_sneak_show::cr_606_disruptor_flute_stops_loyalty_abilities_of_a_back_face`; `cards_sneak_show::cr_709_3_disruptor_flute_a_split_cards_half_and_an_adventure_by_their_names` |
 | `560a16f0` | a | mana | total cost = base/alt cost + increases, then reductions; mana value is unaffected by total cost paid | `cards_sneak_show::cr_601_2f_disruptor_flute_spells_with_the_name_cost_3_more_every_players`; `cards_sneak_show::cr_601_2f_disruptor_flute_naming_show_and_tell_under_omniscience_costs_3`; `rulings_mana::thalias_tax_applies_to_an_alternative_cost_cr_601_2f` |
 | `3029db62` | a | other | Disruptor Flute: any card name; a token's name only if it is also a card's (CR 201.3) | `cards_sneak_show::cr_201_3_disruptor_flute_offers_every_name_of_the_games_cards_and_their_faces` |
@@ -3698,6 +3698,133 @@ Hash: the first 8 hex digits of the SHA-1 of the ruling's text (the full text is
 | `2c34d4ba` | a | other | changed into another basic land type it is still a green Dryad creature (CR 305.7) | `cards_hogaak_c::cr_305_7_dryad_arbor_under_magus_of_the_moon` |
 | `c0965c9d` | a | zones | flash would lift only the timing of a land play: never on another player's turn, never without a land play left (CR 305.2b, 305.3); no card of the tables gives a land flash | `cards_hogaak_c::cr_305_3_dryad_arbor_only_on_its_owners_turn_with_a_land_play_left` |
 
-## Cards without rulings (181)
+### Dark Depths (legacy, constructed play: ENGINE.md 54)
 
-Mother of Runes, Cathar Commando, Spectacular Spider-Man, Agent Bishop, Man in Black, Loran of the Third Path, Sage of the Skies, Sanguine Evangelist, Serra Paragon, Exorcise, Wrath of God, Mox Pearl, Staff of the Storyteller, The Mind Stone, Parallax Wave, The Wondrous Wasp, Ancestral Recall, Spell Pierce, Stern Scolding, Counterspell, Mana Leak, We Say Thee Nay!, Force of Negation, Boomerang Basics, Preordain, Stock Up, Upheaval, Mox Sapphire, Aether Spellbomb, Sewer-veillance Cam, Cryogen Relic, Concealing Curtains // Revealing Eye, Black Widow, Super Spy, Sunset Saboteur, Super Shredder, Dark Ritual, Entomb, Bitter Triumph, Cabal Ritual, Sheoldred's Edict, Snuff Out, Duress, Imperial Seal, Mind Twist, Chain of Smog, Exhume, Hymn to Tourach, Mox Jet, Orcish Lumberjack, Batroc the Leaper, Ravenous Robots, "Name Sticker" Goblin, Thor, God of Thunder, Lightning Bolt, Abrade, Sear, Mine Collapse, Flame Slash, Wheel of Fortune, Mox Ruby, Pyrite Spellbomb, Legion Extruder, Goblin Bombardment, Avacyn's Pilgrim, Birds of Paradise, Elvish Mystic, Haywire Mite, Llanowar Elves, Sylvan Safekeeper, Bejeweled Warg, Guerrilla Gorilla, Sylvan Caryatid, Formidable Speaker, Mole Man, Moloid Master, Surrak, Elusive Hunter, Ulvenwald Oddity // Ulvenwald Behemoth, Titania, Protector of Argoth, Force of Vigor, Malevolent Rumble, Mox Emerald, Black Lotus, Lotus Petal, Mishra's Bauble, Urza's Bauble, Zuran Orb, Chromatic Star, Currency Converter, Ghost Vacuum, Mana Vault, Retrofitter Foundry, Skateboard, Skullclamp, Sol Ring, Soul-Guide Lantern, Voltaic Key, Grim Monolith, Mind Stone, Reckoner Bankbuster, Talisman of Conviction, The Fantasticar, Kaldra Compleat, Portal to Phyrexia, Talisman of Dominance, Talisman of Creativity, No More Lies, Spider-Woman, Stunning Savior, Talisman of Progress, Baleful Strix, Psychic Frog, Talisman of Indulgence, Wolverine, Fierce Fighter, Jennifer Walters // The Sensational She-Hulk, Knight of Autumn, Okoye, Mighty and Adored, Torsten, Founder of Benalia, Cloak and Dagger, Entwined, Vindicate, Talisman of Curiosity, Relic of Sauron, Meticulous Archive, Sunken Ruins, Undercity Sewers, Blazemire Verge, Raucous Theater, Commercial District, Thornspire Verge, Horizon Canopy, Lush Portico, Bleachbone Verge, Shadowy Backstreet, Fiery Islet, Thundering Falls, Nurturing Peatland, Underground Mortuary, Elegant Parlor, Sunbaked Canyon, Hedge Maze, Waterlogged Grove, Spara's Headquarters, Raffine's Tower, Xander's Lounge, Ziatora's Proving Ground, Jetmir's Garden, Savai Triome, Ketria Triome, Indatha Triome, Raugrin Triome, Zagoth Triome, Ancient Tomb, Arid Mesa, Bloodstained Mire, Flooded Strand, Gaea's Cradle, Karakas, Mana Confluence, Marsh Flats, Misty Rainforest, Multiversal Passage, Polluted Delta, Prismatic Vista, Scalding Tarn, Strip Mine, Tolarian Academy, Verdant Catacombs, Wasteland, Windswept Heath, Wooded Foothills, Plains, Island, Swamp, Mountain, Forest, Prismari Charm (legacy, constructed play: ENGINE.md 54), Flow State (legacy, constructed play: ENGINE.md 54), Street Wraith (legacy, constructed play: ENGINE.md 54), Brotherhood's End (legacy, constructed play: ENGINE.md 54), Meltdown (legacy, constructed play: ENGINE.md 54), Price of Progress (legacy, constructed play: ENGINE.md 54), Massacre (legacy, constructed play: ENGINE.md 54), Stitcher's Supplier (legacy, constructed play: ENGINE.md 54), Dark Matter Manipulator (legacy, constructed play: ENGINE.md 54), Moonshadow (legacy, constructed play: ENGINE.md 54)
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `f01a8c16` | a | mana | Dark Depths has no mana ability (its "{3}: remove an ice counter" is no mana ability, CR 605.1a) | `cards_lands_a::cr_205_4_dark_depths_is_a_legendary_snow_land_without_a_mana_ability` |
+| `79635c14` | a | triggers | Dark Depths gone before its trigger resolves: nothing is sacrificed, no Marit Lage (CR 701.21a, 608.2b) | `cards_lands_a::cr_701_21a_dark_depths_gone_before_its_trigger_resolves_makes_no_marit_lage`; `cards_lands_a::cr_704_5j_keeping_the_real_dark_depths_leaves_the_copy_s_trigger_with_nothing` |
+| `faf3075b` | a | triggers | a state trigger doesn't trigger again while on the stack; countered with the condition still true, it triggers again at once (CR 603.8) | `cards_lands_a::cr_603_8_the_state_trigger_does_not_trigger_again_while_on_the_stack`; `cards_lands_a::cr_603_8_a_countered_state_trigger_triggers_again` |
+
+### Thespian's Stage (legacy, constructed play: ENGINE.md 54)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `6445c953` | a | copies | Thespian's Stage copies copiable values only: no counters or other effects; an animated land is copied unanimated (CR 707.2) | `cards_lands_a::cr_707_2_the_stage_copies_the_printed_land_not_its_effects_or_counters` |
+| `56b267d6` | a | copies | Thespian's Stage becoming a copy doesn't enter: no enters abilities, no "as enters" or "enters with" (Dark Depths' counters) (CR 707.5, 614.12) | `cards_lands_a::cr_707_9b_thespians_stage_copying_dark_depths_makes_marit_lage`; `cards_lands_a::cr_603_6a_the_stage_copying_bojuka_bog_has_no_enters_trigger` |
+| `7bf3dd51` | a | copies | the Stage's copy effect has no duration and loses the Stage's first ability; another copy effect overwrites it (CR 707.9b, 613.2a, 613.7) | `cards_lands_a::cr_707_9b_the_copy_keeps_the_stage_ability_stays_tapped_and_is_overwritten` |
+| `d4cd124c` | a | copies | the Stage doesn't untap as it becomes a copy (CR 707.2: status isn't copied) | `cards_lands_a::cr_707_9b_the_copy_keeps_the_stage_ability_stays_tapped_and_is_overwritten` |
+
+### Blast Zone (legacy, constructed play: ENGINE.md 54)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `3f985fb3` | a | mana | {X}{X} in an activation cost: twice X is paid (CR 107.3, 601.2f via 602.2b) | `cards_lands_a::cr_107_3_blast_zone_enters_with_a_charge_counter_and_x_x_pays_twice_x` |
+| `fc7d2534` | a | other | a token's mana value is 0 unless it copies something or was given a mana cost (CR 111.3, 202.3) | `cards_lands_a::cr_202_3_blast_zone_at_zero_destroys_tokens_and_x_permanents` |
+| `0e713983` | a | mana | a permanent with X in its mana cost treats X as 0 | `cards_lands_a::cr_202_3_blast_zone_at_zero_destroys_tokens_and_x_permanents`; `rulings_mana2::x_is_zero_on_the_battlefield_and_in_a_graveyard_whatever_x_was_paid_cr_107_3b` |
+
+### Ghost Quarter (legacy, constructed play: ENGINE.md 54)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `3aa7df53` | a | stack | Ghost Quarter targeting itself: sacrificed as a cost, its ability doesn't resolve, no search (CR 602.2b, 608.2b) | `cards_lands_a::cr_608_2b_ghost_quarter_targeting_itself_does_nothing` |
+| `962d2c28` | a | stack | Ghost Quarter's target illegal on resolution: nothing happens, no search (CR 608.2b) | `cards_lands_a::cr_608_2b_ghost_quarter_s_target_gone_no_search` |
+| `a7f48de4` | a | removal | the land's controller may search even if it wasn't destroyed (indestructible, regenerated) | `cards_lands_a::cr_702_12b_ghost_quarter_s_search_even_if_the_land_survives` |
+
+### Maze of Ith (legacy, constructed play: ENGINE.md 54)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `7d47c20c` | a | combat | Maze of Ith may target an untapped attacking creature: its combat damage is still prevented (CR 615.1a) | `cards_lands_a::cr_115_1_maze_of_ith_targets_an_untapped_attacker` |
+| `a5613231` | a | mana | Maze of Ith has no mana ability | `cards_lands_a::cr_615_1a_maze_of_ith_prevents_an_unblocked_attacker_s_damage` |
+| `ba3777e8` | a | combat | a Mazed creature stays attacking until the combat phase ends; only its combat damage is prevented (CR 506.4) | `cards_lands_a::cr_506_4_a_mazed_creature_stays_in_combat_and_neither_deals_nor_takes_damage` |
+| `8abfa1d8` | a | combat | Maze of Ith activated in the combat damage step or the end of combat step untaps the creature; damage dealt already stands (CR 615.1, 510.2) | `cards_lands_a::cr_615_1_maze_of_ith_after_combat_damage_untaps_and_changes_nothing_dealt` |
+
+### Life from the Loam (legacy, constructed play: ENGINE.md 54)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `d3cba85a` | a | replacement | dredge replaces any draw, not only the draw step's (CR 702.52a) | `cards_lands_b::cr_702_52a_dredge_replaces_the_draw_step_draw`; `cards_lands_b::cr_702_52a_dredge_replaces_any_draw` |
+| `cb6b05ff` | a | replacement | a card put into a hand without the word draw is no draw: no dredge (CR 121.1) | `cards_lands_b::cr_121_1_a_card_put_into_a_hand_is_no_draw_no_dredge` |
+| `43bacf7c` | a | replacement | draws one at a time: each may be dredged, by a card an earlier dredge milled too (CR 121.2, 121.6b) | `cards_lands_b::cr_121_6b_each_draw_of_brainstorm_may_be_dredged_by_a_card_the_first_dredge_milled` |
+| `ea37d02f` | a | replacement | dredging is done at once: no action between the choice, the mill and the return (CR 702.52a) | `cards_lands_b::cr_702_52a_dredging_is_done_at_once` |
+| `41dfb0fe` | a | replacement | one draw is replaced by one dredge ability at most (CR 614.5) | `cards_lands_b::cr_614_5_one_draw_is_replaced_by_one_dredge_ability` |
+| `ebef1beb` | a | replacement | no dredge with fewer than N cards in the library (CR 702.52b) | `cards_lands_b::cr_702_52b_dredge_needs_at_least_n_cards_in_the_library` |
+
+### Exploration (legacy, constructed play: ENGINE.md 54)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `08f2525f` | a | zones | additional land plays are cumulative, Explorations' with each other's and Fastbond's (CR 305.2) | `cards_lands_b::cr_305_2_explorations_are_cumulative` |
+
+### Carnivorous Cultivator // Enroot (legacy, constructed play: ENGINE.md 54)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `689c6d88` | a | copies | a permanent already prepared isn't prepared again: no second copy (CR 723.3a) | `cards_lands_b::cr_723_3a_prepared_once_at_a_time` |
+| `513b768f` | a | tested | a creature without an associated alternate spell can never become 'prepared' [part 3, was a/other: Emeritus of Abundance is the cube's only card with a prepare spell] (triaged c NR; tested) | `cards_lands_b::cr_723_3a_no_prepare_spell_no_preparing` |
+| `2d0caf19` | a | dfc | a preparation card is a creature card in every zone, its own mana value and colour (CR 723.2) | `cards_lands_b::cr_723_2_cultivator_is_a_creature_card_in_every_zone` |
+| `4afe6989` | a | dfc | becoming prepared exiles a copy of the alternate spell, castable while prepared; casting it ends being prepared | `cards_lands_b::cr_723_3c_cultivator_enters_prepared_and_casts_enroot`; `cards_m7b_copies2::emeritus_of_abundance_enters_prepared_and_casts_its_regrowth_copy_cr_722_3` |
+| `30549a2b` | a | copies | being prepared isnt copiable, so a copy of a prepared creature isnt prepared but keeps the alt characteristics | `cards_lands_b::cr_707_2_being_prepared_isnt_copiable`; `rulings_copies2::being_prepared_isnt_copiable_cr_722_2b_707_2` |
+| `a5afe2a8` | a | tested | casting the exiled alternate-spell copy isnt an alt cost itself, so alt-cost effects may still apply [part 3, was a/mana: no cube effect offers an alternative cost for a prepare copy cast from exile] (triaged c NR; tested) | `cards_lands_b::cr_601_2f_the_enroot_copy_costs_its_mana_cost_and_increases` |
+| `3e90518e` | a | copies | the prepare copy ignores the creature's copy exceptions (CR 723.3c) | `cards_lands_b::cr_723_3c_the_enroot_copy_ignores_mockingbirds_exceptions` |
+| `4c9245c3` | a | stack | an alternate spell with no legal targets left at resolution fails, and the creature stays unprepared | `cards_lands_b::cr_608_2b_enroot_without_a_land_finds_nothing_and_the_cultivator_stays_unprepared`; `rulings_stack3::abilities_and_reflexive_effects_with_their_targets_gone_cr_608_2b` |
+| `f028f400` | a | copies | losing all abilities doesn't undo being prepared or affect its alternate characteristics or exiled spell copy | `cards_lands_b::cr_613_1f_a_prepared_cultivator_losing_its_abilities_stays_prepared`; `rulings_copies2::emeritus_losing_all_abilities_stays_prepared_cr_722_3a_613_1f` |
+| `b775049c` | a | copies | losing creature status or copying something else doesnt undo being prepared; the copy stays castable | `cards_lands_b::cr_613_1f_a_prepared_cultivator_losing_its_abilities_stays_prepared`; `rulings_copies2::emeritus_losing_all_abilities_stays_prepared_cr_722_3a_613_1f` |
+| `c6772882` | a | tested | an unprepare effect ends being prepared and voids the exiled alternate-spell copy; a no-op if not prepared [part 3, was a/replacement: no cube effect makes a creature unprepared (only casting the prepared spell, tested)] (triaged c NR; tested) | `cards_lands_b::cr_723_3c_cultivator_enters_prepared_and_casts_enroot` |
+| `8c23b69e` | a | dfc | choosing a card name may select a prepare spell's name: Disruptor Flute (constructed play's table) names Enroot, taxing the prepare copy (CR 201.3, 723; ENGINE.md 270.2) [was c NR in part 3: the cube's naming cards named only cards outside the stack] | `cards_lands_b::cr_201_3_disruptor_flute_may_name_enroot` |
+| `341b5cd9` | a | other | only the current controller of a prepared creature may cast its exiled alt-spell copy, regardless of owner | `cards_lands_b::cr_723_3c_only_the_controller_casts_the_enroot_copy`; `rulings_copies2::only_the_prepared_creatures_controller_may_cast_its_copy_cr_722_3c` |
+| `eeba768b` | a | dfc | a preparation card is cast only with its base characteristics (CR 723.3) | `cards_lands_b::cr_723_3_cultivator_is_cast_only_as_the_creature` |
+| `94077065` | a | copies | copies in non-stack zones normally cease to exist via SBA, but an exiled alternate-spell copy is an exception | `cards_lands_b::cr_723_3c_the_enroot_copy_stays_in_exile_while_prepared`; `cards_m7b_copies2::emeritus_of_abundance_enters_prepared_and_casts_its_regrowth_copy_cr_722_3` |
+
+### Yavimaya, Cradle of Growth (legacy, constructed play: ENGINE.md 54)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `6466518a` | a | other | land cards not on the battlefield aren't Forests by Yavimaya (CR 305.7, 611.3) | `cards_lands_b::cr_305_7_only_lands_on_the_battlefield_are_forests` |
+| `5bfb8e33` | a | other | each land on the battlefield is a Forest with {T}: Add {G}, nothing else changes (CR 305.6, 305.7) | `cards_lands_b::cr_305_7_each_land_is_a_forest_in_addition` |
+| `7bbd22d4` | a | other | Yavimaya isn't a Forest off the battlefield (CR 305.7) | `cards_lands_b::cr_305_7_only_lands_on_the_battlefield_are_forests` |
+
+### Pithing Needle (legacy, constructed play: ENGINE.md 54)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `044069c9` | a | other | Disruptor Flute naming a card with a mana ability and another activated ability: the mana ability can still be activated (CR 602.5, 605.1a) | `cards_lands_c::cr_602_5_pithing_needle_stops_a_non_mana_ability_not_the_mana_ability`; `cards_lands_int::cr_602_5_pithing_needle_naming_dark_depths_stops_its_ability_not_its_state_trigger`; `cards_sneak_show::cr_602_5_disruptor_flute_stops_non_mana_activated_abilities`; `cards_sneak_show::cr_602_5_disruptor_flute_stops_fetch_lands_and_works_in_every_zone`; `cards_sneak_show::cr_605_1a_disruptor_flute_naming_mistrise_village_leaves_its_mana_ability`; `cards_sneak_show::cr_702_29a_disruptor_flute_naming_street_wraith_stops_its_cycling_in_hand` |
+| `7e0da1dd` | a | other | Pithing Needle affects every zone: channel and cycling from the hand (CR 602.5) | `cards_lands_c::cr_602_5_pithing_needle_stops_abilities_in_the_hand_channel_and_cycling` |
+| `194bf700` | a | other | Pithing Needle names any card, one without activated abilities too; a token's name only if it is a card's (CR 201.3) | `cards_lands_c::cr_201_3_pithing_needle_names_any_card_not_a_token_name` |
+| `85cc0060` | a | other | Pithing Needle gone, the named source's abilities can be activated again (CR 611.3a) | `cards_lands_c::cr_611_3a_pithing_needle_gone_the_abilities_come_back` |
+| `258063a6` | a | other | Pithing Needle stops activated abilities only: the named card's triggered and static abilities work (CR 602.1) | `cards_lands_c::cr_602_1_pithing_needle_leaves_triggered_and_static_abilities` |
+
+### Cursed Totem (legacy, constructed play: ENGINE.md 54)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `7340e3ca` | a | other | activated abilities contain a colon; keyword ones (crew, equip) are activated abilities (CR 602.1) | `cards_lands_c::cr_602_5_cursed_totem_stops_creatures_mana_abilities` |
+| `ec03f345` | a | other | Cursed Totem: a noncreature Vehicle crews; once a creature its abilities can't be activated (CR 702.122a) | `cards_lands_c::cr_702_122a_cursed_totem_lets_a_vehicle_crew_then_stops_it` |
+| `6e863b0a` | a | other | Cursed Totem doesn't stop abilities of creature cards off the battlefield: cycling, a Spirit Guide's mana (CR 302.1) | `cards_lands_c::cr_302_1_cursed_totem_leaves_creature_cards_in_other_zones` |
+| `f4c6dda8` | a | mana | Cursed Totem stops creatures' mana abilities (Birds of Paradise, Dryad Arbor, an animated land; CR 602.5) | `cards_lands_c::cr_602_5_cursed_totem_stops_creatures_mana_abilities` |
+| `e974070e` | a | triggers | Cursed Totem leaves creatures' static and triggered abilities (CR 603.2a) | `cards_lands_c::cr_603_2a_cursed_totem_leaves_static_and_triggered_abilities` |
+
+### Damping Sphere (legacy, constructed play: ENGINE.md 54)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `0e1c9f8a` | a | mana | Damping Sphere's tax counts the spells cast this turn before it was there (CR 601.2f) | `cards_lands_c::cr_601_2f_damping_sphere_taxes_each_other_spell_this_turn` |
+| `73f3a5a5` | a | mana | replacement effects on mana: one applies, then the others still applicable (two Damping Spheres: one {C}; CR 616.1f) | `cards_lands_c::cr_616_1f_damping_sphere_two_spheres_and_additional_mana` |
+| `b6f2bdbe` | a | mana | total cost: the mana or alternative cost, plus increases, minus reductions; mana value unchanged (CR 601.2f, 202.3) | `cards_lands_c::cr_601_2f_damping_sphere_taxes_an_alternative_cost` |
+
+### Torpor Orb (legacy, constructed play: ENGINE.md 54)
+
+| ruling | class | area / reason | point | test |
+|---|---|---|---|---|
+| `0e210050` | a | triggers | Torpor Orb leaves "as this enters" abilities (Anointed Peacekeeper's name; CR 614.12) | `cards_lands_c::cr_614_12_torpor_orb_leaves_replacement_effects_and_as_enters` |
+| `d6538b6e` | a | triggers | Torpor Orb entering with a creature: that creature entering triggers nothing (CR 603.6a) | `cards_lands_c::cr_603_6a_torpor_orb_entering_with_a_creature_stops_its_trigger` |
+| `0ac2f0bc` | a | triggers | Torpor Orb looks at the permanent as it is on the battlefield (a Metamorph copying a noncreature; CR 603.6b) | `cards_lands_c::cr_603_6b_torpor_orb_looks_at_the_permanent_as_it_entered` |
+| `d73b5f20` | a | replacement | Torpor Orb leaves replacement effects: enters-with counters (CR 614.1c) | `cards_lands_c::cr_614_12_torpor_orb_leaves_replacement_effects_and_as_enters` |
+| `d1f1a438` | a | triggers | Torpor Orb: the trigger event needn't say creature (an artifact creature, a land creature entering; CR 603.6a) | `cards_lands_c::cr_603_6a_torpor_orb_stops_any_ability_a_creature_entering_triggers` |
+| `cf1f1651` | a | triggers | Torpor Orb stops a creature's own and other permanents' enters triggers (CR 603.6a) | `cards_lands_c::cr_603_6a_torpor_orb_stops_a_creatures_own_and_others_enter_triggers` |
+| `b2cc8d3a` | a | triggers | triggered abilities use when, whenever or at (CR 603.1): Torpor Orb stops only an entering creature's | `cards_lands_c::cr_603_6a_torpor_orb_stops_a_creatures_own_and_others_enter_triggers` |
+
+## Cards without rulings (184)
+
+Mother of Runes, Cathar Commando, Spectacular Spider-Man, Agent Bishop, Man in Black, Loran of the Third Path, Sage of the Skies, Sanguine Evangelist, Serra Paragon, Exorcise, Wrath of God, Mox Pearl, Staff of the Storyteller, The Mind Stone, Parallax Wave, The Wondrous Wasp, Ancestral Recall, Spell Pierce, Stern Scolding, Counterspell, Mana Leak, We Say Thee Nay!, Force of Negation, Boomerang Basics, Preordain, Stock Up, Upheaval, Mox Sapphire, Aether Spellbomb, Sewer-veillance Cam, Cryogen Relic, Concealing Curtains // Revealing Eye, Black Widow, Super Spy, Sunset Saboteur, Super Shredder, Dark Ritual, Entomb, Bitter Triumph, Cabal Ritual, Sheoldred's Edict, Snuff Out, Duress, Imperial Seal, Mind Twist, Chain of Smog, Exhume, Hymn to Tourach, Mox Jet, Orcish Lumberjack, Batroc the Leaper, Ravenous Robots, "Name Sticker" Goblin, Thor, God of Thunder, Lightning Bolt, Abrade, Sear, Mine Collapse, Flame Slash, Wheel of Fortune, Mox Ruby, Pyrite Spellbomb, Legion Extruder, Goblin Bombardment, Avacyn's Pilgrim, Birds of Paradise, Elvish Mystic, Haywire Mite, Llanowar Elves, Sylvan Safekeeper, Bejeweled Warg, Guerrilla Gorilla, Sylvan Caryatid, Formidable Speaker, Mole Man, Moloid Master, Surrak, Elusive Hunter, Ulvenwald Oddity // Ulvenwald Behemoth, Titania, Protector of Argoth, Force of Vigor, Malevolent Rumble, Mox Emerald, Black Lotus, Lotus Petal, Mishra's Bauble, Urza's Bauble, Zuran Orb, Chromatic Star, Currency Converter, Ghost Vacuum, Mana Vault, Retrofitter Foundry, Skateboard, Skullclamp, Sol Ring, Soul-Guide Lantern, Voltaic Key, Grim Monolith, Mind Stone, Reckoner Bankbuster, Talisman of Conviction, The Fantasticar, Kaldra Compleat, Portal to Phyrexia, Talisman of Dominance, Talisman of Creativity, No More Lies, Spider-Woman, Stunning Savior, Talisman of Progress, Baleful Strix, Psychic Frog, Talisman of Indulgence, Wolverine, Fierce Fighter, Jennifer Walters // The Sensational She-Hulk, Knight of Autumn, Okoye, Mighty and Adored, Torsten, Founder of Benalia, Cloak and Dagger, Entwined, Vindicate, Talisman of Curiosity, Relic of Sauron, Meticulous Archive, Sunken Ruins, Undercity Sewers, Blazemire Verge, Raucous Theater, Commercial District, Thornspire Verge, Horizon Canopy, Lush Portico, Bleachbone Verge, Shadowy Backstreet, Fiery Islet, Thundering Falls, Nurturing Peatland, Underground Mortuary, Elegant Parlor, Sunbaked Canyon, Hedge Maze, Waterlogged Grove, Spara's Headquarters, Raffine's Tower, Xander's Lounge, Ziatora's Proving Ground, Jetmir's Garden, Savai Triome, Ketria Triome, Indatha Triome, Raugrin Triome, Zagoth Triome, Ancient Tomb, Arid Mesa, Bloodstained Mire, Flooded Strand, Gaea's Cradle, Karakas, Mana Confluence, Marsh Flats, Misty Rainforest, Multiversal Passage, Polluted Delta, Prismatic Vista, Scalding Tarn, Strip Mine, Tolarian Academy, Verdant Catacombs, Wasteland, Windswept Heath, Wooded Foothills, Plains, Island, Swamp, Mountain, Forest, Prismari Charm (legacy, constructed play: ENGINE.md 54), Flow State (legacy, constructed play: ENGINE.md 54), Street Wraith (legacy, constructed play: ENGINE.md 54), Brotherhood's End (legacy, constructed play: ENGINE.md 54), Meltdown (legacy, constructed play: ENGINE.md 54), Price of Progress (legacy, constructed play: ENGINE.md 54), Massacre (legacy, constructed play: ENGINE.md 54), Stitcher's Supplier (legacy, constructed play: ENGINE.md 54), Dark Matter Manipulator (legacy, constructed play: ENGINE.md 54), Moonshadow (legacy, constructed play: ENGINE.md 54), Bojuka Bog (legacy, constructed play: ENGINE.md 54), The Tabernacle at Pendrell Vale (legacy, constructed play: ENGINE.md 54), Choke (legacy, constructed play: ENGINE.md 54)

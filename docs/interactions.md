@@ -274,3 +274,62 @@ Mockingbird and Massacre with these cards: the integration's.)
 | Dryad Arbor x Magus of the Moon, Painter's Servant | a Mountain Dryad creature; colours | `cr_305_7_dryad_arbor_under_magus_of_the_moon`, `cr_204_1_dryad_arbor_is_green_in_every_zone` | tested |
 | Dryad Arbor x removal | Lightning Bolt, Orcish Bowmasters, Fatal Push, Wasteland; Karakas can't | `dryad_arbor_is_a_creature_and_a_nonbasic_land_for_removal`, `karakas_cant_return_dryad_arbor` | tested |
 | The deck's line | Moonshadow, Verdant Catacombs for Dryad Arbor, Stitcher's Supplier | `the_decks_line_moonshadow_a_fetch_for_dryad_arbor_and_stitchers_supplier` | tested |
+
+## Legacy Lands, lane B: Life from the Loam, Exploration, Carnivorous Cultivator // Enroot, Yavimaya (ENGINE.md 270.2)
+
+Constructed play's table (`CardDb::constructed`); every test in `engine/tests/cards_lands_b.rs`. (The other lanes'
+cards - Dark Depths, Thespian's Stage, Choke, Pithing Needle, Torpor Orb, Cursed Totem, The Tabernacle at Pendrell
+Vale, ... - with these: the integration's.)
+
+| Pair | Cards | Tests | Status |
+|---|---|---|---|
+| Dredge x draws | the draw step, Brainstorm (three draws, a Loam the first dredge milled), Street Wraith's cycling, Expedition Map (no draw) | `cr_702_52a_dredge_replaces_the_draw_step_draw`, `cr_702_52a_dredge_replaces_any_draw`, `cr_121_6b_each_draw_of_brainstorm_may_be_dredged_by_a_card_the_first_dredge_milled`, `cr_121_1_a_card_put_into_a_hand_is_no_draw_no_dredge` | tested |
+| Dredge x draw replacements | Hullbreacher, Quantum Riddler, both at once (616.1 order), Jace, Wielder of Mysteries (empty library) | `cr_616_1_dredge_or_an_opponents_hullbreacher`, `cr_616_1_dredge_or_quantum_riddler_first`, `cr_616_1_hullbreacher_quantum_riddler_and_dredge_on_one_draw`, `cr_121_6a_an_empty_library_draw_with_jace_is_no_dredge` | tested |
+| Dredge x draw limits | Narset, Parter of Veils, Leovold (a disallowed draw isn't dredged; a dredged one isn't counted) | `cr_121_2b_a_disallowed_draw_isnt_dredged_but_a_dredged_one_doesnt_count` | tested |
+| Dredge x miracle | Metamorphosis Fanatic (the first card drawn after a dredged draw) | `cr_702_94a_a_dredged_draw_is_not_the_first_card_drawn` | tested |
+| Dredge x replacement of the mill | an opponent's Leyline of the Void | `cr_702_52a_dredge_under_an_opponents_leyline_of_the_void` | tested |
+| Exploration x land plays | another Exploration, Fastbond, Crucible of Worlds, Crop Rotation (not a play), the other player's turn | `cr_305_2_*`, `cr_305_2b_305_3_*`, `cr_305_4_exploration_counts_plays_not_lands_put_onto_the_battlefield` | tested |
+| Yavimaya x land types | basics (still basic: Wasteland can't target them), Wasteland, Urza's Saga, Dryad Arbor (no second {G}), the other player's lands, fetch lands' searches (cards off the battlefield) | `cr_305_7_each_land_is_a_forest_in_addition`, `cr_305_6_*`, `cr_305_7_only_lands_on_the_battlefield_are_forests`, `cr_305_7_wasteland_still_sees_basics_under_yavimaya` | tested |
+| Yavimaya x Magus of the Moon | either timestamp order (613.8 dependency), the Magus leaving | `cr_613_8_yavimaya_under_magus_of_the_moon_makes_no_forest` | tested |
+| Cultivator x copies | Phyrexian Metamorph (enters prepared), Saheeli's -2 (not prepared), Mockingbird (its exceptions not on the Enroot copy) | `cr_723_3a_prepared_once_at_a_time`, `cr_707_2_being_prepared_isnt_copiable`, `cr_723_3c_the_enroot_copy_ignores_mockingbirds_exceptions` | tested |
+| Cultivator x abilities and control | Oko's +1 (an Elk, still prepared), Oko's exchange (the new controller casts Enroot) | `cr_613_1f_a_prepared_cultivator_losing_its_abilities_stays_prepared`, `cr_723_3c_only_the_controller_casts_the_enroot_copy` | tested |
+| Enroot x costs and names | Thalia's tax, Omniscience (no free cast from exile), Disruptor Flute naming Enroot | `cr_601_2f_the_enroot_copy_costs_its_mana_cost_and_increases`, `cr_201_3_disruptor_flute_may_name_enroot` | tested |
+| The deck's lines | Loam + Exploration + Wasteland, Enroot then Loam, the draw-step dredge loop | `life_from_the_loam_with_exploration_replays_two_lands`, `enroot_then_life_from_the_loam`, `the_loam_loop_over_a_turn` | tested |
+
+## The Legacy Lands deck, lane C (ENGINE.md 270.3)
+
+Constructed play's table (`CardDb::constructed`); every test in `engine/tests/cards_lands_c.rs`. (The other lanes'
+cards with these - Thespian's Stage and Dark Depths under Pithing Needle, Yavimaya with Choke, Torpor Orb and
+Carnivorous Cultivator, the Tabernacle and Marit Lage: the integration's.)
+
+| Pair | Cards | Tests | Status |
+|---|---|---|---|
+| Pithing Needle x activated abilities | Karakas (mana and not), Otawara's channel, Street Wraith's cycling, Urza's Saga, Nissa's loyalty abilities, Wasteland | `cr_602_5_pithing_needle_*`, `cr_602_1_pithing_needle_leaves_triggered_and_static_abilities`, `cr_606_3_pithing_needle_stops_loyalty_abilities`, `pithing_needle_naming_wasteland_protects_the_tabernacle` | tested |
+| Pithing Needle x names | a card without activated abilities, a token name, `PASS`; the Needle leaving (Force of Vigor) | `cr_201_3_pithing_needle_names_any_card_not_a_token_name`, `cr_611_3a_pithing_needle_gone_the_abilities_come_back` | tested |
+| Cursed Totem x creatures | Birds of Paradise, Dryad Arbor, an animated land (Nissa), a crewed Smuggler's Copter; Karakas, Skullclamp; Street Wraith and Simian Spirit Guide in hand; Thalia, Guide of Souls; Urza's Saga | `cr_602_5_cursed_totem_*`, `cr_302_1_cursed_totem_leaves_creature_cards_in_other_zones`, `cr_702_122a_cursed_totem_lets_a_vehicle_crew_then_stops_it`, `cr_603_2a_cursed_totem_leaves_static_and_triggered_abilities`, `cursed_totem_leaves_urzas_saga_and_the_tabernacle_taxes_its_construct` | tested |
+| Torpor Orb x enters triggers | Archon of Cruelty, Guide of Souls, Kappa Cannoneer, Lotus Cobra with Dryad Arbor, Phyrexian Metamorph, Orcish Bowmasters | `cr_603_6a_torpor_orb_*`, `cr_603_6b_torpor_orb_looks_at_the_permanent_as_it_entered` | tested |
+| Torpor Orb x what isn't a trigger of an entering | Walking Ballista's counters, Anointed Peacekeeper's name, City of Traitors (a land played), Staff of the Storyteller (a token created), Stitcher's Supplier dying, the Tabernacle's upkeep trigger | `cr_614_12_torpor_orb_leaves_replacement_effects_and_as_enters`, `cr_603_2_torpor_orb_leaves_other_events`, `cr_603_6c_torpor_orb_leaves_dies_triggers`, `cr_305_7_the_tabernacle_under_magus_of_the_moon_grants_nothing` | tested |
+| Torpor Orb x Show and Tell | the Orb and a creature entering at once | `cr_603_6a_torpor_orb_entering_with_a_creature_stops_its_trigger` | tested |
+| Damping Sphere x lands | Ancient Tomb, Sunken Ruins, Gaea's Cradle, Mishra's Workshop, a Forest under Nissa, two Spheres, Tinker sacrificing the Sphere | `cr_106_12b_damping_sphere_*`, `cr_601_2g_damping_sphere_*`, `cr_616_1f_damping_sphere_two_spheres_and_additional_mana` | tested |
+| Damping Sphere x spells cast | Ponder, Brainstorm, Lightning Bolt, the other player's first spell, Force of Will's alternative cost, Murktide Regent's delve, Otawara's channel | `cr_601_2f_damping_sphere_*`, `cr_702_66a_damping_sphere_delve_pays_the_increase`, `cr_602_2b_damping_sphere_doesnt_tax_an_activated_ability` | tested |
+| Choke x lands | Island, Volcanic Island, Mountain, Forest, Magus of the Moon, Force of Vigor, Nissa's untap | `cr_502_3_choke_*`, `cr_305_7_choke_reads_land_types_after_magus_of_the_moon` | tested |
+| The Tabernacle x creatures | Thalia, Guide of Souls, Lotus Cobra, Birds of Paradise, Dryad Arbor, an Urza's Saga Construct, Delver's Dragon's Rage Channeler and Murktide Regent under Choke | `cr_503_1a_the_tabernacle_*`, `cr_118_3_the_tabernacle_without_mana_the_creature_is_destroyed`, `cr_605_3a_the_tabernacle_a_creature_pays_for_itself`, `choke_and_the_tabernacle_lock_delvers_islands` | tested |
+| The Tabernacle x the rules | Karakas bouncing the source, Magus of the Moon, The Wondrous Wasp (timestamps), two Tabernacles | `cr_400_7_the_tabernacle_the_source_gone_nothing_happens`, `cr_305_7_the_tabernacle_under_magus_of_the_moon_grants_nothing`, `cr_613_7_the_tabernacle_and_losing_all_abilities_by_timestamp`, `cr_704_5j_the_tabernacle_two_grants_trigger_twice` | tested |
+
+## The Legacy Lands deck, the lanes together (ENGINE.md 270.4)
+
+Constructed play's table; every test in `engine/tests/cards_lands_int.rs`. (Lane A, 270.1, has no matrix of its own:
+its pairs are its tests' names.)
+
+| Pair | Cards | Tests | Status |
+|---|---|---|---|
+| Pithing Needle x Dark Depths, Thespian's Stage | Needle naming Dark Depths (its {3} stopped, a Stage's copy's state trigger and Marit Lage not), naming Thespian's Stage (a Stage stopped, a Stage that is a Ghost Quarter not) | `cr_602_5_pithing_needle_naming_dark_depths_stops_its_ability_not_its_state_trigger`, `cr_201_2_pithing_needle_naming_thespians_stage_reads_the_name_it_has_now` | tested |
+| Torpor Orb x Dark Depths, Cultivator | the state trigger, Marit Lage entering (Guide of Souls stopped), the Cultivator entering prepared | `cr_603_8_torpor_orb_doesnt_stop_dark_depths_state_trigger`, `cr_723_3a_torpor_orb_leaves_the_cultivator_entering_prepared` | tested |
+| Cursed Totem x Enroot | the prepared Cultivator's Enroot copy cast (a spell, not an ability) | `cr_723_3c_cursed_totem_leaves_the_enroot_copy_castable` | tested |
+| The Tabernacle x Marit Lage, Cultivator | the opponent's Tabernacle; Marit Lage indestructible, the Cultivator destroyed and its copy gone | `cr_702_12b_the_tabernacle_marit_lage_survives_the_cultivator_doesnt` | tested |
+| Yavimaya x Choke, Dark Depths, Thespian's Stage, Ghost Quarter | Islands only held; Dark Depths a Forest with {G} and its trigger; a Stage copy of Yavimaya granting after the original is destroyed | `cr_502_3_choke_and_yavimaya_only_islands_stay_tapped`, `cr_305_7_dark_depths_under_yavimaya_is_a_forest_with_its_abilities`, `cr_707_2_a_stage_copy_of_yavimaya_grants_forest_after_the_original_leaves` | tested |
+| Life from the Loam x Dark Depths, Wasteland, Bojuka Bog | returned, Dark Depths replayed with ten ice counters, the Loam dredging the next draw; Bojuka Bog exiling a Loam (no dredge) | `cr_400_7_loam_returns_dark_depths_wasteland_and_bojuka_bog_and_dredges_again`, `cr_406_2_bojuka_bog_exiles_a_loam_no_dredge` | tested |
+| Damping Sphere x Yavimaya's Forests, Ancient Tomb, Otawara | a Forest's {G} one mana (undamped), Ancient Tomb's {C}{C} damped; channel untaxed, paid by Forests | `cr_106_12b_damping_sphere_leaves_a_yavimaya_forests_one_green`, `cr_602_2b_damping_sphere_doesnt_tax_otawaras_channel_paid_by_forests` | tested |
+| Crop Rotation x Dark Depths, the Tabernacle | ten ice counters as it enters; the opponent's creature taxed | `cr_614_1c_crop_rotation_into_dark_depths_and_the_tabernacle` | tested |
+| Karakas, Ghost Quarter, Maze of Ith x Marit Lage, Stage copies | a Stage-made Marit Lage bounced (ceases to exist); a Stage copy destroyed and its controller's search; Maze of Ith on an attacking Marit Lage | `cr_111_7_karakas_bounces_a_stage_made_marit_lage`, `cr_701_23_ghost_quarter_on_a_stage_copy`, `cr_615_1a_maze_of_ith_stops_marit_lage` | tested |
+| Dredge, miracle x the encoding | the draw instruction in progress (context floats 251-252) | `the_draw_instruction_in_progress_reaches_both_players_inputs` | tested |

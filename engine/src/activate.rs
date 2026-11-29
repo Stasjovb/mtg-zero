@@ -380,7 +380,7 @@ impl Game {
                 return false;
             }
             let prod = &ad.mana().unwrap().prod;
-            return matches!(prod, crate::db::ManaProd::SacrificedLand) || !productions(self, p, prod, Some(card)).is_empty();
+            return matches!(prod, crate::db::ManaProd::SacrificedLand) || !productions(self, p, prod, Some(card), ad.cost.tap).is_empty();
         }
         let with_bending;
         let classes = if ad.cost.waterbend {
@@ -1654,7 +1654,7 @@ impl Game {
             if (k.life as crate::num::Wide) > life || (life_after > 0 && life - spent < life_after as crate::num::Wide) {
                 continue;
             }
-            if productions(self, p, &m.prod, Some(c)).is_empty() {
+            if productions(self, p, &m.prod, Some(c), ad.cost.tap).is_empty() {
                 continue;
             }
             out.push(i as u8);
@@ -1722,6 +1722,10 @@ impl Game {
     pub(crate) fn mana_now_costs(&mut self, src: Src, mut sac: Option<CardIdx>, x: u32, mut taps: Vec<CardIdx>) {
         let p = self.objs[src.card.i()].controller;
         let ad = self.src_ability(src.card, src.slot);
+        // (No mana ability returns a permanent to its owner's hand as a cost: the lowering refuses one,
+        // `lower/activated.rs` "ManaAbility.cost(counters, crew, exile or bounce)" - so the payment search's "its own
+        // mana ability first" below has the sacrifice alone to serve, ENGINE.md 254.5. Loud if that ever changes.)
+        assert!(ad.cost.bounce.is_none(), "a mana ability with a return cost: {}", self.name(src.card));
         if let Some(s) = &ad.cost.sacrifice {
             // (The payment search's "its mana ability first, then sacrificed" below: the permanent must still be one
             // the cost may sacrifice once that ability's costs are paid.)
@@ -1816,7 +1820,7 @@ impl Game {
                 // of permanents or the "additional" mana its tapping adds
                 // past the pool's u8 aborts.)
                 self.check_mana_bound(p, src.card, ad.cost.tap, prod);
-                productions(self, p, prod, Some(src.card))
+                productions(self, p, prod, Some(src.card), ad.cost.tap)
             }
         };
         // "Whenever you tap a creature for mana, add an additional {G}",
@@ -1937,8 +1941,8 @@ impl Game {
             .filter(|&(i, _)| d.latent == 0 || self.has_activated(c, i))
             .map(|(_, a)| a)
             .chain(granted.iter().map(|g| self.db.def(g.def).activated_def(crate::db::AbilitySlot::Activated(g.slot))))
-            .filter_map(|a| a.mana())
-            .flat_map(|m| productions(self, p, &m.prod, Some(c)))
+            .filter_map(|a| a.mana().map(|m| (m, a.cost.tap)))
+            .flat_map(|(m, tap)| productions(self, p, &m.prod, Some(c), tap))
             .fold(0, |m, v| (0..6).filter(|&t| v[t] > 0).fold(m, |m, t| m | (1 << t)))
     }
 
@@ -2183,7 +2187,7 @@ impl Game {
             return false;
         }
         let prod = &ad.mana().expect("a mana ability").prod;
-        matches!(prod, crate::db::ManaProd::SacrificedLand) || !productions(self, p, prod, Some(card)).is_empty()
+        matches!(prod, crate::db::ManaProd::SacrificedLand) || !productions(self, p, prod, Some(card), ad.cost.tap).is_empty()
     }
 
     /// The mana abilities `p` may activate now through `ActivateMana` (CR

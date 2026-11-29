@@ -8,6 +8,8 @@
 mod autopass_reuse;
 #[path = "bo3_episodes.rs"]
 mod bo3_episodes;
+#[path = "bo3_main_60_plus.rs"]
+mod bo3_main_60_plus;
 #[path = "bots.rs"]
 mod bots;
 #[path = "build.rs"]
@@ -16,6 +18,10 @@ mod build;
 mod constructed;
 #[path = "constructed_bo3.rs"]
 mod constructed_bo3;
+#[path = "dealt_around.rs"]
+mod dealt_around;
+#[path = "thompson_plans.rs"]
+mod thompson_plans;
 #[path = "dealt_integrated.rs"]
 mod dealt_integrated;
 #[path = "dealt_per_seat.rs"]

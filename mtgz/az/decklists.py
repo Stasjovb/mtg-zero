@@ -7,9 +7,9 @@ it; the engine's `az::constructed` reads the same file and checks the two agree)
 cards and the legacy ones of `engine/src/az/legacy_cards.txt`: Murktide Regent, Prismari Charm, the
 Legacy Doomsday deck's ten, ENGINE.md 124, ..., the Legacy Hogaak Tempo deck's seven, 220); the engine checks CR 100.2a and 100.4a (at least 60 cards, at
 most four of a card but basic lands, a sideboard of at most 15). Best-of-one plays the mains; best-of-three
-(`"format": "bo3"`, docs/ENGINE.md 120) sideboards between games: each pool is exactly the 75, every deck
-exactly 60 of it, game 1 the mains (open) and each later game's 60 hidden from the other player within the
-public 75. A metagame (`"metagame"`, docs/ENGINE.md 176: `metagame_spec`) plays every ordered pairing of a
+(`"format": "bo3"`, docs/ENGINE.md 120) sideboards between games: each pool is exactly the 75, the main any
+legal size N >= 60 (docs/ENGINE.md 272; the Lands deck's 61) and every deck N of it (one-for-one swaps), game 1 the
+mains (open) and each later game's deck hidden from the other player within the public 75. A metagame (`"metagame"`, docs/ENGINE.md 176: `metagame_spec`) plays every ordered pairing of a
 list of named 75s, each game's pairing drawn by the engine from its seed; `pair_spec` is one fixed pairing.
 
 Kept light (no torch / numpy): `json` only.
@@ -38,6 +38,9 @@ SNEAK_SHOW = 'sneak_show_8014220'
 # (12-3); https://www.mtggoldfish.com/deck/8027954. Every spec here takes it by name (`mirror_spec`, `mirror_bo3_spec`,
 # `pair_spec`, `metagame_spec(decks=META3 + (LEGACY_HOGAAK,))`); no preset plays it (a run's metagame is the user's call).
 LEGACY_HOGAAK = 'hogaak_tempo_8027954'
+# The Legacy Lands deck (ENGINE.md 270): MTGGoldfish 8027955, 61 main (as listed) + 15; by name in every spec helper
+# like the Hogaak deck; no preset plays it.
+LEGACY_LANDS = 'lands_8027955'
 
 # The three-deck Legacy metagame (docs/ENGINE.md 176): Izzet Delver, Doomsday, Sneak and Show.
 META3 = (IZZET_DELVER, LEGACY_DOOMSDAY, SNEAK_SHOW)
@@ -70,7 +73,7 @@ def names(entries):
 def mirror_bo3_spec(name=IZZET_DELVER, sideboard=None, max_turns=60, mulligans=True, game_episodes=False,
                     start_game=1, keep_deck=None, keep_known=False, dealt_decks=None):
     """The `mtg` spec of a constructed best-of-three mirror (docs/ENGINE.md 120): both seats the
-    decklist's main (exactly 60) and `sideboard` ([[count, name], ...]; None: the decklist's own 15),
+    decklist's main (at least 60, docs/ENGINE.md 272) and `sideboard` ([[count, name], ...]; None: the decklist's own),
     `"format": "bo3"` (JSON); `game_episodes`: each game its own episode, labelled by its own outcome
     (`"game_episodes": true`, ENGINE.md 121); `start_game` 2: post-sideboard games only, each match starting
     at the sideboarding before game 2 with game 1's result drawn (`"start_game": 2`, ENGINE.md 130; the
@@ -83,8 +86,7 @@ def mirror_bo3_spec(name=IZZET_DELVER, sideboard=None, max_turns=60, mulligans=T
     d = load(name)
     main = names(d['main'])
     side = names(d['sideboard'] if sideboard is None else sideboard)
-    if len(main) != 60:
-        raise ValueError(f'decklist {name}: {len(main)} maindeck cards (constructed best-of-three: exactly 60)')
+    _check_bo3(name, main, side)
     full = names(d['sideboard'])
     for card in set(side):
         if side.count(card) > full.count(card):
@@ -102,6 +104,8 @@ def mirror_bo3_spec(name=IZZET_DELVER, sideboard=None, max_turns=60, mulligans=T
         spec['dealt_decks'] = {'p': dealt_decks['p'], 'swaps': list(dealt_decks['swaps'])}
         if dealt_decks.get('per_seat'):
             spec['dealt_decks']['per_seat'] = True     # (each seat dealt on its own, ENGINE.md 168.1)
+        if 'around' in dealt_decks:
+            spec['dealt_decks']['around'] = dealt_decks['around']   # ("main" or "table", ENGINE.md 261)
     spec['decks'] = {'p0': main, 'p1': main, 'p0_sideboard': side, 'p1_sideboard': side}
     return json.dumps(spec, separators=(',', ':'))
 
@@ -126,7 +130,7 @@ def selfplay_spec(run, it):
     # the matchup model's choice table (docs/ENGINE.md 168.3; matchup_every 0: None, the run's spec)
     from .matchup import selfplay_spec as matchup_spec
     s = matchup_spec(run, it)
-    # then the dealt share of the iteration (docs/ENGINE.md 254; dealt_decks_schedule {}: None, the spec so far)
+    # then the dealt share of the iteration (docs/ENGINE.md 276; dealt_decks_schedule {}: None, the spec so far)
     from .dealt_schedule import selfplay_spec as dealt_spec
     d = dealt_spec(run, it, s)
     s = d if d is not None else s
@@ -136,9 +140,19 @@ def selfplay_spec(run, it):
     return f if f is not None else s
 
 
+def _check_bo3(name, main, side):
+    """A constructed best-of-three seat's lists (docs/ENGINE.md 120, 272): a main of at least 60 (CR 100.2a; any legal
+    size - every deck of the match keeps it) and a sideboard of at most 15 (CR 100.4a). The engine checks it too."""
+    if len(main) < 60:
+        raise ValueError(f'decklist {name}: {len(main)} maindeck cards (constructed: at least 60)')
+    if len(side) > 15:
+        raise ValueError(f'decklist {name}: {len(side)} sideboard cards (constructed: at most 15)')
+
+
 def _seat_lists(name, fmt):
     """(main, sideboard) names of decklist `name` as a seat of format `fmt` plays it: 'bo1' the main (at least 60; no
-    sideboard, as `mirror_spec`), 'bo3' the main (exactly 60) and the 75's sideboard (ENGINE.md 120)."""
+    sideboard, as `mirror_spec`), 'bo3' the main (at least 60: docs/ENGINE.md 272) and the 75's sideboard (ENGINE.md
+    120)."""
     d = load(name)
     main = names(d['main'])
     if fmt == 'bo1':
@@ -146,9 +160,9 @@ def _seat_lists(name, fmt):
             raise ValueError(f'decklist {name}: {len(main)} maindeck cards (constructed: at least 60)')
         return main, []
     if fmt == 'bo3':
-        if len(main) != 60:
-            raise ValueError(f'decklist {name}: {len(main)} maindeck cards (constructed best-of-three: exactly 60)')
-        return main, names(d['sideboard'])
+        side = names(d['sideboard'])
+        _check_bo3(name, main, side)
+        return main, side
     raise ValueError(f"format {fmt!r}: 'bo1' or 'bo3'")
 
 
@@ -166,17 +180,20 @@ def _format_keys(fmt, max_turns, mulligans, game_episodes, start_game):
 
 
 def _dealt(dealt_decks):
-    """The spec's `"dealt_decks"` of {'p', 'swaps', 'per_seat'?} (docs/ENGINE.md 154, 168.1)."""
+    """The spec's `"dealt_decks"` of {'p', 'swaps', 'per_seat'?, 'around'?} (docs/ENGINE.md 154, 168.1; 'around':
+    "main" - the default, the key left out when not given - or "table", docs/ENGINE.md 261)."""
     out = {'p': dealt_decks['p'], 'swaps': list(dealt_decks['swaps'])}
     if dealt_decks.get('per_seat'):
         out['per_seat'] = True
+    if 'around' in dealt_decks:
+        out['around'] = dealt_decks['around']
     return out
 
 
 def pair_spec(p0, p1, fmt='bo1', max_turns=60, mulligans=True, game_episodes=False, start_game=1, dealt_decks=None):
     """The `mtg` spec of one fixed pairing (docs/ENGINE.md 176's evaluation cells): seat 0 plays decklist `p0`, seat 1
     `p1` (names of data/decks/; the same name is that deck's mirror). `fmt` 'bo1': the mains, no sideboards (as
-    `mirror_spec`); 'bo3': constructed best-of-three, each seat's main (exactly 60) and its 75's sideboard
+    `mirror_spec`); 'bo3': constructed best-of-three, each seat's main (at least 60, ENGINE.md 272) and its 75's sideboard
     (`game_episodes`, `start_game` as `mirror_bo3_spec`; the engine refuses `start_game` 2 for two different 75s,
     ENGINE.md 147.4); `dealt_decks` as `metagame_spec`'s. Its games are exactly the metagame spec's games of that pairing
     (`metagame_spec`: the engine's `Metagame::pair_json`). JSON."""

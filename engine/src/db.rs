@@ -240,9 +240,13 @@ pub enum Mod {
     /// end of turn (CR 613.1b); as the effect ends, control returns
     /// (`Game::end_turn_effects`; EoE lane D). No characteristic changes.
     ControlFrom(u8),
-    /// Combat damage it would deal is prevented (CR 615.1a; "prevent all
-    /// combat damage that would be dealt this turn" on every creature, a
-    /// rules effect; EoE lane D).
+    /// Combat damage that would be dealt to it and dealt by it is prevented
+    /// (CR 615.1a): Maze of Ith's "prevent all combat damage that would be
+    /// dealt to and dealt by that creature this turn" on one object
+    /// (ENGINE.md 270.1), and "prevent all combat damage that would be
+    /// dealt this turn" on every creature, a rules effect (EoE lane D: all
+    /// combat damage is dealt by creatures, CR 510.1, so on every creature
+    /// "to and by" prevents what "by" alone does).
     PreventCombatDamage,
     /// "It attacks that player this combat if able" (the effect
     /// controller's opponent, 2 players: never one of their planeswalkers;
@@ -724,6 +728,14 @@ pub enum EventKind {
     /// at its end: `Game::gy_arrivals`). Subjects: the graveyard's owner, the
     /// card (as it is there).
     PutIntoGraveyard,
+    /// Never emitted: the trigger is a state-triggered ability (CR 603.8:
+    /// "when <the game state matches a condition>"), its condition the
+    /// predicate (`TrigPred::Source`: its source matches a filter; Dark
+    /// Depths' "when Dark Depths has no ice counters on it"). It triggers
+    /// whenever the condition holds and it hasn't triggered already and
+    /// left the stack since (`Game::check_state_triggers`; ENGINE.md
+    /// 270.1).
+    State,
 }
 
 /// When a delayed triggered ability triggers (CR 603.7).
@@ -785,7 +797,7 @@ impl EventKind {
             E::AttackersUnblocked => (&[Slot::Player], &[Slot::Defender]),
             E::DealsCombatDamage | E::DealsCombatDamageToCreature => (&[Slot::Source], &[Slot::Target]),
             E::CardDiscarded | E::LeavesGraveyard | E::PutIntoGraveyard => (&[Slot::Player], &[Slot::Card]),
-            E::Delayed => (&[], &[]),
+            E::Delayed | E::State => (&[], &[]),
             E::IsCast => (&[Slot::Spell], &[Slot::Controller]),
             E::BecomesTarget => (&[Slot::Target, Slot::TargetSpell], &[Slot::Controller]),
             E::PlaysLand => (&[Slot::Land, Slot::Obj], &[Slot::Controller, Slot::Player]),
@@ -2006,8 +2018,14 @@ pub struct CardDef {
     /// The printing facts lane B of the Legacy Doomsday deck adds (ENGINE.md
     /// 124.2).
     pub dd_b: crate::doomsday_b::DdBDef,
+    /// The printing facts lane B of the Legacy Lands cards adds (ENGINE.md
+    /// 270.2): dredge.
+    pub lands_b: crate::lands_b::LandsBDef,
     /// The printing facts of the Legacy Sneak and Show cards (ENGINE.md 123).
     pub sns: crate::sneak_show::SnsDef,
+    /// The printing facts of the Legacy Lands cards of lane C (ENGINE.md
+    /// 270.3).
+    pub lc: crate::lands_c::LcDef,
     /// "Nonbasic lands are Mountains" (CR 305.7, 613.1d: Magus of the Moon;
     /// `Game::moon_on`, ENGINE.md 99.12).
     pub nonbasic_lands_are_mountains: bool,
@@ -2245,6 +2263,8 @@ pub struct CardDb {
     /// control this turn (`CardDef::etb_counter_per_land_entered`): the game
     /// keeps the count (`Game::lands_entered`).
     pub(crate) watch_lands_entered: bool,
+    /// Some card of the table has dredge (CR 702.52; `Game::dredgers`).
+    pub(crate) dredge: bool,
     /// The intrinsic mana abilities of the basic land types (CR 305.6:
     /// "{T}: Add <its mana>"), (the subtype, a definition holding the
     /// ability), when a card of the table gives a basic land type
@@ -2254,6 +2274,10 @@ pub struct CardDb {
     /// (`EoeW2::EventObjControllerGainsSource`): the game keeps it
     /// (`Game::lki_toughness`; ENGINE.md 99.12).
     pub(crate) watch_lki_controller: bool,
+    /// A definition of the table has a state-triggered ability (CR 603.8,
+    /// `EventKind::State`: Dark Depths and the definitions copying it): the
+    /// game checks them (`Game::check_state_triggers`; ENGINE.md 270.1).
+    pub(crate) state_triggers: bool,
     /// The table's positional graveyard readers (R17, ENGINE.md 125), found
     /// by the build's check over the final definitions and kept here: every
     /// v7 row reads them (`lower::graveyard_order::readers`), which a cache
@@ -2267,6 +2291,9 @@ pub struct CardDb {
     /// (ENGINE.md 147.11). `refresh_mana_bounds` computes them.
     pub(crate) mana_fixed_max: u32,
     pub(crate) tap_bonus_max: u32,
+    /// Which of the Legacy Lands lane C rules the table has (ENGINE.md
+    /// 270.3).
+    pub(crate) lc: crate::lands_c::LcDb,
 }
 
 /// `CardDb::merged_cost`'s route for granted retrace (CR 702.81a).
@@ -2522,6 +2549,7 @@ impl CardDb {
         db.land_subtypes = crate::eoe_w2::LAND_TYPES.iter().filter_map(|n| db.subtype_id(n)).collect();
         db.mountain = db.subtype_id("Mountain");
         db.watch_lands_entered = db.defs.iter().any(|d| d.etb_counter_per_land_entered);
+        db.dredge = db.defs.iter().any(|d| d.lands_b.dredge > 0);
         db.watch_lki_controller = db.defs.iter().any(crate::eoe_w2::reads_lki_controller);
         if db.defs.iter().any(|d| d.gives_basic_land_type) {
             for (name, t) in [("Plains", crate::mana::W), ("Island", crate::mana::U), ("Swamp", crate::mana::B), ("Mountain", crate::mana::R), ("Forest", crate::mana::G)] {
@@ -2533,6 +2561,8 @@ impl CardDb {
         }
         db.w6 = crate::eoe_w6::W6Db::of(&db.defs);
         db.w6.kept = kept;
+        db.state_triggers = db.defs.iter().any(|d| d.trig_mask & (1u64 << EventKind::State as u32) != 0);
+        db.lc = crate::lands_c::LcDb::of(&db.defs);
         // R17 (ENGINE.md 125): no card reads a graveyard order the layout leaves out; the
         // readers it can encode are the table's (ENGINE.md 145).
         db.gy_readers = crate::lower::graveyard_order::check_table(&db);

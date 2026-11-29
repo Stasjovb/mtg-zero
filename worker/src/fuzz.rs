@@ -28,8 +28,8 @@ pub struct MtgFuzz;
 /// The engine's `FUZZ_POOL` values (engine::fuzz::games `pool_mode`), and those whose matches loop plays
 /// nothing (`matches_skipped`: constructed play's pools but the Delver mirror's - its matches are constructed
 /// best-of-three, ENGINE.md 120 -, EoE, sealed).
-const POOLS: &[&str] = &["interactions", "exponential", "drafted", "delver", "eoe", "sealed", "dd_a", "dd_b", "dd_c", "doomsday", "sneak_show", "sns", "hogaak_a", "hogaak_b", "hogaak_c", "hogaak", "names", "delver_sb", "cross", "delver_dealt", "delver_dealt2", "meta", "meta_wheel", "meta_pair"];
-const GAMES_ONLY: &[&str] = &["eoe", "sealed", "dd_a", "dd_b", "dd_c", "doomsday", "sneak_show", "sns", "hogaak_a", "hogaak_b", "hogaak_c", "names", "delver_sb", "meta_wheel"];
+const POOLS: &[&str] = &["interactions", "exponential", "drafted", "delver", "eoe", "sealed", "dd_a", "dd_b", "dd_c", "doomsday", "sneak_show", "sns", "hogaak_a", "hogaak_b", "hogaak_c", "lands_a", "lands_b", "lands_c", "hogaak", "names", "delver_sb", "cross", "delver_dealt", "delver_dealt2", "meta", "meta_wheel", "meta_pair", "endurance", "lands"];
+const GAMES_ONLY: &[&str] = &["eoe", "sealed", "dd_a", "dd_b", "dd_c", "doomsday", "sneak_show", "sns", "hogaak_a", "hogaak_b", "hogaak_c", "lands_a", "lands_b", "lands_c", "names", "delver_sb", "meta_wheel", "endurance"];
 /// The pools whose games the engine also plays with hidden decklists (`FUZZ_HIDDEN_DECKS=1`: the default
 /// decks and these, engine::fuzz::games docs).
 const HIDDEN_POOLS: &[&str] = &["eoe", "sealed", "names"];
@@ -96,9 +96,9 @@ fn check_env(kind: &str, env: &[(String, String)]) -> Result<(), String> {
     if get("FUZZ_BEST_SHARE").is_some() && pool != Some("sealed") {
         return Err("FUZZ_BEST_SHARE: needs FUZZ_POOL=sealed".into());
     }
-    if kind == "matches" && get("FUZZ_DECK_TILT").is_some() && !matches!(pool, Some("delver" | "delver_dealt" | "delver_dealt2" | "cross" | "meta" | "hogaak" | "meta_pair")) {
+    if kind == "matches" && get("FUZZ_DECK_TILT").is_some() && !matches!(pool, Some("delver" | "delver_dealt" | "delver_dealt2" | "cross" | "meta" | "hogaak" | "lands" | "meta_pair")) {
         // (the constructed best-of-three's deck-tilted worlds read it; ENGINE.md 120, 148, 154, 220.4)
-        return Err("FUZZ_DECK_TILT in a matches mode: needs FUZZ_POOL=delver, delver_dealt, delver_dealt2, cross, meta, hogaak or meta_pair (constructed best-of-three)".into());
+        return Err("FUZZ_DECK_TILT in a matches mode: needs FUZZ_POOL=delver, delver_dealt, delver_dealt2, cross, meta, hogaak, lands or meta_pair (constructed best-of-three)".into());
     }
     if get("FUZZ_DECK_CHOICE").is_some() && pool != Some("sealed") {
         return Err("FUZZ_DECK_CHOICE: needs FUZZ_POOL=sealed and FUZZ_HIDDEN_DECKS=1".into());
@@ -212,7 +212,7 @@ impl FuzzGame for MtgFuzz {
                 why.push(format!("{k}: {what}"));
             }
         }
-        if plan.kind == "matches" && matches!(pool, Some("delver" | "delver_dealt" | "delver_dealt2" | "cross" | "meta" | "hogaak" | "meta_pair")) && get("FUZZ_DECK_TILT").is_none() {
+        if plan.kind == "matches" && matches!(pool, Some("delver" | "delver_dealt" | "delver_dealt2" | "cross" | "meta" | "hogaak" | "lands" | "meta_pair")) && get("FUZZ_DECK_TILT").is_none() {
             why.push(format!("FUZZ_POOL={}: a constructed best-of-three's matches check deck-tilted worlds (tilt_decks' ln / exp)", pool.unwrap_or("")));
         }
         (!why.is_empty()).then(|| why.join("; "))

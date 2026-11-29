@@ -34,10 +34,16 @@ construction: z(B, A) = -z(A, B) with the context mirrored, so P(A beats B) + P(
 (A = seat 0) is the whole likelihood. Results only - no distillation from the network's value (the value head judges a
 60 before the game barely better than play / draw: hub note value_pregame_check/report.md).
 
-**Its data.** Every finished self-play game of the run's own processes (the best-of-three game log, docs/ENGINE.md
-168.2: `<run>/games/games-<pid>.jsonl`, one line a game with both 60s, the starter, the score, the dealt flags and the
-result). Dealt seats (p 0.85 per seat in pb3) give the unconfounded signal: their 60s are drawn at random. Remote
-self-play (the Mac, the farm) does not log: their games are not in the data (a share of the games, the same spec).
+**Its data** (docs/ENGINE.md 273, `load_games`). Every finished self-play game of the window, as the best-of-three game
+log's lines (docs/ENGINE.md 168.2: one line a game with both 60s, the starter, the score, the dealt flags and the
+result). Dealt seats (p 0.85 per seat in pb3) give the unconfounded signal: their 60s are drawn at random. The source
+(`data_source`): the run's own game log (`<run>/games/games-<pid>.jsonl`: its local self-play only) when it covers the
+window - no records there, or records of local self-play only -, else the run's game records (zero-core
+`game_records`: every game the quota accepted, local, a remote host's and the farm's), each match replayed on this
+checkout's engine into exactly the lines the log would hold (mtgz.az.bo3_records); records another engine played (an
+earlier pin) are left out, counted and said. A version records its data (`data`: the source, the games per source, what
+was left out) and whether it is STARVED (fewer games than `MIN_GAMES_PER_ITER` (500) times its window's iterations);
+the run log says both loudly, and the stew's sideboarding health alerts on them (mtgz.stew.sbhealth).
 
 **The rolling retrain** (run setting `matchup_every` N > 0; `mtgz.sealed.rolling`'s design): at the start of iteration
 it, when b = it - 1 is a multiple of N, at least `matchup_min_window` iterations of the run's logged games exist and no
@@ -64,6 +70,29 @@ beats play / draw on its held-out games by `matchup_table_min_gain` nats. (These
 proposed, pending the user's approval: docs/ENGINE.md 168.6.) The table goes into the self-play spec (`"sideboard_table"`); every seat of the 75 that
 is not dealt sideboards to its context's 60 by teacher decisions, recorded as policy targets (zero-core docs/search.md
 3.19): the network's prior learns the table's choice.
+
+**Dealt around the table** (docs/ENGINE.md 261, the spec's `dealt_decks.around` `"table"`): a dealt seat's 60 is then
+dealt with its swaps counted from the 60 ITS OWN table picks for the deal's context (the main for a deck without a
+table), so the belief about a dealt opponent (`opp_dealt` 1) is exactly that: base = the opponent deck's choice in the
+version's own tables for its context - the same game, the other sideboarding position (it sideboards first exactly
+when the decider does not), the opposite lead, and its own `opp_dealt` 0 (the decider, choosing, is not dealt) -, then
+uniform over the swap counts of the range from it, then uniform over the 60s with that count (`sample_around`). Those
+contexts depend only on the tables' `opp_dealt` 0 contexts, so the job solves every deck's `opp_dealt` 0 contexts
+first, then its `opp_dealt` 1 contexts against the worlds around the other deck's (`choice_table` and
+`pair_choice_tables` with `around` "table"). `"around": "main"` (the default) is unchanged.
+
+**Thompson-sampled plans** (docs/ENGINE.md 274, run setting `matchup_explore` e > 0; default 0: off, every version as
+before). The guarded climb above keeps the table at the main until a swap clears `matchup_swap_z` standard errors - and
+a plan the table seats never play never gets the evidence to clear it. With e > 0 each version's table also carries the
+plan of every bootstrap member (`"explore": {"share": e, "members": [choices, ...]}`): member k's 24 contexts' 60s by
+the same climb on member k's model alone with no guard (`confident_climb` with z 0 over `Objective.member(k)`: the plain
+argmax climb of one posterior sample), against the same worlds as the table's own. In self-play each seat of the table
+draws its plan for the match from the match's seed (the engine: a member with probability e, uniform over the members;
+else the table's own) and plays it by teacher decisions: Thompson sampling over the bootstrap posterior, so a plan that
+a share of the members prefers is played in about that share of the explored matches. Its teacher target is the plan
+played. A dealt seat's base (`"around": "table"`) stays the table's OWN choice - the engine's rule (the base is public,
+the draw is the seat's hidden policy) - so the dealt-opponent belief here is unchanged and exact. Each member's climb
+draws no random number: e > 0 leaves the table's own choices exactly what e = 0 computes.
 
 Commands:
 
@@ -101,7 +130,14 @@ SETTINGS = {
     'matchup_swap_z': 2.0,        # the table moves from the main one card at a time, only by swaps whose bootstrap gain
                                   # exceeds this many standard errors (0: the model's plain argmax climb)
     'matchup_members': 20,        # the published ensemble's bootstrap fits (the swaps' standard errors come from them)
+    # Thompson-sampled plans (docs/ENGINE.md 274): e > 0 - each table also carries every bootstrap member's plain argmax
+    # plan, and each table seat plays a member's plan (uniform) in a share e of its matches; 0: off
+    'matchup_explore': 0.0,
 }
+# a version fitted on fewer games than this times its window's iterations is STARVED: published, and said loudly (the run
+# log, its record, sb-health; docs/ENGINE.md 273). A constant, not a run setting: a setting is one the farm's worker must
+# know (its setting classes), a release for a threshold the worker never reads.
+MIN_GAMES_PER_ITER = 500
 DIMS = (0, 2)
 L2_W = (1e-3, 3e-3, 1e-2, 3e-2, 0.1, 0.3, 1.0)   # (strong L2 shrinks every copy's w to 0: the main's 60)
 L2_INTER = (1e-3, 3e-3)
@@ -151,11 +187,28 @@ def iteration_times(run):
     return sorted(out)
 
 
-def load_games(run, lo=None, hi=None, selfplay=True):
+def game_line(x, specs, where, selfplay=True):
+    """One best-of-three game log line (the run's log, or a record's replay: mtgz.az.bo3_records) -> the game to keep,
+    or None: a spec line (taken into `specs`), another kind, an aborted game, a game of a spec that does not deal (with
+    `selfplay`: the run's evaluation spec never deals)."""
+    if x.get('kind') == 'bo3-spec':
+        specs[x['spec']] = x
+        return None
+    if x.get('kind') != 'bo3':
+        return None
+    sp = specs.get(x['spec'])
+    if sp is None:
+        raise ValueError(f'{where}: a game of spec {x["spec"]} before its spec line')
+    if x.get('result') is None or (selfplay and not sp.get('dealt_decks')):
+        return None
+    return x
+
+
+def log_games(run, lo=None, hi=None, selfplay=True):
     """The best-of-three game log's finished games of `run` (a run directory, or a directory of .jsonl files) ->
     (games, spec lines by key). Each game gets 'iter' (the first metrics line at or after its time; None for an
     iteration in progress, or no metrics). `selfplay`: only games of a self-play spec (one with dealt decks; the run's
-    evaluation spec never deals). Aborted games are left out."""
+    evaluation spec never deals). Aborted games are left out. Local self-play only (the run's own process logs)."""
     import bisect
     d = os.path.join(run, 'games')
     files = sorted(glob.glob(os.path.join(d if os.path.isdir(d) else run, '*.jsonl')))
@@ -167,16 +220,8 @@ def load_games(run, lo=None, hi=None, selfplay=True):
             for n, line in enumerate(f, 1):
                 if not line.endswith('\n') or not line.strip():
                     continue                       # (a line being written)
-                x = json.loads(line)
-                if x.get('kind') == 'bo3-spec':
-                    specs[x['spec']] = x
-                    continue
-                if x.get('kind') != 'bo3':
-                    continue
-                sp = specs.get(x['spec'])
-                if sp is None:
-                    raise ValueError(f'{path}:{n}: a game of spec {x["spec"]} before its spec line')
-                if x.get('result') is None or (selfplay and not sp.get('dealt_decks')):
+                x = game_line(json.loads(line), specs, f'{path}:{n}', selfplay)
+                if x is None:
                     continue
                 i = bisect.bisect_left(tt, x['time'])
                 x['iter'] = times[i][1] if i < len(times) else None
@@ -186,6 +231,128 @@ def load_games(run, lo=None, hi=None, selfplay=True):
                     continue
                 games.append(x)
     return games, specs
+
+
+def record_iterations(run, lo=None, hi=None):
+    """The iterations lo..hi with complete game records (zero-core `game_records`: records/iter_NNNN/DONE.json)."""
+    from zero import gamerec as GR
+    if not os.path.isdir(os.path.join(run, GR.DIR)):
+        return []
+    return [it for it in GR.done_iterations(run) if (lo is None or it >= lo) and (hi is None or it <= hi)]
+
+
+def data_source(run, lo=None, hi=None):
+    """The source rule (docs/ENGINE.md 273) -> ('log' | 'records', why). The game log when it covers the window - no
+    iteration of it has game records, or every one that has them accepted local self-play only (DONE.json's sources:
+    'local'; the log holds those games: pb3 and any local-only run publish the versions they always did) -; the game
+    records otherwise (an iteration with a remote host's or the farm's games: the log misses them)."""
+    from zero import gamerec as GR
+    its = record_iterations(run, lo, hi)
+    if not its:
+        return 'log', 'no game records in the window'
+    off = [it for it in its if set((GR.read_done(run, it) or {}).get('by_source') or {}) - {'local'}]
+    if not off:
+        return 'log', f'the game log covers the window: its {len(its)} iterations of records are local self-play only'
+    return 'records', (f'{len(off)} of the window\'s {len(its)} iterations of records hold games played off this '
+                       f'machine (remote or farm self-play: not in the game log)')
+
+
+def _ranges(its):
+    out = []
+    for i in sorted(its):
+        if out and out[-1][1] == i - 1:
+            out[-1][1] = i
+        else:
+            out.append([i, i])
+    return ', '.join(f'{a}' if a == b else f'{a}-{b}' for a, b in out) or 'none'
+
+
+def load_games(run, lo=None, hi=None, selfplay=True, source='auto', jobs=1, cache=None, info=None, log=None):
+    """The run's finished self-play games of iterations lo..hi -> (games, spec lines by key), from the source
+    `data_source` picks ('auto'), or 'log' / 'records' (docs/ENGINE.md 273). The game log: `log_games`. The records:
+    every iteration of the window with records replayed (mtgz.az.bo3_records: each game the dict the log holds, 'iter'
+    its record's accepting iteration, 'time' the record's), an iteration whose records another engine played EXCLUDED
+    and counted (never replayed on this one), an iteration of the window without records from the game log (its local
+    games). `info` (a dict): receives what was read - the source and why, the games per source, the excluded
+    iterations with their matches and games and why, the accepted games without a record, the replay's seconds."""
+    if info is None:
+        info = {}
+    if source == 'auto':
+        source, why = data_source(run, lo, hi)
+    else:
+        why = f'source {source} asked'
+    info.update(source=source, why=why)
+    if source == 'log':
+        games, specs = log_games(run, lo, hi, selfplay)
+        info.update(games=len(games), games_log=len(games), games_records=0, excluded=[], excluded_games=0)
+        return games, specs
+    if source != 'records':
+        raise ValueError(f'source {source!r}: auto, log or records')
+    from mtgz.az import bo3_records as BR
+    its = record_iterations(run, lo, hi)
+    t0 = time.time()
+    got = BR.games_of(run, its, jobs=jobs, cache=cache, log=log)
+    specs, games = {}, []
+    excluded, missing, used = [], {}, []
+    for it in its:
+        o = got[it]
+        if o.get('missing'):
+            missing[str(it)] = o['missing']
+        if 'excluded' in o:
+            excluded.append(dict(o['excluded'], iteration=it, matches=o['matches'], games=o['games']))
+            continue
+        used.append(it)
+        for m in o['lines']:
+            for k, x in enumerate(m['lines']):
+                g = game_line(x, specs, f'iteration {it} source {m["src"]} match {m["gid"]} line {k + 1}', selfplay)
+                if g is not None:
+                    games.append(dict(g, iter=it, time=m['t']))
+    n_rec = len(games)
+    # (the window's iterations without records: their logged - local - games)
+    rest = []
+    if lo is not None and hi is not None:
+        have = set(its)
+        if any(i not in have for i in range(lo, hi + 1)):
+            lg, ls = log_games(run, lo, hi, selfplay)
+            rest = [g for g in lg if g['iter'] not in have]
+            for k in {g['spec'] for g in rest}:
+                if k in specs and specs[k] != ls[k]:
+                    raise ValueError(f'spec {k}: the game log\'s spec line differs from the records\' replay')
+                specs[k] = ls[k]
+    games += rest
+    groups = {}
+    for e in excluded:
+        k = (e['why'], e['engine'], e['commit'])
+        gr = groups.setdefault(k, {'why': e['why'], 'engine': e['engine'], 'commit': e['commit'], 'hint': e.get('hint'),
+                                   'iterations': [], 'matches': 0, 'games': 0})
+        gr['iterations'].append(e['iteration'])
+        gr['matches'] += e['matches']
+        gr['games'] += e['games']
+    info.update(games=len(games), games_records=n_rec, games_log=len(rest),
+                records_iterations=_ranges(used), log_iterations=_ranges({g['iter'] for g in rest}),
+                matches=sum(len(got[i]['lines']) for i in used),
+                cached_iterations=sum(1 for i in used if got[i].get('cached')),
+                excluded=[dict(g, iterations=_ranges(g['iterations'])) for g in groups.values()],
+                excluded_games=sum(g['games'] for g in groups.values()),
+                missing=missing, seconds=round(time.time() - t0, 1))
+    return games, specs
+
+
+def data_note(info):
+    """`load_games`'s info -> one line for the job's log and the version's report."""
+    s = f'{info.get("games")} games from the {info.get("source")} ({info.get("why")})'
+    if info.get('source') == 'records':
+        s += (f': {info["games_records"]} replayed from the records of iterations {info["records_iterations"]} '
+              f'({info["matches"]} matches, {info["cached_iterations"]} iterations cached, {info["seconds"]} s)')
+        if info.get('games_log'):
+            s += f', {info["games_log"]} from the game log of iterations {info["log_iterations"]} (no records)'
+    for e in info.get('excluded') or []:
+        s += (f'; LEFT OUT {e["games"]} games ({e["matches"]} matches) of iterations {e["iterations"]}: their records '
+              f'were played by engine {e["engine"]} (mtg-zero {(e["commit"] or "?")[:12]}; {e["why"]}), which this '
+              f'checkout cannot replay')
+    if info.get('missing'):
+        s += f'; accepted games without a record: {info["missing"]}'
+    return s
 
 
 def the_75(specs, games):
@@ -427,6 +594,31 @@ def contexts():
     return [(g, f, l, o) for g in (2, 3) for f in (0, 1) for l in (-1, 0, 1) for o in (0, 1)]
 
 
+def dealt_around(spec):
+    """The spec's `dealt_decks.around` (docs/ENGINE.md 261): 'main' (also without the key or without dealt decks) or
+    'table'; any other value raises (the engine refuses it too)."""
+    sp = json.loads(spec) if isinstance(spec, str) else spec
+    a = (sp.get('dealt_decks') or {}).get('around', 'main')
+    if a not in ('main', 'table'):
+        raise ValueError(f'dealt_decks.around {a!r}: "main" or "table" (docs/ENGINE.md 261)')
+    return a
+
+
+def opponent_context(game, first, lead):
+    """The context of a dealt opponent's deal when the decider is at (game, first, lead) with the opponent dealt
+    (docs/ENGINE.md 261): the same game, the other sideboarding position, the opposite lead, its own opp_dealt 0 (the
+    decider chooses: it is not dealt)."""
+    return (game, 1 - first, -lead, 0)
+
+
+def sample_around(copies, base, main, lo, hi, n, rng):
+    """n worlds of a dealt opponent's 60 around `base` (docs/ENGINE.md 261: the engine's `ConstructedPrior::dealt` with
+    `base` as its main - uniform over the swap counts lo..hi counted from `base`, then uniform over the 60s with that
+    count; exact, `sample_prior`) as copies minus the registered `main` -> (n x E) floats."""
+    import numpy as np
+    return (sample_prior(copies, list(base), lo, hi, n, rng) - np.asarray(main, dtype=np.float64)).astype(np.float64)
+
+
 class Objective:
     """F(A) for one context: the members' mean over the worlds B of sigmoid(z(A, B)); the decider sideboarding first
     takes the better of play and draw, second the worse (module docs)."""
@@ -466,6 +658,13 @@ class Objective:
     def __call__(self, dA):
         """F of candidates dA (k x E) -> (k,): the members' mean."""
         return self.per_member(dA).mean(axis=0)
+
+    def member(self, k):
+        """The objective of bootstrap member k alone (docs/ENGINE.md 274: its plain argmax climb), on the same worlds."""
+        import copy
+        o = copy.copy(self)
+        o.parts = [self.parts[k]]
+        return o
 
 
 def strength_optimum(members, copies, main):
@@ -522,19 +721,53 @@ def confident_climb(F, copies, main, z=2.0):
     return [int(x) for x in c], float(cur.mean()), swaps
 
 
-def choice_table(members, names, copies, main, dealt_swaps, version, worlds=8000, seed=0, log=print, z=2.0):
-    """The 24 contexts' best 60s (module docs) -> (the spec's "sideboard_table", per-context detail)."""
+def member_plans(F, copies, main, n):
+    """Each bootstrap member's plain argmax climb from the main on objective F (docs/ENGINE.md 274: `confident_climb`
+    with z 0 over `F.member(k)`) -> [counts] per member. Draws no random number."""
+    return [confident_climb(F.member(k), copies, main, 0.0)[0] for k in range(n)]
+
+
+def explore_of(share, plans):
+    """A table's `"explore"` (docs/ENGINE.md 274) from {context: [member k's counts]} -> {"share", "members": [choices]}."""
+    n = len(next(iter(plans.values())))
+    return {'share': float(share),
+            'members': [[[g, f, l, o, plans[(g, f, l, o)][k]] for (g, f, l, o) in contexts()] for k in range(n)]}
+
+
+def choice_table(members, names, copies, main, dealt_swaps, version, worlds=8000, seed=0, log=print, z=2.0,
+                 around='main', explore=0.0):
+    """The 24 contexts' best 60s (module docs) -> (the spec's "sideboard_table", per-context detail). `around` 'table'
+    (docs/ENGINE.md 261): a dealt opponent's worlds around this table's own choice for its context (`sample_around`),
+    the opp_dealt 0 contexts solved first. `explore` e > 0 (docs/ENGINE.md 274): the table also carries every member's
+    plain argmax plan (`member_plans`, the same worlds), `"explore": {"share": e, "members"}`."""
     import numpy as np
     rng = np.random.default_rng(seed)
     S = sum(copies) - sum(main)
     m = np.asarray(main, dtype=np.float64)
-    beliefs = {0: sample_prior(copies, main, 0, S, worlds, rng) - m,
-               1: sample_prior(copies, main, dealt_swaps[0], dealt_swaps[1], worlds, rng) - m}
-    choices, detail = [], []
+    if around == 'table':
+        beliefs = {0: sample_prior(copies, main, 0, S, worlds, rng) - m}
+        order = [c for c in contexts() if c[3] == 0] + [c for c in contexts() if c[3] == 1]
+    else:
+        beliefs = {0: sample_prior(copies, main, 0, S, worlds, rng) - m,
+                   1: sample_prior(copies, main, dealt_swaps[0], dealt_swaps[1], worlds, rng) - m}
+        order = contexts()
+    solved, by_base = {}, {}
     strong = strength_optimum(members, copies, main)        # (the strength term's exact argmax, unguarded: reported)
-    for (g, f, l, o) in contexts():
-        F = Objective(members, beliefs[o].astype(np.float64), g, f, l, o)
+    for (g, f, l, o) in order:
+        if around == 'table' and o == 1:
+            base = tuple(solved[opponent_context(g, f, l)][0])
+            if base not in by_base:
+                by_base[base] = sample_around(copies, base, main, dealt_swaps[0], dealt_swaps[1], worlds, rng)
+            B = by_base[base]
+        else:
+            B = beliefs[o].astype(np.float64)
+        F = Objective(members, B, g, f, l, o)
         c, fv, sw = confident_climb(F, copies, main, z)
+        solved[(g, f, l, o)] = (c, fv, sw, F)
+    plans = {ctx: member_plans(v[3], copies, main, len(members)) for ctx, v in solved.items()} if explore > 0 else None
+    choices, detail = [], []
+    for (g, f, l, o) in contexts():
+        c, fv, sw, F = solved[(g, f, l, o)]
         choices.append([g, f, l, o, c])
         detail.append({'context': [g, f, l, o], 'deck': c, 'F': fv, 'F_main': float(F((np.asarray(main) - m)[None, :])[0]),
                        'swaps': [{'out': names[a], 'in': names[b], 'gain': gm, 'se': gs} for a, b, gm, gs in sw],
@@ -544,6 +777,8 @@ def choice_table(members, names, copies, main, dealt_swaps, version, worlds=8000
         log(f'# context game {g} first {f} lead {l} opp_dealt {o}: F {fv:.4f} (main {detail[-1]["F_main"]:.4f}) '
             f'in {detail[-1]["in"]} out {detail[-1]["out"]}')
     table = {'version': version, 'list': [[n, k] for n, k in zip(names, copies)], 'choices': choices}
+    if plans is not None:
+        table['explore'] = explore_of(explore, plans)
     return table, detail
 
 
@@ -836,12 +1071,23 @@ class PairObjective:
     def __call__(self, d):
         return self.per_member(d).mean(axis=0)
 
+    def member(self, k):
+        """Bootstrap member k alone (docs/ENGINE.md 274), on the same worlds."""
+        import copy
+        o = copy.copy(self)
+        o.parts = [self.parts[k]]
+        return o
 
-def pair_choice_tables(members, P, dealt_swaps, version, worlds=8000, seed=0, log=print, z=2.0):
+
+def pair_choice_tables(members, P, dealt_swaps, version, worlds=8000, seed=0, log=print, z=2.0, around='main',
+                       explore=0.0):
     """Two different 75s (docs/ENGINE.md 240.3): one choice table PER DECK - each deck's 24 contexts' 60s by the same
     guarded climb (`confident_climb`, `z`) against the other deck's constructed prior (its full swap range; the spec's
     dealt range for a dealt opponent) -> ([C's table, D's table] - each the spec's {"version", "list", "choices"} of
-    its own 75 -, {deck name: per-context detail})."""
+    its own 75 -, {deck name: per-context detail}). `around` 'table' (docs/ENGINE.md 261): a dealt opponent's worlds
+    around the other deck's own choice in these tables for its context (`sample_around`), every deck's opp_dealt 0
+    contexts solved first. `explore` e > 0 (docs/ENGINE.md 274): each table also carries every member's plain argmax plan
+    for its deck (`member_plans`, the same worlds)."""
     import numpy as np
     rng = np.random.default_rng(seed)
     decks = P.decks
@@ -855,8 +1101,33 @@ def pair_choice_tables(members, P, dealt_swaps, version, worlds=8000, seed=0, lo
     for k in (1, 0):
         d, names, copies, main, S = info[k]
         m = np.asarray(main, dtype=np.float64)
-        beliefs[k] = {0: sample_prior(copies, main, 0, S, worlds, rng) - m,
-                      1: sample_prior(copies, main, dealt_swaps[0], dealt_swaps[1], worlds, rng) - m}
+        if around == 'table':
+            beliefs[k] = {0: sample_prior(copies, main, 0, S, worlds, rng) - m}
+        else:
+            beliefs[k] = {0: sample_prior(copies, main, 0, S, worlds, rng) - m,
+                          1: sample_prior(copies, main, dealt_swaps[0], dealt_swaps[1], worlds, rng) - m}
+    # (around the table, docs/ENGINE.md 261: both decks' opp_dealt 0 contexts first - a dealt opponent's base is the
+    # other deck's choice for an opp_dealt 0 context)
+    if around == 'table':
+        order = [(r, c) for r in (0, 1) for c in contexts() if c[3] == 0] + [(r, c) for r in (0, 1) for c in contexts() if c[3] == 1]
+    else:
+        order = [(r, c) for r in (0, 1) for c in contexts()]
+    solved, by_base = {}, {}
+    for role, (g, f, l, o) in order:
+        d, names, copies, main, S = info[role]
+        if around == 'table' and o == 1:
+            od, _, ocopies, omain, _ = info[1 - role]
+            base = tuple(solved[(1 - role, opponent_context(g, f, l))][0])
+            if (1 - role, base) not in by_base:
+                by_base[(1 - role, base)] = sample_around(ocopies, base, omain, dealt_swaps[0], dealt_swaps[1], worlds, rng)
+            B = by_base[(1 - role, base)]
+        else:
+            B = beliefs[1 - role][o].astype(np.float64)
+        F = PairObjective(members, B, role, g, f, l, o)
+        c, fv, sw = confident_climb(F, copies, main, z)
+        solved[(role, (g, f, l, o))] = (c, fv, sw, F)
+    plans = ({k: member_plans(v[3], info[k[0]][2], info[k[0]][3], len(members)) for k, v in solved.items()}
+             if explore > 0 else None)
     tables, details = [], {}
     for role in (0, 1):
         d, names, copies, main, S = info[role]
@@ -865,8 +1136,7 @@ def pair_choice_tables(members, P, dealt_swaps, version, worlds=8000, seed=0, lo
         strong = strength_optimum([{'w': x[key]} for x in members], copies, main)
         choices, detail = [], []
         for (g, f, l, o) in contexts():
-            F = PairObjective(members, beliefs[1 - role][o].astype(np.float64), role, g, f, l, o)
-            c, fv, sw = confident_climb(F, copies, main, z)
+            c, fv, sw, F = solved[(role, (g, f, l, o))]
             choices.append([g, f, l, o, c])
             detail.append({'context': [g, f, l, o], 'deck': c, 'F': fv, 'F_main': float(F((np.asarray(main) - m)[None, :])[0]),
                            'swaps': [{'out': names[a], 'in': names[b], 'gain': gm, 'se': gs} for a, b, gm, gs in sw],
@@ -876,6 +1146,8 @@ def pair_choice_tables(members, P, dealt_swaps, version, worlds=8000, seed=0, lo
             log(f'# {d["name"]} context game {g} first {f} lead {l} opp_dealt {o}: F {fv:.4f} (main '
                 f'{detail[-1]["F_main"]:.4f}) in {detail[-1]["in"]} out {detail[-1]["out"]}')
         tables.append({'version': version, 'list': [[n, k] for n, k in zip(names, copies)], 'choices': choices})
+        if plans is not None:
+            tables[-1]['explore'] = explore_of(explore, {c: plans[(role, c)] for c in contexts()})
         details[d['name']] = detail
     return tables, details
 
@@ -1049,7 +1321,14 @@ def poll(R):
         if s.get('ok'):
             R.log(f'matchup model {name} published: {s.get("games")} games of iterations {s.get("window")}, held-out '
                   f'log loss {s.get("val_logloss"):.5f} vs play / draw {s.get("val_logloss_pd"):.5f} '
-                  f'(gain {s.get("gain_nats"):+.5f} nats){"" if s.get("table", True) else ": no table"}, {s.get("seconds")} s')
+                  f'(gain {s.get("gain_nats"):+.5f} nats){"" if s.get("table", True) else ": no table"}, {s.get("seconds")} s'
+                  + (f' - data: {s["data_note"]}' if s.get('data_note') else ''))
+            if s.get('starved'):
+                R.log(f'MATCHUP MODEL STARVED {name}: fitted on {s.get("games")} games (< {s.get("min_games")}: '
+                      f'{s.get("min_games_per_iter")} a game per iteration of its window) - {s.get("data_note")}')
+            if (s.get('data') or {}).get('excluded_games'):
+                R.log(f'MATCHUP MODEL {name}: {s["data"]["excluded_games"]} games of its window LEFT OUT (records of '
+                      f'another engine) - {s.get("data_note")}')
         else:
             keep = versions(R.run)
             kept = os.path.basename(keep[-1][1]) if keep else 'no table (the seats sideboard by search)'
@@ -1082,6 +1361,11 @@ def launch_if_due(R, it):
            '--threads', str(th), '--worlds', str(int(c.get('matchup_worlds', 8000))),
            '--min-gain', str(float(c.get('matchup_table_min_gain', 0.005))), '--swap-z', str(float(c.get('matchup_swap_z', 2.0))),
            '--members', str(int(c.get('matchup_members', 20)))]
+    ex = float(c.get('matchup_explore', 0.0) or 0.0)
+    if not 0.0 <= ex <= 1.0:
+        raise ValueError(f'matchup_explore {ex}: a share in [0, 1] (docs/ENGINE.md 274)')
+    if ex > 0:
+        cmd += ['--explore', str(ex)]
     from mtgz.sealed.rolling import background_flags, job_env
     log = open(os.path.join(d, 'log.txt'), 'w', encoding='utf-8')
     p = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
@@ -1096,7 +1380,7 @@ def launch_if_due(R, it):
 # ----------------------------------------------------------------------------- the retrain job
 
 def _mirror_version(cfg, games, specs, P, b, lo, name, val_iters, half_life, threads, worlds, log, min_gain, z,
-                    members_n):
+                    members_n, explore=0.0):
     """A mirror's version (pb3's, docs/ENGINE.md 168.3-168.4, unchanged): one model on the shared 75's count deltas, one
     table for every seat -> (the version's dict, report, tables or None, table changes, per-copy strengths)."""
     lst, main = P.decks[0]['list'], P.decks[0]['main']
@@ -1105,11 +1389,13 @@ def _mirror_version(cfg, games, specs, P, b, lo, name, val_iters, half_life, thr
     members, rep = select_and_fit(games, main, val_iters, half_life, threads, seed=b, log=log, members_n=members_n)
     dd = json.loads(cfg['spec']).get('dealt_decks') or {}
     sw = tuple(dd.get('swaps') or (0, sum(copies) - sum(main)))
+    around = dealt_around(cfg['spec'])
     # (a model that does not beat play / draw on the held-out games by `min_gain` nats has not shown matchup
     # knowledge: its version publishes no table, and the chosen-60 seats sideboard by search until one does -
     # docs/ENGINE.md 168.4)
     if rep['gain_nats'] >= min_gain:
-        table, detail = choice_table(members, names, copies, main, sw, name, worlds=worlds, seed=b, log=log, z=z)
+        table, detail = choice_table(members, names, copies, main, sw, name, worlds=worlds, seed=b, log=log, z=z,
+                                     around=around, explore=explore)
         check_table(cfg['spec'], table)
     else:
         table, detail = None, []
@@ -1118,11 +1404,16 @@ def _mirror_version(cfg, games, specs, P, b, lo, name, val_iters, half_life, thr
            'members': members, 'report': rep, 'table': table, 'table_detail': detail, 'worlds': worlds,
            'min_gain': min_gain, 'swap_z': z,
            'dealt_swaps': list(sw), 'time': time.time()}
+    if around != 'main':
+        out['dealt_around'] = around
+    if explore > 0:
+        out['explore'] = explore
     changes = [{'context': x['context'], 'in': x['in'], 'out': x['out']} for x in detail]
     return out, rep, (None if table is None else [table]), changes, dict(zip(names, rep['per_copy']))
 
 
-def _pair_version(cfg, games, specs, P, b, lo, name, val_iters, half_life, threads, worlds, log, min_gain, z, members_n):
+def _pair_version(cfg, games, specs, P, b, lo, name, val_iters, half_life, threads, worlds, log, min_gain, z, members_n,
+                  explore=0.0):
     """Two different 75s' version (docs/ENGINE.md 240.3): the non-mirror model, then one table per deck, published only
     when the model beats its baseline (the pairing's base rate, play / draw, game 3) on the held-out games by
     `min_gain` nats -> as `_mirror_version`."""
@@ -1131,8 +1422,10 @@ def _pair_version(cfg, games, specs, P, b, lo, name, val_iters, half_life, threa
     dd = json.loads(cfg['spec']).get('dealt_decks') or {}
     S = [sum(int(x[1]) for x in d['list']) - sum(d['main']) for d in P.decks]
     sw = tuple(dd.get('swaps') or (0, min(S)))
+    around = dealt_around(cfg['spec'])
     if rep['gain_nats'] >= min_gain:
-        tables, detail = pair_choice_tables(members, P, sw, name, worlds=worlds, seed=b, log=log, z=z)
+        tables, detail = pair_choice_tables(members, P, sw, name, worlds=worlds, seed=b, log=log, z=z, around=around,
+                                            explore=explore)
         check_tables(cfg['spec'], tables)
     else:
         tables, detail = None, {}
@@ -1140,31 +1433,62 @@ def _pair_version(cfg, games, specs, P, b, lo, name, val_iters, half_life, threa
     out = {'format': FORMAT, 'version': name, 'iter': b, 'window': [lo, b], 'pairing': P.json(), 'model': 'pair',
            'members': members, 'report': rep, 'table': None, 'tables': tables, 'table_detail': detail,
            'worlds': worlds, 'min_gain': min_gain, 'swap_z': z, 'dealt_swaps': list(sw), 'time': time.time()}
+    if around != 'main':
+        out['dealt_around'] = around
+    if explore > 0:
+        out['explore'] = explore
     changes = [{'deck': k, 'context': x['context'], 'in': x['in'], 'out': x['out']} for k, xs in detail.items() for x in xs]
     return out, rep, tables, changes, rep['per_copy']
 
 
+def replay_cache(run):
+    """Where a run's retrains keep the records' replayed games (mtgz.az.bo3_records; one file per iteration)."""
+    return os.path.join(mdir(run), 'replayed')
+
+
 def retrain(run, b, lo, val_iters=2, half_life=16.0, threads=4, worlds=8000, log=print, min_gain=0.005, z=2.0,
-            members_n=20):
-    """The job (module docs): the run's logged self-play games of iterations lo..b -> status (status.json; a failure
-    raises after writing it). The games' one pairing (`the_pairing`): a mirror's version is pb3's (one model, one
-    table), two different 75s' the non-mirror model with one table per deck (docs/ENGINE.md 240)."""
+            members_n=20, min_games_per_iter=MIN_GAMES_PER_ITER, source='auto', cache='run', explore=0.0):
+    """The job (module docs): the run's self-play games of iterations lo..b (`load_games`: the game log, or every
+    accepted game from the records, docs/ENGINE.md 273) -> status (status.json; a failure raises after writing it). The
+    games' one pairing (`the_pairing`): a mirror's version is pb3's (one model, one table), two different 75s' the
+    non-mirror model with one table per deck (docs/ENGINE.md 240). Fewer games than `min_games_per_iter` times the
+    window's iterations: STARVED (published; `starved` in the status, the version's `data` and the index). `cache`:
+    'run' (`replay_cache`), a directory, or None. `explore` > 0: the tables carry the members' plans (docs/ENGINE.md
+    274)."""
     t0 = time.time()
     d = job_dir(run, b)
     os.makedirs(d, exist_ok=True)
     name = f'v{b:04d}'
-    status = {'ok': False, 'version': name, 'iter': b, 'window': [lo, b], 'half_life': half_life, 'started': t0}
+    min_games = int(min_games_per_iter) * (b - lo + 1)
+    status = {'ok': False, 'version': name, 'iter': b, 'window': [lo, b], 'half_life': half_life, 'started': t0,
+              'min_games': min_games, 'min_games_per_iter': int(min_games_per_iter)}
     try:
         cfg = _load(os.path.join(run, 'config.json'))
-        games, specs = load_games(run, lo, b)
+        info = {}
+        cdir = replay_cache(run) if cache == 'run' else cache
+        try:
+            games, specs = load_games(run, lo, b, source=source, jobs=max(1, int(threads)), cache=cdir, info=info,
+                                      log=log)
+        finally:
+            status['data'] = info
+            if info.get('source'):
+                status['data_note'] = data_note(info) if 'games' in info else f'the {info["source"]}: failed'
+        if cdir and info.get('source') == 'records':
+            from mtgz.az import bo3_records as BR
+            BR.prune_cache(cdir, lo)
         status['games'] = len(games)
-        log(f'# {len(games)} games of iterations {lo}-{b}')
+        status['starved'] = len(games) < min_games
+        log(f'# {len(games)} games of iterations {lo}-{b}: {status["data_note"]}')
+        if status['starved']:
+            log(f'# STARVED: {len(games)} games < {min_games} ({min_games_per_iter} a game per iteration of the window)')
         if not games:
-            raise RuntimeError(f'no logged self-play game in iterations {lo}-{b} (the game log: {os.path.join(run, "games")})')
+            raise RuntimeError(f'no self-play game in iterations {lo}-{b}: {status["data_note"]} (the game log: '
+                               f'{os.path.join(run, "games")}, the records: {os.path.join(run, "records")})')
         P = the_pairing(specs, games)
         make = _mirror_version if P.mirror else _pair_version
         out, rep, tables, changes, per_copy = make(cfg, games, specs, P, b, lo, name, val_iters, half_life, threads,
-                                                   worlds, log, min_gain, z, members_n)
+                                                   worlds, log, min_gain, z, members_n, explore=explore)
+        out['data'] = dict(info, note=status['data_note'], starved=status['starved'], min_games=min_games)
         staged = os.path.join(d, f'{name}.json')
         with open(staged, 'w', encoding='utf-8') as f:
             json.dump(out, f)
@@ -1180,7 +1504,11 @@ def retrain(run, b, lo, val_iters=2, half_life=16.0, threads=4, worlds=8000, log
             'selected': rep['selected'], 'val_logloss': rep['val_logloss'], 'val_logloss_pd': rep['val_logloss_pd'],
             'gain_nats': rep['gain_nats'], 'val_logloss_dealt': rep['val_logloss_dealt'],
             'val_logloss_pd_dealt': rep['val_logloss_pd_dealt'], 'per_copy': per_copy,
-            'table': tables is not None, 'table_changes': changes, 'time': time.time()})
+            'table': tables is not None, 'table_changes': changes, 'source': info.get('source'),
+            'excluded_games': info.get('excluded_games', 0), 'starved': status['starved'],
+            **({'explore': explore, 'member_plans': member_plan_summary(tables, [d['main'] for d in P.decks])}
+               if explore > 0 and tables else {}),
+            'time': time.time()})
     except Exception as e:                         # noqa: BLE001 (recorded, then raised: the run logs it loudly)
         status.update(ok=False, error=f'{type(e).__name__}: {e}', traceback=traceback.format_exc()[-3000:],
                       seconds=round(time.time() - t0, 1))
@@ -1190,6 +1518,38 @@ def retrain(run, b, lo, val_iters=2, half_life=16.0, threads=4, worlds=8000, log
     with open(os.path.join(d, 'status.json'), 'w', encoding='utf-8') as f:
         json.dump(status, f, indent=1)
     return status
+
+
+def plan_changes(names, main, counts):
+    """A 60 as its changes against the main: {card: +in / -out}, sorted by name."""
+    return dict(sorted((names[i], counts[i] - main[i]) for i in range(len(counts)) if counts[i] != main[i]))
+
+
+def member_plan_summary(tables, mains):
+    """Thompson plans of a version's tables (docs/ENGINE.md 274; `mains` each table's registered main, copies per list
+    entry) -> per table {share, members, boarding (members whose plan leaves the main in some context), the most common
+    plans per context}."""
+    from collections import Counter
+    out = []
+    for t, base in zip(tables or [], mains):
+        e = t.get('explore')
+        if not e:
+            out.append(None)
+            continue
+        names = [x[0] for x in t['list']]
+        board = 0
+        by_ctx = {}
+        for k, ch in enumerate(e['members']):
+            moved = False
+            for g, f, l, o, c in ch:
+                d = plan_changes(names, base, c)
+                moved = moved or bool(d)
+                by_ctx.setdefault((g, f, l, o), Counter())[json.dumps(d, sort_keys=True)] += 1
+            board += moved
+        common = {f'{g},{f},{l},{o}': [{'changes': json.loads(x), 'members': n} for x, n in c.most_common(3)]
+                  for (g, f, l, o), c in sorted(by_ctx.items())}
+        out.append({'share': e['share'], 'members': len(e['members']), 'boarding': board, 'by_context': common})
+    return out
 
 
 # ----------------------------------------------------------------------------- yardsticks
@@ -1219,8 +1579,12 @@ def census(run, lo=None, hi=None):
             names = [x[0] for x in deck['list']]
             main = deck['main']
             k = f'{mode} game {g["game"]}' if P.mirror else f'{deck["name"]} {mode} game {g["game"]}'
-            o = out.setdefault(k, {'seats': 0, 'decks': Counter(), 'in': Counter(), 'out': Counter()})
+            o = out.setdefault(k, {'seats': 0, 'decks': Counter(), 'in': Counter(), 'out': Counter(), 'plan': Counter()})
             o['seats'] += 1
+            # (docs/ENGINE.md 274: the seat's drawn plan - 'own' the table's own, 'm<k>' Thompson member k)
+            if g.get('table') and g['table'][p] is not None:
+                m = g['table'][p][1]
+                o['plan']['own' if m is None else f'm{m}'] += 1
             c = g['decks'][p]
             ch = tuple(sorted((names[i], c[i] - main[i]) for i in range(len(c)) if c[i] != main[i]))
             o['decks'][ch] += 1
@@ -1235,6 +1599,8 @@ def census(run, lo=None, hi=None):
         res[k] = {'seats': n, 'in': {x: round(v / n, 3) for x, v in o['in'].most_common()},
                   'out': {x: round(v / n, 3) for x, v in o['out'].most_common()},
                   'top': [{'changes': dict(ch), 'share': round(v / n, 3)} for ch, v in o['decks'].most_common(5)]}
+        if o['plan']:
+            res[k]['plans'] = dict(o['plan'].most_common())
     return {'games': len(games), 'by': res}
 
 
@@ -1252,6 +1618,9 @@ def main(argv=None):
     r.add_argument('--min-gain', type=float, default=0.005)
     r.add_argument('--swap-z', type=float, default=2.0)
     r.add_argument('--members', type=int, default=20)
+    r.add_argument('--min-games-per-iter', type=int, default=MIN_GAMES_PER_ITER)
+    r.add_argument('--source', default='auto', choices=('auto', 'log', 'records'))
+    r.add_argument('--explore', type=float, default=0.0, help='Thompson-sampled plans: the share (docs/ENGINE.md 274)')
     f = sub.add_parser('fit')
     f.add_argument('run')
     f.add_argument('--iters', default=None, help='LO-HI')
@@ -1262,7 +1631,11 @@ def main(argv=None):
     f.add_argument('--worlds', type=int, default=4000)
     f.add_argument('--swap-z', type=float, default=2.0)
     f.add_argument('--members', type=int, default=20)
+    f.add_argument('--explore', type=float, default=0.0, help='with --table: the members\' plans too (docs/ENGINE.md 274)')
     f.add_argument('--out', default=None)
+    f.add_argument('--source', default='auto', choices=('auto', 'log', 'records'))
+    f.add_argument('--jobs', type=int, default=1, help='processes replaying the records')
+    f.add_argument('--cache', default=None, help='a directory for the records\' replayed games (default: none)')
     p = sub.add_parser('report')
     p.add_argument('run')
     c = sub.add_parser('census')
@@ -1274,11 +1647,15 @@ def main(argv=None):
         def log(m):
             print(m, flush=True)
         s = retrain(a.run, a.iter, a.from_iter, a.val_iters, a.half_life, a.threads, a.worlds, log=log, min_gain=a.min_gain,
-                    z=a.swap_z, members_n=a.members)
+                    z=a.swap_z, members_n=a.members, min_games_per_iter=a.min_games_per_iter, source=a.source,
+                    explore=a.explore)
         print(json.dumps({k: s[k] for k in ('version', 'games', 'val_logloss', 'val_logloss_pd', 'gain_nats', 'seconds')}))
     elif a.cmd == 'fit':
         lo, hi = rng(a.iters)
-        games, specs = load_games(a.run, lo, hi)
+        info = {}
+        games, specs = load_games(a.run, lo, hi, source=a.source, jobs=a.jobs, cache=a.cache, info=info,
+                                  log=lambda m: print(m, flush=True))
+        print(f'data: {data_note(info)}')
         P = the_pairing(specs, games)
         if not P.mirror:
             members, rep = select_and_fit_pair(games, specs, P, a.val_iters, a.half_life, a.threads, members_n=a.members)
@@ -1291,11 +1668,11 @@ def main(argv=None):
                 rp = {'per_copy': rep['per_copy'][dk['name']], 'per_copy_se': rep['per_copy_se'][dk['name']]}
                 for line in per_copy_lines([x[0] for x in dk['list']], rp):
                     print(line)
-            out = {'report': rep, 'members': members, 'pairing': P.json()}
+            out = {'report': rep, 'members': members, 'pairing': P.json(), 'data': info}
             if a.table:
                 S = min(sum(int(x[1]) for x in dk['list']) - sum(dk['main']) for dk in P.decks)
                 out['tables'], out['table_detail'] = pair_choice_tables(members, P, (0, S), 'fit', worlds=a.worlds,
-                                                                        z=a.swap_z)
+                                                                        z=a.swap_z, explore=a.explore)
             if a.out:
                 os.makedirs(a.out, exist_ok=True)
                 with open(os.path.join(a.out, 'matchup_fit.json'), 'w', encoding='utf-8') as fh:
@@ -1310,11 +1687,11 @@ def main(argv=None):
               f'{rep["gain_nats"]:+.5f} nats a game (the value head\'s bar: +0.005)')
         print('per copy (w: logit per copy beyond the main, ensemble mean +- sd):')
         print('\n'.join(per_copy_lines(names, rep)))
-        out = {'report': rep, 'members': members, 'list': lst, 'main': main_}
+        out = {'report': rep, 'members': members, 'list': lst, 'main': main_, 'data': info}
         if a.table:
             S = sum(int(x[1]) for x in lst) - sum(main_)
             out['table'], out['table_detail'] = choice_table(members, names, [int(x[1]) for x in lst], main_, (0, S),
-                                                             'fit', worlds=a.worlds, z=a.swap_z)
+                                                             'fit', worlds=a.worlds, z=a.swap_z, explore=a.explore)
         if a.out:
             os.makedirs(a.out, exist_ok=True)
             with open(os.path.join(a.out, 'matchup_fit.json'), 'w', encoding='utf-8') as fh:

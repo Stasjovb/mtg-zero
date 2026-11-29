@@ -1019,24 +1019,35 @@ fn eoe_support_report() {
 /// The legacy cards of constructed play (`data/cards/legacy.ir.json`: the
 /// Delver mirror's two, ENGINE.md 54; the Legacy Doomsday deck's ten, 124;
 /// the Legacy Sneak and Show deck's six, 123; the Delver 75's five sideboard
-/// cards, 122; the Legacy Hogaak Tempo deck's, 220), sorted. Every one is supported (`CardDb::constructed` fails
+/// cards, 122; the Legacy Hogaak Tempo deck's, 220; the Legacy Lands deck's, 270), sorted. Every one is supported (`CardDb::constructed` fails
 /// loudly otherwise); changing the list is deliberate.
 const SUPPORTED_LEGACY: &[&str] = &[
+    "Blast Zone",
+    "Bojuka Bog",
     "Brotherhood's End",
+    "Carnivorous Cultivator // Enroot",
     "Cavern of Souls",
+    "Choke",
     "Consign to Memory",
+    "Cursed Totem",
+    "Damping Sphere",
+    "Dark Depths",
     "Dark Matter Manipulator",
     "Disruptor Flute",
     "Doomsday",
     "Dryad Arbor",
     "Edge of Autumn",
+    "Exploration",
     "Flow State",
     "Flusterstorm",
+    "Ghost Quarter",
     "Hogaak, Arisen Necropolis",
     "Hydroblast",
     "Leyline of the Void",
+    "Life from the Loam",
     "Magus of the Moon",
     "Massacre",
+    "Maze of Ith",
     "Meltdown",
     "Misdirection",
     "Mistrise Village",
@@ -1046,12 +1057,17 @@ const SUPPORTED_LEGACY: &[&str] = &[
     "Omniscience",
     "Pact of Negation",
     "Personal Tutor",
+    "Pithing Needle",
     "Price of Progress",
     "Prismari Charm",
     "Rough // Tumble",
     "Show and Tell",
     "Stitcher's Supplier",
     "Street Wraith",
+    "The Tabernacle at Pendrell Vale",
+    "Thespian's Stage",
+    "Torpor Orb",
+    "Yavimaya, Cradle of Growth",
 ];
 
 /// The support report over the legacy cards alone (their own table): every

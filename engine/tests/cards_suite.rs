@@ -76,6 +76,12 @@ mod cards_hogaak;
 mod cards_hogaak_a;
 #[path = "cards_hogaak_c.rs"]
 mod cards_hogaak_c;
+#[path = "cards_lands_a.rs"]
+mod cards_lands_a;
+#[path = "cards_lands_c.rs"]
+mod cards_lands_c;
+#[path = "cards_lands_int.rs"]
+mod cards_lands_int;
 #[path = "cards_legacy.rs"]
 mod cards_legacy;
 #[path = "cards_m4b1.rs"]
@@ -154,3 +160,5 @@ mod cards_m7c_tail3;
 mod cards_m7d;
 #[path = "cards_sneak_show.rs"]
 mod cards_sneak_show;
+#[path = "cards_lands_b.rs"]
+mod cards_lands_b;

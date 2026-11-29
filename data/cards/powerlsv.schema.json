@@ -98,6 +98,12 @@
    "EachCardInStartingDeck",
    "StartingDeckDifferentNames"
   ],
+  "DoesntUntap": [
+   "DoesntUntap"
+  ],
+  "Dredge": [
+   "Dredge"
+  ],
   "Duration": [
    "EndOfTurn",
    "Permanent"
@@ -225,6 +231,7 @@
    "DestroyAllCreatures",
    "DestroyEachNonlandPermanentWithMVEqualToSourceChargeCounters",
    "DestroyEnchantedPermanent",
+   "DestroySourceUnlessPay",
    "DestroyTargetArtifact",
    "DestroyTargetArtifactEnchantmentOrFlyingCreature",
    "DestroyTargetArtifactOrTappedCreature",
@@ -301,6 +308,7 @@
    "ExileTargetCreatureUntilSourceLeaves",
    "ExileTargetCreatureWithPowerOrToughnessAtMost",
    "ExileTargetGraveyardCardWithPlayPermission",
+   "ExileTargetPlayersGraveyard",
    "ExileTargetPlayersLibraryThenShuffleHandIn",
    "ExileTargetReturnAtNextEndStep",
    "ExileTargetUntilSourceLeaves",
@@ -427,6 +435,7 @@
    "PoisonCountersEqualToDamage",
    "PossibilityTechnicianETBEffect",
    "PreventAllCombatDamageThisTurn",
+   "PreventCombatDamageToAndByTarget",
    "PumpAllCreaturesUEOT",
    "PumpCreaturesOpponentsControlUntilEOT",
    "PumpCreaturesYouControlUntilEOT",
@@ -528,6 +537,7 @@
    "SacrificeSelfUnlessEscaped",
    "SacrificeSelfUnlessTapPermanent",
    "SacrificeSelfUnlessVoidActive",
+   "SacrificeSourceThen",
    "SawAttacksOptionalSacDrawEffect",
    "ScheduleDelayedEffect",
    "ScheduleSelfSacAtNextEndStep",
@@ -628,6 +638,9 @@
    "YourPermanentsBecomeCreaturesUEOT",
    "ZeroPointBalladEffect"
   ],
+  "EnteringDoesntCauseTriggers": [
+   "EnteringDoesntCauseTriggers"
+  ],
   "EventPattern": [
    "EventPattern"
   ],
@@ -656,6 +669,9 @@
    "ResolvingX",
    "Scaled"
   ],
+  "GrantsTriggerToCreatures": [
+   "GrantsTriggerToCreatures"
+  ],
   "GraveyardExileInstead": [
    "GraveyardExileInstead"
   ],
@@ -668,6 +684,9 @@
   "HandCardFilter": [
    "HandCardFilter"
   ],
+  "HasNoCountersOfKind": [
+   "HasNoCountersOfKind"
+  ],
   "Keyword": [
    "Keyword"
   ],
@@ -679,6 +698,9 @@
   ],
   "ManaCost": [
    "ManaCost"
+  ],
+  "MultiManaLandsProduceColorless": [
+   "MultiManaLandsProduceColorless"
   ],
   "ObjectPredicate": [
    "ControlledByOpponent",
@@ -744,6 +766,7 @@
   "RemovalRider": [
    "ControllerCreatesTokens",
    "ControllerGainsLifeEqualToPower",
+   "ControllerMaySearchOntoBattlefield",
    "ControllerSearchesForBasicLand",
    "IfYouControlledItDraw",
    "OtherPlayersCreateTokenCopy"
@@ -756,6 +779,9 @@
   ],
   "SpellTax": [
    "SpellTax"
+  ],
+  "SpellTaxPerOtherSpellThisTurn": [
+   "SpellTaxPerOtherSpellThisTurn"
   ],
   "StatePredicate": [
    "AnyPlayerControlsNoCreatures",
@@ -774,6 +800,9 @@
    "SpellsCastThisTurn",
    "VoidActive",
    "YouControlAtLeast"
+  ],
+  "StateTrigger": [
+   "StateTrigger"
   ],
   "StaticAbility": [
    "StaticAbility"
@@ -5329,6 +5358,7 @@
      "type": {
       "of": {
        "categories": [
+        "Dredge",
         "GraveyardExileInstead"
        ],
        "t": "ref"
@@ -5867,7 +5897,15 @@
      "required": false,
      "type": {
       "of": {
-       "t": "never"
+       "categories": [
+        "DoesntUntap",
+        "EnteringDoesntCauseTriggers",
+        "GrantsTriggerToCreatures",
+        "MultiManaLandsProduceColorless",
+        "SpellTaxPerOtherSpellThisTurn",
+        "StateTrigger"
+       ],
+       "t": "ref"
       },
       "t": "list"
      },
@@ -6797,6 +6835,39 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.targeted_removal",
    "qualname": "ControllerGainsLifeEqualToPower"
+  },
+  "ControllerMaySearchOntoBattlefield": {
+   "category": "RemovalRider",
+   "fields": [
+    {
+     "annotation": "CardFilter",
+     "default": {
+      "$t": "CardFilter"
+     },
+     "name": "card_filter",
+     "required": false,
+     "type": {
+      "categories": [
+       "CardFilter"
+      ],
+      "t": "ref"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "bool",
+     "default": false,
+     "name": "tapped",
+     "required": false,
+     "type": {
+      "t": "bool"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.roto_zones",
+   "qualname": "ControllerMaySearchOntoBattlefield"
   },
   "ControllerSearchesForBasicLand": {
    "category": "RemovalRider",
@@ -9282,6 +9353,23 @@
    "module": "mtg_bot.effects.generic.destroy",
    "qualname": "DestroyEnchantedPermanent"
   },
+  "DestroySourceUnlessPay": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "cost",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.roto_board",
+   "qualname": "DestroySourceUnlessPay"
+  },
   "DestroyTargetArtifact": {
    "category": "Effect",
    "fields": [
@@ -9710,6 +9798,36 @@
    "module": "mtg_bot.effects.generic.cube_creatures_rmc",
    "qualname": "DoThenReflexive"
   },
+  "DoesntUntap": {
+   "category": "DoesntUntap",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "permanent_filter",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    },
+    {
+     "annotation": "str",
+     "default": "permanents",
+     "name": "label",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.roto_board_statics",
+   "qualname": "DoesntUntap"
+  },
   "DomainPT": {
    "category": "PTFormula",
    "fields": [],
@@ -9947,6 +10065,24 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_glue",
    "qualname": "DrawPerOpponentWhoLostLifeThisTurn"
+  },
+  "Dredge": {
+   "category": "Dredge",
+   "fields": [
+    {
+     "annotation": "int",
+     "default": 1,
+     "name": "n",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.roto_zones",
+   "qualname": "Dredge"
   },
   "DuringYourTurn": {
    "category": "Condition",
@@ -10414,6 +10550,36 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_creatures_rmc",
    "qualname": "EnteredViaCast"
+  },
+  "EnteringDoesntCauseTriggers": {
+   "category": "EnteringDoesntCauseTriggers",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "permanent_filter",
+     "required": true,
+     "type": {
+      "categories": [
+       "ObjectPredicate"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    },
+    {
+     "annotation": "str",
+     "default": "creatures",
+     "name": "label",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.legacy_lands_c",
+   "qualname": "EnteringDoesntCauseTriggers"
   },
   "EnteringWithXAtLeast": {
    "category": "TriggerPredicate",
@@ -10927,6 +11093,13 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_creatures_rmc",
    "qualname": "ExileTargetGraveyardCardWithPlayPermission"
+  },
+  "ExileTargetPlayersGraveyard": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.roto_zones",
+   "qualname": "ExileTargetPlayersGraveyard"
   },
   "ExileTargetPlayersLibraryThenShuffleHandIn": {
    "category": "Effect",
@@ -11964,6 +12137,26 @@
    "module": "mtg_bot.effects.generic.grant_keywords",
    "qualname": "GrantUnblockableUEOT"
   },
+  "GrantsTriggerToCreatures": {
+   "category": "GrantsTriggerToCreatures",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "ability",
+     "required": true,
+     "type": {
+      "categories": [
+       "TriggeredAbility"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.roto_board_statics",
+   "qualname": "GrantsTriggerToCreatures"
+  },
   "GraveyardExileInstead": {
    "category": "GraveyardExileInstead",
    "fields": [
@@ -12284,6 +12477,23 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.value_predicates",
    "qualname": "HasManaValueAtMostColorsSpent"
+  },
+  "HasNoCountersOfKind": {
+   "category": "HasNoCountersOfKind",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "kind",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.roto_mana",
+   "qualname": "HasNoCountersOfKind"
   },
   "HasPowerAtLeast": {
    "category": "ObjectPredicate",
@@ -14162,6 +14372,13 @@
    "module": "mtg_bot.effects.generic.counters",
    "qualname": "MoveSelfCountersToTargetCreatureYouControl"
   },
+  "MultiManaLandsProduceColorless": {
+   "category": "MultiManaLandsProduceColorless",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.legacy_lands_c",
+   "qualname": "MultiManaLandsProduceColorless"
+  },
   "MultiplyCount": {
    "category": "EventTransform",
    "fields": [
@@ -15142,6 +15359,40 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.stack_control",
    "qualname": "PreventAllCombatDamageThisTurn"
+  },
+  "PreventCombatDamageToAndByTarget": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "tuple",
+     "default": [],
+     "name": "targets",
+     "required": false,
+     "type": {
+      "of": {
+       "categories": [
+        "TargetSpec"
+       ],
+       "t": "ref"
+      },
+      "t": "list"
+     },
+     "type_source": "annotation+observed"
+    },
+    {
+     "annotation": "bool",
+     "default": false,
+     "name": "untap",
+     "required": false,
+     "type": {
+      "t": "bool"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.roto_damage",
+   "qualname": "PreventCombatDamageToAndByTarget"
   },
   "PumpAllCreaturesUEOT": {
    "category": "Effect",
@@ -19459,6 +19710,30 @@
    "module": "mtg_bot.effects.combinators",
    "qualname": "SacrificeSelfUnlessVoidActive"
   },
+  "SacrificeSourceThen": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "'Effect | None'",
+     "default": null,
+     "name": "then_effect",
+     "required": false,
+     "type": {
+      "of": {
+       "categories": [
+        "Effect"
+       ],
+       "t": "ref"
+      },
+      "t": "opt"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.roto_mana",
+   "qualname": "SacrificeSourceThen"
+  },
   "SawAttacksOptionalSacDrawEffect": {
    "category": "Effect",
    "fields": [],
@@ -20349,6 +20624,24 @@
    "module": "mtg_bot.roto_restrictions",
    "qualname": "SpellTax"
   },
+  "SpellTaxPerOtherSpellThisTurn": {
+   "category": "SpellTaxPerOtherSpellThisTurn",
+   "fields": [
+    {
+     "annotation": "int",
+     "default": 1,
+     "name": "amount",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.legacy_lands_c",
+   "qualname": "SpellTaxPerOtherSpellThisTurn"
+  },
   "SpellWasKicked": {
    "category": "Condition",
    "fields": [],
@@ -20443,6 +20736,38 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_creatures_rmc",
    "qualname": "StateCondition"
+  },
+  "StateTrigger": {
+   "category": "StateTrigger",
+   "fields": [
+    {
+     "annotation": "object",
+     "name": "condition",
+     "required": true,
+     "type": {
+      "categories": [
+       "HasNoCountersOfKind"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    },
+    {
+     "annotation": "object",
+     "name": "ability",
+     "required": true,
+     "type": {
+      "categories": [
+       "TriggeredAbility"
+      ],
+      "t": "ref"
+     },
+     "type_source": "observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.roto_board_statics",
+   "qualname": "StateTrigger"
   },
   "StaticAbility": {
    "category": "StaticAbility",

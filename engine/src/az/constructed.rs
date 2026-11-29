@@ -18,11 +18,10 @@ pub const MIN_DECK: usize = 60;
 pub const MAX_COPIES: usize = 4;
 /// CR 100.4a: a constructed sideboard has at most 15 cards.
 pub const MAX_SIDEBOARD: usize = 15;
-/// A constructed best-of-three's deck size (ENGINE.md 120): the registered
-/// main and every deck after sideboarding are exactly 60 cards, the user's
-/// format restriction (2026-11-11; CR 100.2a makes 60 the minimum only, as
-/// 100.2b makes 40 limited's: ENGINE.md 42).
-pub const BO3_DECK: usize = 60;
+// A constructed best-of-three's deck size (ENGINE.md 120, 272): the registered main's, N >= `MIN_DECK` (CR 100.2a;
+// the user's decision of 2026-11-24 - until then exactly 60, the format restriction of 2026-11-11), and every deck
+// after sideboarding keeps it: sideboarding is one-for-one swaps (`MatchPool::constructed`: `min_deck` = `max_deck` =
+// the main's size), so a seat plays N cards in every game of the match.
 /// The largest deck the engine can play: every card of a deck may end up in
 /// one zone, and a hand, a searched or looked-at library list and a graveyard
 /// each have `act::HAND_N`, `LIBRARY_N` and `GRAVEYARD_N` action slots (ENGINE.md
@@ -60,6 +59,15 @@ pub const LEGACY_HOGAAK: &str = include_str!("../../../data/decks/hogaak_tempo_8
 /// read 2026-11-21; `/deck/download/8027954` returns 403), a `sideboard` line
 /// before the sideboard.
 pub const LEGACY_HOGAAK_EXPORT: &str = include_str!("../../../data/decks/hogaak_tempo_8027954.txt");
+/// The Legacy Lands deck (ENGINE.md 270): MTGGoldfish's archetype "Legacy
+/// Lands" (paper), its representative list, deck 8027955: "Lands" by juubs,
+/// North American Eternal Weekend - Legacy Championship, 2026-10-31, 6th
+/// place (12-3), paper; <https://www.mtggoldfish.com/deck/8027955>. 61 main
+/// (as listed: legal, CR 100.2a) and 15 sideboard.
+pub const LEGACY_LANDS: &str = include_str!("../../../data/decks/lands_8027955.json");
+/// Its export, verbatim: the archetype page's export field (`deck_input[deck]`,
+/// read 2026-11-24), a `sideboard` line before the sideboard.
+pub const LEGACY_LANDS_EXPORT: &str = include_str!("../../../data/decks/lands_8027955.txt");
 
 /// A basic land card (CR 205.4c, 100.2a: any number in a deck).
 pub fn is_basic_land(d: &CardDef) -> bool {
@@ -173,6 +181,11 @@ impl Decklist {
     /// The Legacy Hogaak Tempo 75 (ENGINE.md 220).
     pub fn legacy_hogaak() -> Decklist {
         Decklist::parse(LEGACY_HOGAAK).expect("data/decks/hogaak_tempo_8027954.json")
+    }
+
+    /// The Legacy Lands 76 (ENGINE.md 270: 61 main, 15 sideboard).
+    pub fn legacy_lands() -> Decklist {
+        Decklist::parse(LEGACY_LANDS).expect("data/decks/lands_8027955.json")
     }
 
     /// An export ("4 Brainstorm" lines; then the sideboard after a blank line,
