@@ -97,3 +97,78 @@ def test_the_chain_keeps_the_matchup_table_and_the_forced_find(tmp_path, monkeyp
 def test_the_package_setting():
     assert A.PACKAGE.settings['dealt_decks_schedule'] == {} and A.SETTING_CLASSES['dealt_decks_schedule'] == 'trainer'
     assert all('dealt_decks_schedule' not in p or not p['dealt_decks_schedule'] for p in A.PRESETS.values()), 'off in every preset'
+
+
+# ---- "from": "boards": the decay starts by itself once every deck's choice table boards (docs/ENGINE.md 276.1)
+LIST = [['A', 4], ['B', 4], ['S', 2]]
+MAIN = [4, 4, 0]
+BOARDS = {'choices': [[2, 0, 0, 0, [4, 2, 2]], [2, 0, 0, 1, list(MAIN)]]}
+ALL_MAIN = {'choices': [[2, 0, 0, 0, list(MAIN)], [2, 0, 0, 1, list(MAIN)]]}
+
+
+def _mirror_version(table):
+    return {'list': LIST, 'main': MAIN, 'table': table}
+
+
+def _pair_version(t0, t1):
+    l0, l1 = LIST, [['X', 4], ['Y', 4], ['Z', 3]]
+    tabs = [dict(t, list=l) for t, l in ((t0, l0), (t1, l1)) if t is not None]
+    return {'pairing': {'mirror': False, 'decks': [{'name': 'd0', 'list': l0, 'main': MAIN},
+                                                    {'name': 'd1', 'list': l1, 'main': [4, 4, 0]}]},
+            'tables': tabs}
+
+
+def _use(run, it, name, v=None):
+    md = MU.mdir(run)
+    os.makedirs(md, exist_ok=True)
+    if v is not None:
+        with open(os.path.join(md, name), 'w', encoding='utf-8') as f:
+            json.dump(v, f)
+    MU._append(os.path.join(md, 'used.jsonl'), {'iter': it, 'version': name})
+
+
+def test_from_boards_holds_then_starts_once_and_never_moves(tmp_path, monkeypatch):
+    monkeypatch.setattr(MU, 'selfplay_spec', lambda R, it: None)       # the used.jsonl rows below stand for it
+    run = str(tmp_path / 'run')
+    sched = {'start': 0.85, 'end': 0.15, 'from': 'boards', 'iters': 4}
+    assert DS.check_schedule(sched) == sched
+    R = FakeRun({'spec': A.SPEC_DELVER_BO3_VARIED, 'matchup_every': 2, 'dealt_decks_schedule': sched}, run=run)
+    p = lambda it: json.loads(D.selfplay_spec(R, it))['dealt_decks']['p']
+    assert p(1) == 0.85                                     # no version yet
+    _use(run, 2, 'v0002.json', _mirror_version(None))       # no table
+    _use(run, 3, 'v0003.json', _mirror_version(ALL_MAIN))   # a table that keeps the main 60
+    assert p(2) == 0.85 and p(3) == 0.85 and not os.path.exists(os.path.join(run, DS.TRIGGER_FILE))
+    _use(run, 5, 'v0005.json', _mirror_version(BOARDS))     # boards: the decay starts at iteration 5
+    assert p(5) == 0.85 and p(5) == 0.85                    # every call for one iteration answers the same
+    with open(os.path.join(run, DS.TRIGGER_FILE), encoding='utf-8') as f:
+        assert json.load(f)['from'] == 5
+    assert any('starts to fall' in ln for ln in R.lines)
+    _use(run, 6, 'v0006.json', _mirror_version(None))       # a later version with no table: the start stays
+    assert [p(it) for it in (6, 7, 9, 12)] == [0.675, 0.5, 0.15, 0.15]
+    assert p(3) == 0.85                                     # (an earlier iteration asked again: before the start)
+
+
+def test_from_boards_needs_every_deck_of_a_pairing(tmp_path, monkeypatch):
+    monkeypatch.setattr(MU, 'selfplay_spec', lambda R, it: None)
+    run = str(tmp_path / 'run')
+    R = FakeRun({'spec': A.SPEC_DELVER_BO3_VARIED, 'matchup_every': 2,
+                 'dealt_decks_schedule': {'start': 0.8, 'end': 0.2, 'from': 'boards', 'iters': 2}}, run=run)
+    p = lambda it: json.loads(D.selfplay_spec(R, it))['dealt_decks']['p']
+    _use(run, 1, 'v0001.json', _pair_version(BOARDS, ALL_MAIN))     # one side boards: hold
+    _use(run, 2, 'v0002.json', _pair_version(BOARDS, None))         # the other side has no table: hold
+    assert p(1) == 0.8 and p(2) == 0.8
+    _use(run, 3, 'v0003.json', _pair_version(BOARDS, BOARDS))       # both board: starts at 3
+    assert [p(it) for it in (3, 4, 5)] == [0.8, 0.5, 0.2]
+    assert DS.version_boards(_pair_version(BOARDS, BOARDS)) and not DS.version_boards(_pair_version(ALL_MAIN, BOARDS))
+    assert DS.version_boards(_mirror_version(BOARDS)) and not DS.version_boards(_mirror_version(None))
+
+
+def test_from_boards_refusals():
+    from zero.run import EncodingMismatch
+    with pytest.raises(ValueError, match='boards'):
+        DS.check_schedule({'start': 0.8, 'from': 'soon'})
+    bad = FakeRun({'spec': A.SPEC_DELVER_BO3_VARIED, 'matchup_every': 0,
+                   'dealt_decks_schedule': {'start': 0.8, 'end': 0.2, 'from': 'boards', 'iters': 2}})
+    with pytest.raises(EncodingMismatch, match='matchup'):
+        D.selfplay_spec(bad, 0)
+    assert DS.p_at({'start': 0.8, 'end': 0.2, 'from': 'boards', 'iters': 2}, 50) == 0.8     # not found: start

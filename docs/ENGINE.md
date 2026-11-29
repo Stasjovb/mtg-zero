@@ -49981,3 +49981,38 @@ iteration, and its specs parse in the engine; the refusals (no dealt decks, malf
 refusal of p 0); the chain keeps the matchup model's table and the forced find, and with the schedule off answers the
 matchup model's spec unchanged; the package setting is off in every preset. tests/test_worker_farm.py's package-settings
 checks cover the worker's list.
+
+### 276.1 The automatic start: `"from": "boards"` (2026-11-28)
+
+**Why** (the user, 2026-11-28: "we should have an automatic mechanism to draw down the random dealt decks"). The rule
+agreed on 2026-11-23 - hold the dealt share until the specialist's own choice table swaps, then decay - was a manual
+step per run (read the newest table, write `from`), and it was never taken: the first stew's Delver mirror had boarded
+since about iteration 112 (v0112: -4 Force of Will +3 Pyroblast +2 Hydroblast) and still played 85% dealt seats at
+iteration 424. Its game 1 (the main 60) measured -44 +- 16 Elo against the pb1@262 net it was seeded from, its
+post-board games +3 +- 15 (400 best-of-three matches on paired deals).
+
+**What.** `"from": "boards"` (`AUTO_FROM`). At each iteration, while no start is recorded, the hook reads the matchup
+version that iteration's self-play plays (`matchup.selfplay_spec`'s `used.jsonl` row: one answer per iteration) and asks
+`version_boards`: every deck of the version has a choice table whose state is 'boards' - some context's 60 differs from
+the deck's main - by `mtgz.stew.sbhealth.table_state`, the sideboarding-health report's own rule (260), so the report
+and the trigger never disagree. A mirror has one deck; a pairing of two 75s needs BOTH tables to board (the dealt
+seats are how each side learns its sideboard cards; 2026-11-23's open point, decided this way). The first such
+iteration is written to `<run>/dealt_schedule.json` (`from`, `version`, `time`; atomic) and never moves: a later version
+with no table (the guard publishes none when the model does not beat play / draw) or an all-main table does not
+restart the hold. Until a start is found p holds `start`; from it p falls linearly over `iters` exactly as a numeric
+`from`. A run whose tables already board when the setting arrives starts at that iteration, not at the past version
+that first boarded, so p does not jump. Needs `matchup_every` > 0 (refused: `DealtScheduleRefused`, exit 78).
+
+**Determinism.** Every call for one iteration answers the same: the matchup model's version for the iteration is fixed
+by `used.jsonl`, and once the start is written the p of every iteration is a function of it and `it`. The farm and the
+Mac follow the trainer's spec (the setting stays trainer-only), so no worker change beyond 276's declaration.
+
+**The stew.** `recipe.settings.dealt_decks_schedule = {"start": 0.85, "end": 0.15, "from": "boards", "iters": 128}`
+gives every specialist the agreed schedule, new pairings included (Hogaak and Lands join the first stew at its
+generation 14 at 0.85 and fall once both their tables board). Existing specialists keep their trained config.json
+(`_new_specialist`), so a re-pin writes the setting into each one's config.json too.
+
+**Tests** (tests/test_dealt_schedule.py, 3 new, 8 in all): the hold through no table and an all-main table, the start
+at the first boarding iteration (written once, the same answer on repeat calls), a later table-less version leaving it,
+the decay after it; a pairing holding while one side boards or has no table and starting when both board; the
+refusals (an unknown string, `matchup_every` 0).
