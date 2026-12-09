@@ -23092,6 +23092,9 @@ needs to grow a head by a target (its `add_aux` adds a head to a checkpoint with
 
 ### 102.6 The sealed prior (S2 merged)
 
+> **Replaced by ENGINE.md 277** (2026-12-09): the sealed prior is now a stated model of (pool, deck), conditioned on
+> the seen cards exactly; the build-and-force prior below is history.
+
 S2 finished (`eoe-s2-pools` 6f7f2f8, ENGINE.md 101) and was merged into this branch (9b72575; conflicts kept both
 sides: `MtgSpec` has `sealed` and `hidden_decklists`, the fuzz has `FUZZ_POOL=sealed` and `FUZZ_HIDDEN_DECKS`, and
 pay.rs's granted-ability counter check was the same fix on both branches). With D2's The Dominion Bracelet here,
@@ -30486,7 +30489,8 @@ The desktop was shared with the live run and about ten other lanes (the heavy st
 
 ### 140.8 Open points, decisions
 
-* **The sealed prior is not the posterior of the seen cards** (nor of anything stated: 102.6). It forces R into a
+* **The sealed prior is not the posterior of the seen cards** - **done: option (b), ENGINE.md 277** (a stated model
+  of (pool, deck), sampled exactly). It was not (nor of anything stated: 102.6). It forces R into a
   build by rarity and kind instead of weighing builds by R, so a build with more of a seen basic land or duplicate,
   or in a seen card's colours through its lands, is not weighed up. Options for the user (EoE is on hold): (a) list
   it as a standing approximation of the EoE line (no cost now); (b) a stated, tractable sealed prior (the
@@ -50016,3 +50020,195 @@ generation 14 at 0.85 and fall once both their tables board). Existing specialis
 at the first boarding iteration (written once, the same answer on repeat calls), a later table-less version leaving it,
 the decay after it; a pairing holding while one side boards or has no table and starting when both board; the
 refusals (an unknown string, `matchup_every` 0).
+
+## 277. The sealed prior as a stated model, sampled exactly (branch `fix/sealed-posterior`, 2026-12-09)
+
+### 277.1 Why
+
+102.6's sealed prior generated a pool, placed R in it by rarity, built a deck with the builder and forced R in by
+swaps: bounded, but not the posterior of anything stated (140.8's first open point). A build with more of a seen basic
+or a seen duplicate was not weighed up, the colours came from bounded retries, `expected_fill` was a 16-deal mean, and
+the arena pool bank (102.8) cost ~71 ms a seat. This section replaces it with option (b) of 140.8: a stated model of
+(pool, deck) simple enough to condition on the seen cards in closed form, every draw exact and in bounded time.
+102.6 and 140.8 point here.
+
+### 277.2 The model (`sealed::stated`)
+
+For the other player's deck of public size n (40), given R (the cards of it the viewer saw, 140) and the deck reader's
+tilt t (106):
+
+1. **A plan** c ~ pi: a colour plan, one of the plans in the fitted file (277.3) or the "any colour" plan.
+2. **A size** P ~ rho over 0..=min(n, 40): the deck's pool cards (non-basics); B = n - P basics.
+3. **The pool**: each booster slot independent, drawing card d with the slot's odds (`collation::Generator::
+   slot_kinds`): per booster of b boosters, the six commons (6b slots, uniform over the commons), the seventh slot
+   (the common sheet 98.2%, else the guest list without Paradox Haze: no IR, 102.6), three uncommons, the wildcard,
+   the rare / mythic slot and the foil slot (each a category table of its odds, the category's cards uniform; arena
+   or paper as the spec says). Slots of one kind form a kind (m slots, q_k(d)); a card several kinds can draw sums
+   over its kinds exactly (below). Basics are not pool cards: they are added freely.
+4. **The deck given pool and plan**: each pool copy of d is in the deck independently with probability a_d(c), and
+   (pool, in-flags) is conditioned jointly on exactly P copies in the deck: the law is
+   prod_slots q(d) (a_d or 1 - a_d) [P in] / N_c(P), N_c(P) = [x^P] prod_k (1 - p_k + p_k x)^m_k, p_k = sum_d
+   q_k(d) a_d(c). The out copies are the sideboard (sideboard = the rest of the pool, K3).
+5. **The basics**: B = n - P, multinomial over the five basic types with the plan's shares beta(c).
+
+The pairs (c, P) a plan cannot make (N_c(P) = 0) have no weight. The posterior is this law times prod_i W_i(D_i) (the
+sightings' likelihood, 140 and 140.9) times prod t_d over the deck's copies: the tilt is an exponential tilt, a per
+deck copy odds factor on "in the deck" (in-deck mass q a t, sideboard q (1 - a) untilted), so the posterior over c is
+weight(c) ∝ pi(c) Z_c(R, t) exactly.
+
+**Roles** (`stated::role`, the fit's `role`): under a plan with main colours M and splash s, a nonland card of colours
+K is `on` when K is within M (colourless included), `splash` when s is in K and K is within M + s, else `off`; a land
+of colour identity I is `on` when I is empty or meets M + s, else `off`. a_d(c) is the card's fitted rate for its role
+(the "any" plan: its own rate, every card).
+
+### 277.3 The parameters: fitted from our own self-play decks (`mtgz/sealed/deck_prior_fit.py`)
+
+`python -m mtgz.sealed.deck_prior_fit GAMES.jsonl ... --out data/sealed/eoe_deck_prior.json` reads a run's game logs
+(the header's sealed spec; per seat the deck, `colors`, `splash` and `pool_seed`), regenerates each pool bit for bit
+(`mtgz.sealed.collation.generate`), checks deck within pool and 40 cards, and fits:
+
+* **plans**: every (main, splash) the decks played, pi = (1 - 1e-3) x its share; the "any" plan pi = 1e-3 (a stated
+  small prior: every card possible, so the support covers every real deck whatever the role rule says);
+* **rates** a_d(role) = (x + 4 m) / (n + 4): x of the card's n pool copies in that role played, smoothed toward the
+  role's pooled rate m over every card of its type (land / nonland) with 4 pseudo-copies; a role whose pooled rate is
+  0 (no deck ever played an off-colour card; a splash land is `on`) keeps a = 0;
+* **basics** beta(c): the plan's decks' basic land shares (the any plan: uniform);
+* **size** rho(P): the share of decks with P pool cards, every P in 0..=40 floored with 0.01 pseudo-decks.
+
+The shipped file: 120,382 decks (both seats) of eoe1's self-play logs `games-140096.jsonl` and `games-147700.jsonl`
+(arena, best_share 0.5: 61,765 explore and 58,617 best-guess seats), 45 plans (10 pairs, 30 pair + splash, 5 mono:
+from WG 14,917 decks down to mono U 136) + any; pooled rates on/nonland 0.684, on/land 0.777, splash/nonland 0.146,
+off 0, any/nonland 0.304, any/land 0.655; P observed 22..31 (24: 30%, 25: 25%, 23: 19%, 26: 15%). The file records
+its sources, the tool and the constants (`fit`). Deterministic (the same logs give the same file); 21 min on the
+desktop. Never 17lands or other human data (DESIGN.md 0).
+
+### 277.4 Conditioning on R, exactly
+
+**Blind cards: designations.** With the slots independent, C(D_i, R_i) counts the ways to designate R_i of the slots
+holding an in-deck i as the seen ones. Summing over the designations instead: R's copies occupy u_k slots of each kind
+k, weighed prod_k (m_k)_(u_k) prod_(i,k) (q_k(i) a_i t_i)^(v_ik) / v_ik! (v_ik: i's designated copies in kind k), and
+the other m_k - u_k slots are fresh draws - R forced in plus a fresh fill. Definitions with identical q-vectors form
+one class (their split over the kinds is one multinomial; the factor s! / prod R_i! is common and dropped). The table
+A(u) over the occupancy is built class by class.
+
+**The fill.** Per plan and occupancy u: F(u) = sum_j rho~(|u| + j) [x^j] prod_k (o_k + p_k x)^(m_k - u_k), with
+o_k = sum q (1 - a), p_k = sum q a t, truncated at dmax = min(n, 40), and rho~(P) = rho(P) Basic_c(n - P) / N_c(P),
+Basic_c(B) = B! [y^B] prod_b f_b(y), f_b(k) = (beta_b t_b)^k / k! W_b(k) (a seen basic's likelihood in its own
+generating function). The product is split into the two largest kinds and the rest, each half cached by its
+occupancy, the second folded with rho~ (Corr[j] = sum_b rho~(j + b) Small[b]), so F(u) is one dot product.
+Z_c = pi_c prod (a t)^R sum_u A(u) prod (m)_u F(u).
+
+**A draw**: the plan (Z_c), the occupancy u (its term), the corrected classes backwards (277.5), the size P, each
+kind's in-deck count by suffix products, the cards of the in-deck and sideboard slots from their cumulative tables,
+the basics by prefix products. Every step draws from its exact conditional law; no rejection, no retries; the deck
+holds R and has n cards by construction (asserted).
+
+### 277.5 Cards seen again, finds, held copies; `expected_fill`
+
+140.9's sightings give W(D) = [D >= R] prod over the blind sightings (b (D - r) + a) (a find: [D > r], or 1 when a
+listed copy stood).
+
+* **Seen again** (`Like::Mix`, `Seen::seen_again_factors`, `stated::seen_again_mix`): when every sighting that grew R
+  is a fresh blind one (r = 0, 1, ..., R - 1) and the others are blind (seen again) or finds the R copies imply,
+  W(D) = (D)_R Q(D - R) with Q(f) = prod (b f + b (R - r) + a), every coefficient >= 0. Q's powers turn into falling
+  factorials with the Stirling numbers of the second kind (>= 0), and (D)_R (D - R)_j = (R + j)! C(D, R + j):
+  W(D) = sum_j c_j C(D, R + j), c_j >= 0 - a mixture of designations of R + j copies (the fill keeps the card), a
+  layer per plan over the table.
+* **Any other W** (`Like::Exact`: a find beyond the copies seen, a held copy - a payment's pinned card with no
+  sighting, W = [D >= R]): an indicator is no non-negative mixture of C(D, s), so the class designates all its D
+  in-deck copies (D in R..=dmax, split over its kinds) and the fill leaves the card out. These classes go first: one
+  table over (occupancy, each exact class's D), built once and shared by the plans, each plan weighing an entry by
+  prod_j W_j(D_j) (a_j t_j)^D_j; a draw picks the D's given the occupancy, then each class's split backwards. Exact;
+  the slowest requests (277.9).
+* **`expected_fill`**: the exact marginals - per kind the fill's expected in-deck count (the kind's polynomial
+  marked by j) shared over its cards by their in-deck masses, the corrected classes' moments carried through their
+  layers, the basics' by marking each basic's generating function; minus R. Untilted, as 106's baseline needs.
+
+### 277.6 The prior (`hidden_decks::SealedPrior`)
+
+The API is unchanged: `SealedPrior::new / of_spec / of_seat / with_choice / with_best_share`, `sample`, `sample_k`,
+`expected_fill`, `check_sample` K1-K3 at every deal. `sample_k` builds one request and draws K times from it (140.4's
+P1); `sample_from` with a given pool is refused loudly (no pool is part of the model) and the pool bank is gone
+(`bank` is empty: 102.8's memo builds nothing for this prior). The model is built once per (collation, boosters) and
+shared (`stated::eoe`). The real games are still dealt by the real generator and builder (101): only the viewer's
+belief about the other deck changed. A request whose R no plan can hold panics (the support must cover every real
+deck; the "any" plan makes that so).
+
+### 277.7 Stated choices
+
+* The slots are independent: no print runs (Arena), no paper no-repeat within a pack, no arena rare no-repeat
+  (`slot_kinds`' docs). Paradox Haze is left out of the guest slot (no IR).
+* The deck is conditioned jointly on its pool-card count P (the 40-card rule), P ~ rho fitted, basics = n - P.
+* The roles, the smoothing (4 pseudo-copies toward the pooled rate), the any plan's 1e-3, the size floor (0.01
+  pseudo-decks).
+* The spec's builder settings, `best_share` (107.1) and a seat's deck choice by an evaluator (112) are recorded on
+  the prior (its name, its round trip) but are not inputs of the model: one fitted parameter set stands for the
+  field (eoe1's best_share 0.5 field). The paper collation uses the same rates and plans (fitted on arena).
+* Companions are refused (no sealed companion); a given pool is refused.
+* Floating point: every sum is a finite sum of non-negative terms in f64 (no cancellation); powers by repeated
+  multiplication (no libm).
+
+### 277.8 Tests
+
+* `deck_posterior::a_small_sealed_model_deals_the_exact_posterior_of_the_seen_cards` (misc_suite): a two-kind,
+  two-plan model small enough to list every (plan, pool, in-flags, basics); the request's draws against the
+  enumerated P(pool, deck) prod W_i(D_i) prod t (200,000 draws a case, chi-square over every (plan, deck,
+  sideboard)): nothing seen (477 outcomes, 479.9 on 433 df); a card and a basic blind (133.2 / 119); two copies,
+  tilted (17.0 / 19); two cards, tilted (8.6 / 14); two cards of one class (10.6 / 9, tilted 9.1 / 9); exact W: a find
+  and a basic seen again (6.3 / 1, 2 outcomes; tilted 22.3 / 22); mixtures: seen again (4.7 / 9), two mixtures tilted
+  (1.9 / 3), beside an exact W (3.2 / 3), a basic (310.2 / 327). Plan weights and `expected_fill` equal the
+  enumeration to 1e-9 in every case; no draw outside the support.
+* `sealed::the_stated_sealed_prior_matches_the_decks_dealt_blind_and_looked_at` (truth by looking, the real EoE
+  model): deal with nothing seen, shuffle, keep the deals whose top k cards are R; the kept decks' plan frequencies
+  and every card's mean copies equal the request's plan weights and `expected_fill` + R: R = a Forest (37,846 of
+  400,000 kept, worst 3.20 se of ~360 comparisons), R = a Forest and Command Bridge (8,767 of 3,000,000, worst 3.09).
+* `sealed::the_stated_sealed_prior_sample_k_is_k_samples`: K draws of one request = K `sample` calls, deck for deck,
+  tilted or not.
+* `sealed::without_best_share_the_builder_seats_and_prior_draw_as_before`: the builder's and seats' fingerprint is
+  kept (34790136a9335347, the same on cc00d2b0); the prior's part, which took the old prior's samples
+  (5e986ac22869924f), is recorded for the stated model (04f989b4b429a6a3).
+* `hidden.rs`: `the_sealed_prior_meets_its_contract` unchanged (66 of 66 requests with 8+ shown cards of two
+  colours give a deck in those colours and a splash at most; was 60 of 66); `the_sealed_prior_samples_the_mixed_field`
+  now checks that best_share 0 / 0.5 / 1 draw the same decks (not a model input, 277.7) plus the contract and pool
+  size on the real best guesses, and the game part as before. `deck_scorer`'s choosing-seat test: the prior is
+  named `sealed+evaluator`, samples as the plain prior.
+
+### 277.9 Cost
+
+`cargo test --release -p engine --test hidden sealed_request_cost -- --ignored --nocapture`: a K = 32 request
+(`DealCache::decks`) for R drawn from real arena decks, by R's size (the old prior: its pool bank built beforehand):
+
+| R | 1 | 4 | 8 | 12 | 16 | 20 | 25 | 30 | 35 | 40 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| stated (ms) | 1.1 | 0.93 | 2.0 | 4.6 | 6.8 | 12.2 | 17.2 | 26.2 | 31.7 | 35.4 |
+| 102.6's (ms) | 2.1-3.2 at every size, plus the ~71 ms arena bank once per seat | | | | | | | | | |
+
+With sightings (R's distinct definitions; every card blind but one): one seen again (a mixture) 1.3 / 7.6 / 23.8 /
+58.4 ms at 4 / 12 / 20 / 30 definitions; one held copy (an exact W) 41 / 146 / 453 / 623 ms (3.29 s at 30 before the
+exact classes' table was shared by the plans). The deals of the hidden-deck tests' positions (`deal_cost`, 128 deals,
+40 positions; measured before the corrected classes' paths, which those positions do not use): arena K = 0 1,094 us a
+deal (102.6's: 2,989),
+K = 32 16.3 us (604; its first 1.56 ms vs 76.9 ms), paper K = 0 676 us (62.8), K = 32 10.6 us (19.2). The arena
+model's pool no longer costs a generator run: the stated prior is cheaper than 102.6's except for large R and for
+held copies.
+
+### 277.10 Digests, fuzz, gate
+
+* **EoE digest** (`digests_eoe.txt`, `--test digest_formats eoe_digests`): d754f4eef3c8adae -> **33c72b73eef05cb6**,
+  160 of 160 lines (every game's belief worlds are dealt from the new prior; the real decks, builder and seats are
+  unchanged: `without_best_share_the_builder_seats_and_prior_draw_as_before`'s builder part). The other digests do
+  not deal sealed decks.
+* **Fuzz** `FUZZ_POOL=sealed FUZZ_HIDDEN_DECKS=1`, 2,000 games (`tools/fuzz_shards.py --pool sealed --hidden --games
+  2000 --shards 4`): PASSED on the final code, aborted 0 in every shard, 21 other fuzz tests passed, 380 s (836 s
+  with the exact classes still per plan).
+* **Gate**: see the branch's merge note (the suite tier then the engine tier).
+
+### 277.11 Open points
+
+* **Held copies and finds beyond the copies seen are the slow requests** (277.9: 0.15-0.6 s at 12-30 cards). Exact;
+  they occur (5 of the 160 EoE digest games draw one) but none in the hidden-deck tests' worlds. A faster exact path
+  would track the card's in-deck count in the fill as a second variable (a bivariate fill, O(dmax^2) per
+  occupancy) instead of designating all its copies.
+* The paper collation uses the arena fit; a paper run's own logs would fit its own file.
+* The model does not see the evaluator's choice (112) or `best_share` (107.1): a field that changes its builder
+  needs a refit (`deck_prior_fit.py` on its logs), recorded in the file's `fit`.
