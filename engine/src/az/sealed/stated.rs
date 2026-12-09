@@ -21,9 +21,11 @@
 //! slots holding an in-deck i as the seen ones; summing over the designations instead, R's copies occupy u_k slots of
 //! each kind k, weighed by prod_k (m_k)_{u_k} prod_{i,k} (q_k(i) a_i t_i)^{v_ik} / v_ik! (v_ik: i's copies in kind
 //! k, sum_k v_ik = R_i, sum_i v_ik = u_k), and the other m_k - u_k slots of each kind are fresh draws - R forced in
-//! plus a fresh fill whose in-deck count makes up P. A card whose sightings are not C(D, R) (a find, a card seen
-//! again, a held copy) is designated with all its D in-deck copies, weighed W_i(D) (a t)^D, and the fresh fill
-//! holds none of it in the deck. The sum over the designations is a table over the occupancy u (`a_table`), the fill
+//! plus a fresh fill whose in-deck count makes up P. A card seen blind and then seen again has W_i(D) = sum_j c_j
+//! C(D, R_i + j) with every c_j >= 0 ([`seen_again_mix`]): a mixture of designations of R_i + j copies, the fill
+//! holding the card as before. Any other W (a find beyond the copies seen, a held copy: [D >= R] shapes no
+//! non-negative mixture of C(D, s) makes) is designated with all its D in-deck copies, weighed W_i(D) (a t)^D, and
+//! the fresh fill holds none of it in the deck. The sum over the designations is a table over the occupancy u (`a_table`), the fill
 //! a product of binomials per kind truncated at the deck's pool-card count, and the basics a product of five
 //! generating functions; every sum is finite and exact, every draw from its exact conditional law, in bounded time.
 //!
@@ -53,13 +55,24 @@ pub struct Plan {
     pub beta: Vec<f64>,
 }
 
-/// A card definition of R as the request weighs it: `r` copies seen; `corr` None - every copy seen blind (the
-/// likelihood C(D, r)); Some(w) - the likelihood W(D) = w[D] for D in 0..w.len() (0 beyond it), D the deck's copies.
+/// A card definition of R as the request weighs it: `r` copies seen, with the likelihood W(D) of its sightings, D
+/// the deck's copies (ENGINE.md 140, 140.9).
 #[derive(Clone, Debug)]
 pub struct RDef {
     pub def: DefId,
     pub r: usize,
-    pub corr: Option<Vec<f64>>,
+    pub like: Like,
+}
+
+/// The likelihood W(D) of a definition's sightings (up to a factor of the request alone).
+#[derive(Clone, Debug)]
+pub enum Like {
+    /// Every copy seen blind: W(D) = C(D, r).
+    Blind,
+    /// W(D) = sum_j c[j] C(D, r + j), every c[j] >= 0 (cards seen blind, then seen again: `seen_again_mix`).
+    Mix(Vec<f64>),
+    /// Any other: W(D) = w[D] for D in 0..w.len() (0 beyond it; 0 below r).
+    Exact(Vec<f64>),
 }
 
 /// The stated model (module docs).
@@ -277,12 +290,77 @@ impl Model {
     }
 }
 
-/// A corrected definition's class (module docs): its card, its probability per kind, W(D).
+/// A corrected definition's class (module docs): its card, its probability per kind, its likelihood (`Like::Mix`
+/// or `Like::Exact`).
 struct Corr {
     def: DefId,
     q: Vec<(usize, f64)>,
-    w: Vec<f64>,
+    like: Like,
     r: usize,
+}
+
+impl Corr {
+    /// The designations: (copies designated, weight) - a mixture's C(D, r + j) designates r + j copies and leaves
+    /// the card in the fresh fill (weight c[j] (a t)^(r + j)); an exact W designates all D in-deck copies and keeps
+    /// the card out of the fill (weight W(D) (a t)^D). Sizes above `dmax` are left out (no deck holds them).
+    fn opts(&self, at: f64, dmax: usize) -> Vec<(usize, f64)> {
+        let mut out = Vec::new();
+        match &self.like {
+            Like::Mix(c) => {
+                for (j, &x) in c.iter().enumerate() {
+                    let s = self.r + j;
+                    let w = x * pow(at, s);
+                    if s <= dmax && w > 0.0 {
+                        out.push((s, w));
+                    }
+                }
+            }
+            Like::Exact(w) => {
+                for dd in self.r..w.len().min(dmax + 1) {
+                    let x = w[dd] * pow(at, dd);
+                    if x > 0.0 {
+                        out.push((dd, x));
+                    }
+                }
+            }
+            Like::Blind => unreachable!("a blind definition is a plain class"),
+        }
+        out
+    }
+
+    /// Does the fresh fill leave this card out (an exact W)?
+    fn excluded(&self) -> bool {
+        matches!(self.like, Like::Exact(_))
+    }
+}
+
+/// W(D) of cards seen blind and then seen again, as a mixture of designations (`Like::Mix`): W(D) = (D)_r Q(D - r)
+/// with Q(f) = prod_s (b_s f + e_s) (every b_s, e_s >= 0) - Q's coefficients in powers of f, turned into falling
+/// factorials f^k = sum_j S(k, j) (f)_j (Stirling numbers of the second kind, >= 0) and (D)_r (D - r)_j =
+/// (D)_(r + j) = (r + j)! C(D, r + j): c[j] = (r + j)! sum_k Q_k S(k, j), all >= 0.
+pub fn seen_again_mix(r: usize, factors: &[(f64, f64)]) -> Vec<f64> {
+    let mut qp = vec![1.0];
+    for &(b, e) in factors {
+        assert!(b >= 0.0 && e >= 0.0, "seen_again_mix: a factor b f + e with b, e >= 0");
+        let mut next = vec![0.0; qp.len() + 1];
+        for (k, &x) in qp.iter().enumerate() {
+            next[k] += x * e;
+            next[k + 1] += x * b;
+        }
+        qp = next;
+    }
+    let g = qp.len() - 1;
+    // S(k, j) by the recurrence S(k, j) = j S(k - 1, j) + S(k - 1, j - 1)
+    let mut st = vec![vec![0.0; g + 1]; g + 1];
+    st[0][0] = 1.0;
+    for k in 1..=g {
+        for j in 1..=k {
+            st[k][j] = j as f64 * st[k - 1][j] + st[k - 1][j - 1];
+        }
+    }
+    let c: Vec<f64> = (0..=g).map(|j| fact(r + j) * (j..=g).map(|k| qp[k] * st[k][j]).sum::<f64>()).collect();
+    assert!(c.iter().any(|&x| x > 0.0), "seen_again_mix: a likelihood of no weight");
+    c
 }
 
 /// The fill's per-plan evaluator: the binomial of each kind's free slots, products by halves, cached.
@@ -427,9 +505,9 @@ impl Model {
                 panic!("the stated sealed prior: a seen card ({}) no slot of the collation draws", x.def)
             };
             let q: Vec<(usize, f64)> = q.iter().enumerate().filter(|(_, &p)| p > 0.0).map(|(k, &p)| (k, p)).collect();
-            match &x.corr {
-                None => plain.push((x.def, x.r)),
-                Some(w) => corr.push(Corr { def: x.def, q, w: w.clone(), r: x.r }),
+            match &x.like {
+                Like::Blind => plain.push((x.def, x.r)),
+                like => corr.push(Corr { def: x.def, q, like: like.clone(), r: x.r }),
             }
         }
         // The plain classes (identical probability vectors grouped: their split over the kinds is one multinomial;
@@ -475,8 +553,9 @@ impl Model {
                         .map(|k| {
                             let w = match basic_w[b] {
                                 None => 1.0,
-                                Some(RDef { r, corr: None, .. }) => binom(k, *r),
-                                Some(RDef { corr: Some(w), .. }) => w.get(k).copied().unwrap_or(0.0),
+                                Some(RDef { r, like: Like::Blind, .. }) => binom(k, *r),
+                                Some(RDef { r, like: Like::Mix(c), .. }) => c.iter().enumerate().map(|(j, &x)| x * binom(k, r + j)).sum(),
+                                Some(RDef { like: Like::Exact(w), .. }) => w.get(k).copied().unwrap_or(0.0),
                             };
                             pow(bt, k) / fact(k) * w
                         })
@@ -503,14 +582,11 @@ impl Model {
             for cl in &corr {
                 let at = plan.a[cl.def as usize] * t[cl.def as usize];
                 let mut next: BTreeMap<u64, f64> = BTreeMap::new();
+                let opts = cl.opts(at, dmax);
                 for (&u, &w) in &cur {
                     let tu = total(u, nk);
-                    for dd in cl.r..cl.w.len().min(dmax + 1) {
+                    for &(dd, wd) in &opts {
                         if tu + dd > dmax {
-                            break;
-                        }
-                        let wd = cl.w[dd] * pow(at, dd);
-                        if wd <= 0.0 {
                             continue;
                         }
                         splits(&cl.q, dd, &|k| self.kinds[k].m - get(u, k), &mut |v, x| {
@@ -553,7 +629,7 @@ impl Model {
                         let mut s = 0.0;
                         for &(d, q) in &kind.q {
                             let x = if inside {
-                                if corr.iter().any(|c| c.def == d) { 0.0 } else { q * plan.a[d as usize] * t[d as usize] }
+                                if corr.iter().any(|c| c.def == d && c.excluded()) { 0.0 } else { q * plan.a[d as usize] * t[d as usize] }
                             } else {
                                 q * (1.0 - plan.a[d as usize])
                             };
@@ -586,13 +662,14 @@ impl Model {
         Request { model: self, n, dmax, plain, corr, a, basic_r, tilt: t, plans: plans.into_iter().map(|x| x.1).collect(), plan_cum, weights }
     }
 
-    /// A plan's free slot rates per kind: out o_k = sum q (1 - a), in p_k = sum q a t over the non-corrected cards.
+    /// A plan's free slot rates per kind: out o_k = sum q (1 - a), in p_k = sum q a t over the cards the fill holds
+    /// (all but the exact corrected ones).
     fn free_rates(&self, plan: &Plan, t: &[f64], corr: &[Corr]) -> (Vec<f64>, Vec<f64>) {
         let o = self.kinds.iter().map(|k| k.q.iter().map(|&(d, q)| q * (1.0 - plan.a[d as usize])).sum()).collect();
         let p = self
             .kinds
             .iter()
-            .map(|k| k.q.iter().filter(|(d, _)| !corr.iter().any(|c| c.def == *d)).map(|&(d, q)| q * plan.a[d as usize] * t[d as usize]).sum())
+            .map(|k| k.q.iter().filter(|(d, _)| !corr.iter().any(|c| c.def == *d && c.excluded())).map(|&(d, q)| q * plan.a[d as usize] * t[d as usize]).sum())
             .collect();
         (o, p)
     }
@@ -623,11 +700,7 @@ impl<'a> Request<'a> {
             let at = plan.a[cl.def as usize] * self.tilt[cl.def as usize];
             let mut opts: Vec<(u64, usize)> = Vec::new();
             let mut ws: Vec<f64> = Vec::new();
-            for dd in cl.r..cl.w.len().min(self.dmax + 1) {
-                let wd = cl.w[dd] * pow(at, dd);
-                if wd <= 0.0 {
-                    continue;
-                }
+            for (dd, wd) in cl.opts(at, self.dmax) {
                 splits(&cl.q, dd, &|k| get(u, k), &mut |v, x| {
                     let mut prev = u;
                     for (i, &(k, _)) in cl.q.iter().enumerate() {
@@ -710,14 +783,11 @@ impl<'a> Request<'a> {
             for (j, cl) in self.corr.iter().enumerate() {
                 let at = plan.a[cl.def as usize] * self.tilt[cl.def as usize];
                 let mut next: BTreeMap<u64, Vec<f64>> = BTreeMap::new();
+                let opts = cl.opts(at, self.dmax);
                 for (&u, w) in &cur {
                     let tu = total(u, nk);
-                    for dd in cl.r..cl.w.len().min(self.dmax + 1) {
+                    for &(dd, wd) in &opts {
                         if tu + dd > self.dmax {
-                            break;
-                        }
-                        let wd = cl.w[dd] * pow(at, dd);
-                        if wd <= 0.0 {
                             continue;
                         }
                         splits(&cl.q, dd, &|k| m.kinds[k].m - get(u, k), &mut |v, x| {

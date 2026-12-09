@@ -259,46 +259,26 @@ fn the_temperature_draws_by_the_softmax_of_the_scores() {
     assert_eq!(picks, again);
 }
 
+/// A choosing seat's prior (ENGINE.md 112, 277.7): named `sealed+evaluator`, it records the seat's choice, but the
+/// stated model (ENGINE.md 277) does not read it - one fitted parameter set stands for the field - so it samples as
+/// the plain prior, draw for draw, and keeps the contract on shown cards of real chosen decks, mostly in their colours
+/// (until 277 the prior made the seat's own choice among its candidates of a pool: those assertions went with it).
 #[test]
 fn the_prior_of_a_choosing_seat_chooses_as_the_seat_does() {
     let db = sealed::db();
     let s = choice_spec("set", 8, 0.0, "");
     let sl = s.sealed.as_deref().unwrap();
-    let sc = sl.deck_choice.as_ref().unwrap().evaluator().unwrap().scorer.clone();
     let prior = SealedPrior::of_seat(sl, 0);
     assert_eq!(prior.name(), "sealed+evaluator");
-    // nothing shown: the sample is the best of K candidates of its pool - the best guess and K - 1 randomised builds
-    // drawn from the generator - exactly
+    let plain = SealedPrior::of_spec(sl);
     let empty = DeckWant { db, n: 40, shown: &[], companion: None, tilt: None, pick: None, seen: None };
     for i in 0..24u64 {
-        let pool = sl.pool_of(1000 + i, 0).unwrap().unwrap().0;
-        let got = prior.sample_from(&empty, Some(&pool), &mut Rng::new(i));
+        let got = prior.sample(&empty, &mut Rng::new(i));
         check_sample(&prior, &empty, &got).unwrap();
-        let mut rng = Rng::new(i);
-        let mut cands = vec![builder::best_guess(db, &pool, &sl.builder)];
-        for _ in 1..8 {
-            cands.push(builder::build(db, &pool, &sl.builder, &mut rng));
-        }
-        let scores: Vec<f64> = cands.iter().map(|c| sc.score(&c.deck).unwrap()).collect();
-        let j = (0..8).fold(0, |b, x| if scores[x] > scores[b] { x } else { b });
-        assert_eq!(got.deck, cands[j].deck, "sample {i}: the evaluator's best candidate");
+        assert_eq!(got, plain.sample(&empty, &mut Rng::new(i)), "sample {i}: the choice is not a model input");
     }
-    // the field's choice is the seat's: a chosen deck's score is the best of its pool's candidates, and the prior's
-    // samples (nothing shown) score as high on average as the real chosen decks (both the evaluator's best of K)
-    let mut rng = Rng::new(99);
-    let (mut prior_mean, mut plain_mean) = (0.0, 0.0);
-    let plain = SealedPrior::of_spec(sl);
-    for _ in 0..60 {
-        prior_mean += sc.score(&prior.sample(&empty, &mut rng).deck).unwrap() / 60.0;
-        plain_mean += sc.score(&plain.sample(&empty, &mut rng).deck).unwrap() / 60.0;
-    }
-    let real_mean = (0..60u64).map(|seed| f64::from_bits(MtgAz::new(&s, seed).unwrap().m.how[0].unwrap().score.unwrap())).sum::<f64>() / 60.0;
-    println!("mean score: the choosing prior {prior_mean:.4}, the real chosen decks {real_mean:.4}, the mixed field's prior {plain_mean:.4}");
-    assert!(prior_mean > plain_mean, "the choosing prior samples better-scored decks than the plain one");
-    assert!((prior_mean - real_mean).abs() < 0.03, "the prior's chosen decks score as the field's: {prior_mean} vs {real_mean}");
-    // shown cards of real chosen decks: the contract, and the deck in the shown cards' colours (a pair and a splash)
     let cols = |v: &[u16]| v.iter().filter(|&&d| !db.def(d).is(engine::db::types::LAND)).fold(0u8, |m, &d| m | db.def(d).colors) & 31;
-    let (mut inside, mut many, mut exact) = (0, 0, 0);
+    let (mut inside, mut many) = (0, 0);
     for seed in 0..60u64 {
         let real = MtgAz::new(&s, seed).unwrap().m.deck(0);
         let k = (seed % 21) as usize;
@@ -307,22 +287,13 @@ fn the_prior_of_a_choosing_seat_chooses_as_the_seat_does() {
         let want = DeckWant { db, n: 40, shown: &shown, companion: None, tilt: None, pick: None, seen: None };
         let got = prior.sample(&want, &mut Rng::new(seed));
         check_sample(&prior, &want, &got).unwrap();
-        // (with 8 or more cards shown, the real deck's colours are known: the sample is a deck of them and a splash at
-        // most - a covering candidate may splash, as 102.6's samples may)
         if k >= 8 {
             many += 1;
             inside += ((cols(&got.deck) & !cols(&real)).count_ones() <= 1) as u32;
-            exact += (cols(&got.deck) & !cols(&real) == 0) as u32;
         }
     }
-    println!("shown cards of real chosen decks, 8+ shown: {inside} of {many} samples in the real deck's colours and a splash at most, {exact} without");
+    println!("shown cards of real chosen decks, 8+ shown: {inside} of {many} samples in the real deck's colours and a splash at most");
     assert!(inside * 10 >= many * 9, "{inside} of {many}");
-    // the explore share: at 1 the samples are the randomised builds, the choice never made
-    let s1 = choice_spec("set", 8, 1.0, "");
-    let all_explore = SealedPrior::of_seat(s1.sealed.as_deref().unwrap(), 1);
-    for i in 0..10u64 {
-        assert_eq!(all_explore.sample(&empty, &mut Rng::new(i)), SealedPrior::of_spec(s1.sealed.as_deref().unwrap()).sample(&empty, &mut Rng::new(i)));
-    }
 }
 
 #[test]
@@ -450,7 +421,7 @@ fn choice_cost() {
             let shown: Vec<u16> = real.iter().copied().step_by(3).take(6).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
             let want = DeckWant { db, n: 40, shown: &shown, companion: None, tilt: None, pick: None, seen: None };
             let mut rng = Rng::new(3);
-            out.push((name, time(&mut || pools.iter().for_each(|p| drop(pr.sample_from(&want, Some(p), &mut rng)))) / 32.0 * 32.0));
+            out.push((name, time(&mut || pools.iter().for_each(|p| { let _ = p; drop(pr.sample(&want, &mut rng)) })) / 32.0 * 32.0));
         }
     }
     for (what, secs) in out {

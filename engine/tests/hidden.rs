@@ -1155,16 +1155,16 @@ fn the_sealed_spec_deals_hidden_decks_from_the_sealed_prior() {
     assert!(worlds >= 20 && other == worlds, "{worlds} {other}");
 }
 
-/// The mixed field's prior (ENGINE.md 107.1): the sealed prior of a spec with `best_share` samples the
-/// spec's mixture. With nothing shown, the share of best-guess decks (a deck equal to the best guess of
-/// its own pool) is the spec's, and at share 1 every deck is one; shown cards of a real best guess keep
-/// the contract at shares 0.5 and 1, and at 1 the deck stays in the shown cards' pair; share 0 is the
-/// prior without the key, draw for draw; a hidden-decklist game of the mixed field deals worlds that hold
-/// what the viewer saw.
+/// The mixed field's prior (ENGINE.md 107.1, 277.7): the sealed prior of a spec with `best_share` records the share,
+/// but the stated model (ENGINE.md 277) does not read it - its fitted parameters stand for the field (fitted on a
+/// best_share 0.5 run's decks) - so every share samples the prior without the key, draw for draw (until 277 the share
+/// 1 prior dealt only best guesses and share 0.5 half of them: those assertions went with the builder-based prior);
+/// shown cards of a real best guess keep the contract and the pool's size; a hidden-decklist game of the mixed field
+/// deals worlds that hold what the viewer saw.
 #[test]
 fn the_sealed_prior_samples_the_mixed_field() {
-    use engine::az::hidden_decks::{SampledDeck, SealedPrior};
-    use engine::az::sealed::{builder, collation::Collation, SealedSpec};
+    use engine::az::hidden_decks::SealedPrior;
+    use engine::az::sealed::{collation::Collation, SealedSpec};
     let db = engine::az::sealed::db();
     let basics = engine::az::pools::basic_ids(db);
     let spec = |share: f64| SealedSpec::parse(&serde_json::json!({"set": "eoe", "collation": "arena", "best_share": share})).unwrap();
@@ -1173,27 +1173,14 @@ fn the_sealed_prior_samples_the_mixed_field() {
     let all = SealedPrior::of_spec(&spec(1.0));
     let plain = SealedPrior::new(Collation::Arena, 6, settings);
     let zero = SealedPrior::of_spec(&spec(0.0));
-    let is_best = |s: &SampledDeck| {
-        let pool: Vec<u16> = s.deck.iter().copied().filter(|d| !basics.contains(d)).chain(s.sideboard.iter().copied()).collect();
-        builder::best_guess(db, &pool, &settings).deck == s.deck
-    };
     let empty = DeckWant { db, n: 40, shown: &[], companion: None, tilt: None, pick: None, seen: None };
-    let mut rng = Rng::new(1071);
-    let n = 400u32;
-    let mut best = 0u32;
-    for _ in 0..n {
-        let s = half.sample(&empty, &mut rng);
-        check_sample(&half, &empty, &s).unwrap();
-        best += is_best(&s) as u32;
-    }
-    println!("best_share 0.5, nothing shown: {best} best guesses of {n} samples");
-    assert!((160..=240).contains(&best), "{best} of {n}");
     for i in 0..40u64 {
-        assert!(is_best(&all.sample(&empty, &mut Rng::new(i))), "share 1, sample {i}");
-        assert_eq!(zero.sample(&empty, &mut Rng::new(i)), plain.sample(&empty, &mut Rng::new(i)), "share 0, sample {i}");
+        let p = plain.sample(&empty, &mut Rng::new(i));
+        for pr in [&half, &all, &zero] {
+            assert_eq!(pr.sample(&empty, &mut Rng::new(i)), p, "sample {i}: the share is not a model input");
+        }
     }
     // shown cards of a real best guess
-    let cols = |v: &[u16]| v.iter().filter(|&&d| !db.def(d).is(engine::db::types::LAND)).fold(0u8, |m, &d| m | db.def(d).colors) & 31;
     let real_spec = spec(1.0);
     for seed in 0..60u64 {
         let real = real_spec.seat(seed, 0).unwrap().0.deck;
@@ -1205,12 +1192,9 @@ fn the_sealed_prior_samples_the_mixed_field() {
             let s = prior.sample(&want, &mut Rng::new(r));
             check_sample(prior, &want, &s).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
             assert_eq!(s.deck.iter().filter(|d| !basics.contains(d)).count() + s.sideboard.len(), 78, "seed {seed}: the pool");
-            if std::ptr::eq(prior, &all) {
-                let (need, got) = (cols(&shown), cols(&s.deck));
-                assert!(got.count_ones() <= 2 && got & need == need, "seed {seed}: shown {need:05b}, the deck {got:05b}");
-            }
         }
     }
+    let mut rng = Rng::new(1071);
     // a game of the mixed field with hidden decklists
     let sp = MtgSpec::parse(r#"{"sealed": {"set": "eoe", "collation": "paper", "best_share": 0.5}}"#).unwrap();
     let mut zr = zero_search::rng::Rng::new(1072);
@@ -1627,7 +1611,7 @@ fn sealed_request_cost() {
     let db = engine::az::sealed::db();
     let spec = SealedSpec::parse(&serde_json::json!({"set": "eoe", "collation": "arena"})).unwrap();
     let prior = SealedPrior::of_spec(&spec);
-    for k in [0usize, 4, 8, 12, 16, 20, 25] {
+    for k in [0usize, 4, 8, 12, 16, 20, 25, 30, 35, 40] {
         let (mut total, mut n) = (0.0, 0);
         for seed in 0..12u64 {
             let real = spec.seat(seed, 0).unwrap().0.deck;
@@ -1652,5 +1636,37 @@ fn sealed_request_cost() {
             n += 1;
         }
         println!("R of {} cards: {:.2} ms a request (K = 32), mean of {n}", if k == 0 { 1 } else { k }, total * 1e3 / n as f64);
+    }
+    // the same with the sightings (140.9): every card seen blind but one non-basic definition, held (a payment's
+    // pinned card: W(D) = [D >= R], an exact W) - or seen again (a mixture)
+    for again in [false, true] {
+        for k in [4usize, 12, 20, 30] {
+            let (mut total, mut n) = (0.0, 0);
+            for seed in 0..12u64 {
+                let real = spec.seat(seed, 0).unwrap().0.deck;
+                let mut shown: Vec<u16> = (0..k).map(|i| real[(i * 7 + seed as usize) % real.len()]).collect();
+                shown.sort_unstable();
+                shown.dedup();
+                let special = *shown.iter().find(|d| prior.model().in_pools(**d)).unwrap();
+                let seen: Vec<engine::az::hidden_decks::Seen> = shown
+                    .iter()
+                    .filter(|&&d| d != special || again)
+                    .map(|&d| {
+                        let mut s = engine::az::hidden_decks::Seen::of_order(d, &[false]);
+                        if d == special {
+                            s.sights.push(engine::az::hidden_decks::Sight { r: 1, a: 26, b: 26, search: false, grows: false });
+                        }
+                        s
+                    })
+                    .collect();
+                let cache = DealCache::new(32, 1000 + seed);
+                let want = DeckWant { db, n: 40, shown: &shown, companion: None, tilt: None, pick: None, seen: Some(&seen) };
+                let t = Instant::now();
+                std::hint::black_box(cache.decks(&prior, 1, &want));
+                total += t.elapsed().as_secs_f64();
+                n += 1;
+            }
+            println!("R of {k} cards, one {}: {:.2} ms a request (K = 32), mean of {n}", if again { "seen again" } else { "held" }, total * 1e3 / n as f64);
+        }
     }
 }

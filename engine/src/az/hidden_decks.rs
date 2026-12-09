@@ -116,6 +116,35 @@ impl Seen {
         w
     }
 
+    /// The weight as (D)_r Q(D - r) when it has that shape (`r` copies, each grown by a fresh blind sighting; any
+    /// other sighting a listed copy seen again or a find the r copies imply): Q's linear factors (b, e), Q(f) =
+    /// prod (b f + e), every b, e >= 0 (ENGINE.md 277.5). None: another shape (a find beyond the copies, a held copy).
+    pub fn seen_again_factors(&self, r: usize) -> Option<Vec<(f64, f64)>> {
+        let r = r as i64;
+        let mut grown = 0i64;
+        let mut out = Vec::new();
+        for x in &self.sights {
+            let xr = x.r as i64;
+            if xr > r {
+                return None;
+            }
+            if x.grows {
+                if x.search || x.a != 0 || x.b == 0 || xr != grown {
+                    return None;
+                }
+                grown += 1;
+                out.push((0.0, x.b as f64));
+            } else if x.search {
+                if x.a == 0 && xr >= r {
+                    return None;
+                }
+            } else if x.b > 0 {
+                out.push((x.b as f64, (x.b as i64 * (r - xr) + x.a as i64) as f64));
+            }
+        }
+        (grown == r).then_some(out)
+    }
+
     /// Is this the weight of `r` copies seen blind, each one more card (the likelihood C(c, r) up to a factor): no
     /// find, no listed card seen again, the j-th seen when j were?
     pub(crate) fn plain(&self, r: usize) -> bool {
@@ -1183,21 +1212,25 @@ impl SealedPrior {
 /// R's definitions as the stated model weighs them (ENGINE.md 277.4): None - every copy seen blind, C(D, r); else
 /// W(D) for D = 0..=n: 0 below r, the sightings' [`Seen::weight`] (a definition without sightings: 1, held copies).
 fn sealed_rdefs(want: &DeckWant) -> Vec<super::sealed::stated::RDef> {
+    use super::sealed::stated::{Like, RDef};
     let mut out = Vec::new();
     let mut i = 0;
     while i < want.shown.len() {
         let d = want.shown[i];
         let r = want.shown[i..].iter().take_while(|&&x| x == d).count();
         i += r;
-        let corr = match want.seen {
-            None => None,
+        let like = match want.seen {
+            None => Like::Blind,
             Some(v) => match v.binary_search_by_key(&d, |x| x.def) {
-                Ok(k) if v[k].plain(r) => None,
-                Ok(k) => Some((0..=want.n).map(|c| if c < r { 0.0 } else { v[k].weight(c as u8) }).collect()),
-                Err(_) => Some((0..=want.n).map(|c| if c < r { 0.0 } else { 1.0 }).collect()),
+                Ok(k) if v[k].plain(r) => Like::Blind,
+                Ok(k) => match v[k].seen_again_factors(r) {
+                    Some(f) => Like::Mix(super::sealed::stated::seen_again_mix(r, &f)),
+                    None => Like::Exact((0..=want.n).map(|c| if c < r { 0.0 } else { v[k].weight(c as u8) }).collect()),
+                },
+                Err(_) => Like::Exact((0..=want.n).map(|c| if c < r { 0.0 } else { 1.0 }).collect()),
             },
         };
-        out.push(super::sealed::stated::RDef { def: d, r, corr });
+        out.push(RDef { def: d, r, like });
     }
     out
 }

@@ -486,9 +486,11 @@ fn sealed_games_play_to_the_end_through_mtgaz() {
 
 // ---- The mixed field (ENGINE.md 107.1) ----
 
-/// Without `best_share` the builder, the spec's seats and the sealed prior draw exactly as before the
-/// mixed field: a hash of 400 builds (two settings), 200 spec seats (self-play and evaluation) and 150
-/// prior samples (fresh pools and a bank's), recorded on 72a44fb, before the change.
+/// Without `best_share` the builder and the spec's seats draw exactly as before the mixed field: a hash of 400
+/// builds (two settings) and 200 spec seats (self-play and evaluation). Until ENGINE.md 277 the same hash took 150
+/// sealed prior samples too (recorded 5e986ac22869924f on 72a44fb); the prior is now the stated model (no pool bank),
+/// so its samples have their own fingerprint, recorded on this branch, and the builder's and seats' part is recorded
+/// alone (the same value on cc00d2b0, the commit before ENGINE.md 277: the builder and the seats did not change).
 #[test]
 fn without_best_share_the_builder_seats_and_prior_draw_as_before() {
     use engine::az::hidden_decks::{DeckPrior, DeckWant, SealedPrior};
@@ -519,9 +521,12 @@ fn without_best_share_the_builder_seats_and_prior_draw_as_before() {
             }
         }
     }
+    println!("builder and seats fingerprint {h:016x}");
+    assert_eq!(format!("{h:016x}"), "34790136a9335347", "the builder's and seats' draws without best_share changed");
+    let mut h = 0u64;
+    let mut mix = |x: u64| h = engine::rng::split64(h ^ x);
     let spec = SealedSpec::parse(&serde_json::json!({"set": "eoe", "collation": "arena"})).unwrap();
     let prior = SealedPrior::of_spec(&spec);
-    let bank = prior.bank(4, &mut Rng::new(7));
     for seed in 0..75u64 {
         let real = spec.seat(seed, 1).unwrap().0.deck;
         let k = (seed % 13) as usize;
@@ -529,7 +534,7 @@ fn without_best_share_the_builder_seats_and_prior_draw_as_before() {
         shown.sort_unstable();
         let want = DeckWant { db, n: 40, shown: &shown, companion: None, tilt: None, pick: None, seen: None };
         let a = prior.sample(&want, &mut Rng::new(seed));
-        let b = prior.sample_from(&want, Some(&bank[(seed % 4) as usize]), &mut Rng::new(seed));
+        let b = prior.sample(&want, &mut Rng::new(seed + 1000));
         for s in [a, b] {
             for &d in s.deck.iter().chain(&s.sideboard) {
                 mix(d as u64);
@@ -537,8 +542,124 @@ fn without_best_share_the_builder_seats_and_prior_draw_as_before() {
             mix(0xFFFE);
         }
     }
-    println!("fingerprint {h:016x}");
-    assert_eq!(format!("{h:016x}"), "5e986ac22869924f", "the draws without best_share changed");
+    println!("prior fingerprint {h:016x}");
+    assert_eq!(format!("{h:016x}"), "04f989b4b429a6a3", "the stated sealed prior's draws changed (ENGINE.md 277)");
+}
+
+/// Truth by looking (ENGINE.md 277.8): on the real EoE model, deal decks with nothing seen, shuffle each, and keep
+/// the deals whose top k cards are R (a viewer seeing the top k blind): the kept decks are draws of the posterior
+/// given R, so their plan frequencies and each card's mean copies match the request's plan weights and
+/// `expected_fill` + R (4.5 standard errors, card by card and plan by plan), with no part of the request's
+/// arithmetic in the check. R: a Forest (k = 1); a Forest and the pool card the request ranks most likely beside it
+/// (k = 2).
+#[test]
+fn the_stated_sealed_prior_matches_the_decks_dealt_blind_and_looked_at() {
+    use engine::az::sealed::stated::{Like, RDef};
+    use engine::az::hidden_decks::SealedPrior;
+    let spec = SealedSpec::parse(&serde_json::json!({"set": "eoe", "collation": "arena"})).unwrap();
+    let prior = SealedPrior::of_spec(&spec);
+    let model = prior.model();
+    let forest = *model.basics().iter().find(|&&b| db().def(b).name == "Forest").expect("a Forest");
+    let free = model.request(40, &[], None);
+    let first = model.request(40, &[RDef { def: forest, r: 1, like: Like::Blind }], None).expected_fill();
+    let other = (0..first.len()).filter(|&d| model.in_pools(d as u16)).max_by(|&a, &b| first[a].total_cmp(&first[b])).unwrap() as u16;
+    println!("beside a Forest: {}", db().def(other).name);
+    let mut rng = Rng::new(2770);
+    for (r, draws) in [(vec![forest], 400_000usize), (vec![forest, other], 3_000_000)] {
+        let k = r.len();
+        let mut target = r.clone();
+        target.sort_unstable();
+        let rdefs: Vec<RDef> = {
+            let mut v: Vec<RDef> = Vec::new();
+            for &d in &target {
+                match v.iter_mut().find(|x| x.def == d) {
+                    Some(x) => x.r += 1,
+                    None => v.push(RDef { def: d, r: 1, like: Like::Blind }),
+                }
+            }
+            v
+        };
+        let q = model.request(40, &rdefs, None);
+        let fill = q.expected_fill();
+        let weights = q.plan_weights();
+        let mut plans = vec![0usize; model.plans().len()];
+        let nd = fill.len();
+        let (mut s1, mut s2) = (vec![0.0f64; nd], vec![0.0f64; nd]);
+        let mut kept = 0usize;
+        for _ in 0..draws {
+            let mut s = free.draw(&mut rng);
+            // the top k of a uniform shuffle: a uniform ordered k-subset
+            for i in 0..k {
+                let j = i + (rng.next_u64() % (40 - i) as u64) as usize;
+                s.deck.swap(i, j);
+            }
+            let mut top = s.deck[..k].to_vec();
+            top.sort_unstable();
+            if top != target {
+                continue;
+            }
+            kept += 1;
+            plans[s.plan] += 1;
+            let mut cnt = vec![0.0f64; nd];
+            for &d in &s.deck {
+                cnt[d as usize] += 1.0;
+            }
+            for d in 0..nd {
+                s1[d] += cnt[d];
+                s2[d] += cnt[d] * cnt[d];
+            }
+        }
+        let n = kept as f64;
+        assert!(kept > 2000, "too few kept deals ({kept}) for R = {target:?}");
+        let mut worst = (0.0f64, String::new());
+        for (c, w) in &weights {
+            let z = (plans[*c] as f64 - n * w) / (n * w * (1.0 - w)).sqrt().max(1e-12);
+            if z.abs() > worst.0 {
+                worst = (z.abs(), format!("plan {}", model.plans()[*c].name));
+            }
+            assert!(z.abs() < 4.5, "R {target:?}: plan {} kept {} of {kept}, the request's weight {w}", model.plans()[*c].name, plans[*c]);
+        }
+        assert_eq!(plans.iter().sum::<usize>(), weights.iter().map(|(c, _)| plans[*c]).sum::<usize>(), "a kept deal of a plan the request leaves out");
+        for d in 0..nd {
+            let r_d = target.iter().filter(|&&x| x as usize == d).count() as f64;
+            let mean = s1[d] / n;
+            let var = (s2[d] / n - mean * mean).max(0.0);
+            let want = fill[d] + r_d;
+            // a card no kept deal varied: its count's Poisson error at the request's mean
+            let se = if var > 0.0 { (var / n).sqrt() } else { (want.max(1e-300) / n).sqrt() };
+            let z = (mean - want) / se;
+            if z.abs() > worst.0 {
+                worst = (z.abs(), db().def(d as u16).name.clone());
+            }
+            assert!(z.abs() < 4.5, "R {target:?}: {} mean {mean}, the request {want} ({z:.2} se)", db().def(d as u16).name);
+        }
+        println!("R {:?}: {kept} of {draws} deals kept, worst {:.2} se ({})", names_of(&target), worst.0, worst.1);
+    }
+}
+
+/// `sample_k` is K draws of one request (ENGINE.md 140.4's P1, 277.6): the K decks equal K `sample` calls on the same
+/// stream, deck for deck, with and without a tilt.
+#[test]
+fn the_stated_sealed_prior_sample_k_is_k_samples() {
+    use engine::az::hidden_decks::{DeckPrior, DeckWant, SealedPrior};
+    let spec = SealedSpec::parse(&serde_json::json!({"set": "eoe", "collation": "paper"})).unwrap();
+    let prior = SealedPrior::of_spec(&spec);
+    let tilt = |d: u16| 1.0 + (d % 5) as f64 * 0.3;
+    for seed in 0..12u64 {
+        let real = spec.seat(seed, 0).unwrap().0.deck;
+        let mut shown: Vec<u16> = real.iter().copied().step_by(4).take(seed as usize).collect();
+        shown.sort_unstable();
+        for tilted in [false, true] {
+            let want = DeckWant { db: db(), n: 40, shown: &shown, companion: None, tilt: if tilted { Some(&tilt) } else { None }, pick: None, seen: None };
+            let k = prior.sample_k(&want, &[], 6, &mut Rng::new(seed));
+            let mut rng = Rng::new(seed);
+            let one: Vec<_> = (0..6).map(|_| prior.sample(&want, &mut rng)).collect();
+            assert_eq!(k.len(), 6);
+            for (a, b) in k.iter().zip(&one) {
+                assert_eq!((&a.deck, &a.sideboard), (&b.deck, &b.sideboard), "seed {seed}, tilted {tilted}");
+            }
+        }
+    }
 }
 
 /// The best guess (ENGINE.md 107.1) is the builder with every random choice at its most likely value:

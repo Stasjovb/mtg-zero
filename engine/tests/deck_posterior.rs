@@ -977,21 +977,37 @@ fn tiny_exact(lik: &dyn Fn(u16, usize) -> f64, tilt: &dyn Fn(u16) -> f64) -> Vec
 /// The stated sealed prior's request deals the exact posterior of the seen cards (ENGINE.md 277.8): on a model small
 /// enough to list every (plan, pool, deck), the request's draws (deck, sideboard and plan) against the enumerated
 /// P(pool, deck) prod_i W_i(D_i) x the tilt per deck copy - chi-square over every outcome - with cards seen blind
-/// (C(D, R)), a corrected definition (a find's indicator and a seen-again weight, 140.9), a seen basic, with and
+/// (C(D, R)), corrected definitions (a find's indicator, cards seen again as an exact W and as a mixture of
+/// designations, 140.9 and 277.5), a seen basic, with and
 /// without a tilt; the plan weights and `expected_fill` equal to the exact marginals (1e-9).
 #[test]
 fn a_small_sealed_model_deals_the_exact_posterior_of_the_seen_cards() {
-    use engine::az::sealed::stated::RDef;
+    use engine::az::hidden_decks::{Seen, Sight};
+    use engine::az::sealed::stated::{seen_again_mix, Like, RDef};
     let model = tiny_model();
     let binom = |n: usize, k: usize| -> f64 { if k > n { 0.0 } else { (0..k).fold(1.0, |a, i| a * (n - i) as f64 / (i + 1) as f64) } };
     // the cases: (label, R, tilt)
-    let blind = |r: Vec<(u16, usize)>| -> Vec<RDef> { r.into_iter().map(|(def, r)| RDef { def, r, corr: None }).collect() };
+    let blind = |r: Vec<(u16, usize)>| -> Vec<RDef> { r.into_iter().map(|(def, r)| RDef { def, r, like: Like::Blind }).collect() };
     let tilt_on = |d: u16| -> f64 { match d { 1 => 2.5, 3 => 0.3, 11 => 1.7, _ => 1.0 } };
     let none = |_: u16| 1.0;
     // a corrected definition: card 2 seen once, then found by a search (W(D) = D [D >= 2]: one blind, a find); basic 11
     // seen once as a card seen again (W(D) = 2 (D - 1) + 3 for D >= 1)
     let corr2: Vec<f64> = (0..=4).map(|d| if d >= 2 { d as f64 } else { 0.0 }).collect();
     let corr11: Vec<f64> = (0..=4).map(|d| if d >= 1 { 2.0 * (d as f64 - 1.0) + 3.0 } else { 0.0 }).collect();
+    // seen again (ENGINE.md 277.5): a 1 seen blind, then seen again (b 3, a 2: W(D) = D (3 (D - 1) + 2)); a 2 seen blind
+    // twice and seen again twice (W(D) = D (D - 1) (2 (D - 2) + 1) (D - 1 + 4)): the mixtures of designations
+    let s1 = Seen { def: 1, sights: vec![Sight { r: 0, a: 0, b: 1, search: false, grows: true }, Sight { r: 1, a: 2, b: 3, search: false, grows: false }] };
+    let s2 = Seen {
+        def: 2,
+        sights: vec![
+            Sight { r: 0, a: 0, b: 1, search: false, grows: true },
+            Sight { r: 1, a: 1, b: 2, search: false, grows: false },
+            Sight { r: 1, a: 0, b: 1, search: false, grows: true },
+            Sight { r: 2, a: 4, b: 1, search: false, grows: false },
+        ],
+    };
+    let mix = |s: &Seen, r: usize| -> RDef { RDef { def: s.def, r, like: Like::Mix(seen_again_mix(r, &s.seen_again_factors(r).expect("a seen-again shape"))) } };
+    let as_exact = |s: &Seen, r: usize| -> Vec<f64> { (0..=4).map(|d| if d < r { 0.0 } else { s.weight(d as u8) }).collect() };
     let cases: Vec<(&str, Vec<RDef>, bool)> = vec![
         ("nothing seen", vec![], false),
         ("a 2 and a basic 10 seen blind", blind(vec![(2, 1), (10, 1)]), false),
@@ -1002,22 +1018,30 @@ fn a_small_sealed_model_deals_the_exact_posterior_of_the_seen_cards() {
         ("a 1 and a 3 seen blind, tilted", blind(vec![(1, 1), (3, 1)]), true),
         (
             "corrected: a 2 seen then found, an 11 seen again; a 1 blind",
-            vec![RDef { def: 1, r: 1, corr: None }, RDef { def: 2, r: 1, corr: Some(corr2.clone()) }, RDef { def: 11, r: 1, corr: Some(corr11.clone()) }],
+            vec![RDef { def: 1, r: 1, like: Like::Blind }, RDef { def: 2, r: 1, like: Like::Exact(corr2.clone()) }, RDef { def: 11, r: 1, like: Like::Exact(corr11.clone()) }],
             false,
         ),
         (
             "corrected, tilted",
-            vec![RDef { def: 2, r: 1, corr: Some(corr2.clone()) }, RDef { def: 11, r: 1, corr: Some(corr11.clone()) }],
+            vec![RDef { def: 2, r: 1, like: Like::Exact(corr2.clone()) }, RDef { def: 11, r: 1, like: Like::Exact(corr11.clone()) }],
             true,
         ),
+        ("seen again: a 1 (mixture), a 3 blind", vec![mix(&s1, 1), RDef { def: 3, r: 1, like: Like::Blind }], false),
+        ("seen again, tilted: a 1 (mixture), two 2s (mixture)", vec![mix(&s1, 1), mix(&s2, 2)], true),
+        ("seen again beside an exact W: a 1 (mixture), a 2 found (exact)", vec![mix(&s1, 1), RDef { def: 2, r: 1, like: Like::Exact(corr2.clone()) }], true),
+        ("a basic seen again (mixture)", vec![RDef { def: 11, r: 1, like: Like::Mix(seen_again_mix(1, &[(0.0, 1.0), (3.0, 2.0)])) }], false),
     ];
+    // the mixtures' W, straight from the sightings (independent of the mixture's arithmetic)
+    let w_of: std::collections::BTreeMap<u16, Vec<f64>> =
+        [(1u16, as_exact(&s1, 1)), (2, as_exact(&s2, 2)), (11, (0..=4).map(|d| if d >= 1 { d as f64 * (3.0 * (d as f64 - 1.0) + 2.0) } else { 0.0 }).collect())].into_iter().collect();
     let mut rng = Rng::new(277);
     for (label, rdefs, tilted) in cases {
         let lik = |d: u16, cnt: usize| -> f64 {
             match rdefs.iter().find(|x| x.def == d) {
                 None => 1.0,
-                Some(RDef { r, corr: None, .. }) => binom(cnt, *r),
-                Some(RDef { corr: Some(w), .. }) => w.get(cnt).copied().unwrap_or(0.0),
+                Some(RDef { r, like: Like::Blind, .. }) => binom(cnt, *r),
+                Some(RDef { like: Like::Mix(_), .. }) => w_of[&d][cnt],
+                Some(RDef { like: Like::Exact(w), .. }) => w.get(cnt).copied().unwrap_or(0.0),
             }
         };
         let tilt: &dyn Fn(u16) -> f64 = if tilted { &tilt_on } else { &none };
