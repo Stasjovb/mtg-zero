@@ -1029,6 +1029,12 @@ fn a_small_sealed_model_deals_the_exact_posterior_of_the_seen_cards() {
         ("seen again: a 1 (mixture), a 3 blind", vec![mix(&s1, 1), RDef { def: 3, r: 1, like: Like::Blind }], false),
         ("seen again, tilted: a 1 (mixture), two 2s (mixture)", vec![mix(&s1, 1), mix(&s2, 2)], true),
         ("seen again beside an exact W: a 1 (mixture), a 2 found (exact)", vec![mix(&s1, 1), RDef { def: 2, r: 1, like: Like::Exact(corr2.clone()) }], true),
+        (
+            "two exact classes (a 2 and a 4 held) and a 1 seen again, tilted",
+            vec![mix(&s1, 1), RDef { def: 2, r: 1, like: Like::Exact(vec![0.0, 1.0, 1.0, 1.0, 1.0]) }, RDef { def: 4, r: 1, like: Like::Exact(vec![0.0, 1.0, 1.0, 1.0, 1.0]) }],
+            true,
+        ),
+        ("two exact classes (a 2 found, a 4 held)", vec![RDef { def: 2, r: 1, like: Like::Exact(corr2.clone()) }, RDef { def: 4, r: 1, like: Like::Exact(vec![0.0, 1.0, 1.0, 1.0, 1.0]) }], false),
         ("a basic seen again (mixture)", vec![RDef { def: 11, r: 1, like: Like::Mix(seen_again_mix(1, &[(0.0, 1.0), (3.0, 2.0)])) }], false),
     ];
     // the mixtures' W, straight from the sightings (independent of the mixture's arithmetic)

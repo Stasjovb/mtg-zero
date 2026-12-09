@@ -1209,8 +1209,9 @@ impl SealedPrior {
     }
 }
 
-/// R's definitions as the stated model weighs them (ENGINE.md 277.4): None - every copy seen blind, C(D, r); else
-/// W(D) for D = 0..=n: 0 below r, the sightings' [`Seen::weight`] (a definition without sightings: 1, held copies).
+/// R's definitions as the stated model weighs them (ENGINE.md 277.4, 277.5): `Blind` - every copy seen blind,
+/// C(D, r); `Mix` - seen blind and seen again ([`Seen::seen_again_factors`]); else `Exact`, W(D) for D = 0..=n: 0
+/// below r, the sightings' [`Seen::weight`] (a definition without sightings: 1, held copies).
 fn sealed_rdefs(want: &DeckWant) -> Vec<super::sealed::stated::RDef> {
     use super::sealed::stated::{Like, RDef};
     let mut out = Vec::new();

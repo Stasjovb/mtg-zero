@@ -334,6 +334,16 @@ impl Corr {
     }
 }
 
+/// The exact classes' weight of an entry: prod_j W_j(D_j) (a_j t_j)^D_j.
+fn exact_weight(ex: &[Corr], ats: &[f64], ds: &[u8]) -> f64 {
+    let mut f = 1.0;
+    for ((cl, &at), &d) in ex.iter().zip(ats).zip(ds) {
+        let Like::Exact(w) = &cl.like else { unreachable!() };
+        f *= w[d as usize] * pow(at, d as usize);
+    }
+    f
+}
+
 /// W(D) of cards seen blind and then seen again, as a mixture of designations (`Like::Mix`): W(D) = (D)_r Q(D - r)
 /// with Q(f) = prod_s (b_s f + e_s) (every b_s, e_s >= 0) - Q's coefficients in powers of f, turned into falling
 /// factorials f^k = sum_j S(k, j) (f)_j (Stirling numbers of the second kind, >= 0) and (D)_r (D - r)_j =
@@ -437,7 +447,7 @@ struct PlanReq {
     /// The final occupancies u with A(u) prod (m)_u F(u) (cumulative).
     us: Vec<u64>,
     cum: Vec<f64>,
-    /// The table before each corrected class (the first: the plain classes' A).
+    /// The table before each mixture class (the first: the plain and exact classes' table with this plan's weights).
     layers: Vec<BTreeMap<u64, f64>>,
     o: Vec<f64>,
     p: Vec<f64>,
@@ -455,11 +465,15 @@ pub struct Request<'a> {
     model: &'a Model,
     n: usize,
     dmax: usize,
-    /// R's pool part: plain definitions (copies forced in) and corrected classes.
+    /// R's pool part: plain definitions (copies forced in) and corrected classes (the `nx` exact ones first, then the
+    /// mixtures).
     plain: Vec<(DefId, usize)>,
     corr: Vec<Corr>,
-    /// The plain classes' table A(u) (shared by the plans).
-    a: BTreeMap<u64, f64>,
+    nx: usize,
+    /// The exact classes' tables, shared by the plans: `ex[j]` before exact class j (`ex[0]`: the plain classes'
+    /// A(u)), `ex[nx]` the last, by (occupancy, each exact class's D so far); a plan weighs an entry by
+    /// prod_j W_j(D_j) (a_j t_j)^D_j.
+    ex: Vec<BTreeMap<(u64, Vec<u8>), f64>>,
     /// R's copies of each basic type.
     basic_r: Vec<usize>,
     tilt: Vec<f64>,
@@ -536,6 +550,35 @@ impl Model {
             }
             a = next;
         }
+        // the exact classes first (stable: R's order within each kind of class), their tables shared by the plans
+        corr.sort_by_key(|c| !c.excluded());
+        let nx = corr.iter().filter(|c| c.excluded()).count();
+        let mut ex: Vec<BTreeMap<(u64, Vec<u8>), f64>> = vec![a.iter().map(|(&u, &w)| ((u, Vec::new()), w)).collect()];
+        for cl in &corr[..nx] {
+            let Like::Exact(wv) = &cl.like else { unreachable!() };
+            let mut next: BTreeMap<(u64, Vec<u8>), f64> = BTreeMap::new();
+            for ((u, ds), &w) in ex.last().unwrap() {
+                let tu = total(*u, nk);
+                for dd in cl.r..wv.len().min(dmax + 1) {
+                    if tu + dd > dmax {
+                        break;
+                    }
+                    if !(wv[dd] > 0.0) {
+                        continue;
+                    }
+                    splits(&cl.q, dd, &|k| self.kinds[k].m - get(*u, k), &mut |v, x| {
+                        let mut nu = *u;
+                        for (i, &(k, _)) in cl.q.iter().enumerate() {
+                            nu = add(nu, k, v[i]);
+                        }
+                        let mut nd = ds.clone();
+                        nd.push(dd as u8);
+                        *next.entry((nu, nd)).or_default() += w * x;
+                    });
+                }
+            }
+            ex.push(next);
+        }
         let mut plans = Vec::new();
         for (c, plan) in self.plans.iter().enumerate() {
             if plan.pi <= 0.0 {
@@ -576,10 +619,18 @@ impl Model {
             if rho.iter().all(|&x| x <= 0.0) {
                 continue;
             }
-            // the corrected classes, plan by plan (their (a t)^D)
-            let mut layers = vec![a.clone()];
-            let mut cur = a.clone();
-            for cl in &corr {
+            // the exact classes' weights W(D) (a t)^D, then the mixtures, plan by plan
+            let ats: Vec<f64> = corr[..nx].iter().map(|cl| plan.a[cl.def as usize] * t[cl.def as usize]).collect();
+            let mut base: BTreeMap<u64, f64> = BTreeMap::new();
+            for ((u, ds), &w) in &ex[nx] {
+                let f = exact_weight(&corr[..nx], &ats, ds);
+                if f > 0.0 {
+                    *base.entry(*u).or_default() += w * f;
+                }
+            }
+            let mut layers = vec![base.clone()];
+            let mut cur = base;
+            for cl in &corr[nx..] {
                 let at = plan.a[cl.def as usize] * t[cl.def as usize];
                 let mut next: BTreeMap<u64, f64> = BTreeMap::new();
                 let opts = cl.opts(at, dmax);
@@ -659,7 +710,7 @@ impl Model {
             plan_cum.push(s);
         }
         let basic_r = basic_w.iter().map(|x| x.map_or(0, |x| x.r)).collect();
-        Request { model: self, n, dmax, plain, corr, a, basic_r, tilt: t, plans: plans.into_iter().map(|x| x.1).collect(), plan_cum, weights }
+        Request { model: self, n, dmax, plain, corr, nx, ex, basic_r, tilt: t, plans: plans.into_iter().map(|x| x.1).collect(), plan_cum, weights }
     }
 
     /// A plan's free slot rates per kind: out o_k = sum q (1 - a), in p_k = sum q a t over the cards the fill holds
@@ -693,10 +744,11 @@ impl<'a> Request<'a> {
         for &(d, r) in &self.plain {
             deck.extend(std::iter::repeat_n(d, r));
         }
-        // the corrected classes, backwards: each one's D and its split
+        // the mixture classes, backwards: each one's designated copies and their split
         let mut u = u_full;
-        for (j, cl) in self.corr.iter().enumerate().rev() {
-            let layer = &pr.layers[j];
+        let nx = self.nx;
+        for (j, cl) in self.corr.iter().enumerate().skip(nx).rev() {
+            let layer = &pr.layers[j - nx];
             let at = plan.a[cl.def as usize] * self.tilt[cl.def as usize];
             let mut opts: Vec<(u64, usize)> = Vec::new();
             let mut ws: Vec<f64> = Vec::new();
@@ -715,6 +767,39 @@ impl<'a> Request<'a> {
             let i = pick(rng, &ws, "a corrected card's copies");
             u = opts[i].0;
             deck.extend(std::iter::repeat_n(cl.def, opts[i].1));
+        }
+        // the exact classes: their D's given the occupancy, then each one's split, backwards
+        if nx > 0 {
+            let ats: Vec<f64> = self.corr[..nx].iter().map(|cl| plan.a[cl.def as usize] * self.tilt[cl.def as usize]).collect();
+            let mut cand: Vec<&Vec<u8>> = Vec::new();
+            let mut ws: Vec<f64> = Vec::new();
+            for ((uu, ds), &w) in self.ex[nx].range((u, Vec::new())..) {
+                if *uu != u {
+                    break;
+                }
+                cand.push(ds);
+                ws.push(w * exact_weight(&self.corr[..nx], &ats, ds));
+            }
+            let ds = cand[pick(rng, &ws, "the exact classes' copies")].clone();
+            for j in (0..nx).rev() {
+                let cl = &self.corr[j];
+                let dd = ds[j] as usize;
+                let before = ds[..j].to_vec();
+                let mut opts: Vec<u64> = Vec::new();
+                let mut ws: Vec<f64> = Vec::new();
+                splits(&cl.q, dd, &|k| get(u, k), &mut |v, x| {
+                    let mut prev = u;
+                    for (i, &(k, _)) in cl.q.iter().enumerate() {
+                        prev -= (v[i] as u64) << (BITS * k as u32);
+                    }
+                    if let Some(&w) = self.ex[j].get(&(prev, before.clone())) {
+                        opts.push(prev);
+                        ws.push(w * x);
+                    }
+                });
+                u = opts[pick(rng, &ws, "an exact class's split")];
+                deck.extend(std::iter::repeat_n(cl.def, dd));
+            }
         }
         // the free slots: the deck's size P, then each kind's in-deck count
         let tu = total(u_full, nk);
@@ -770,17 +855,22 @@ impl<'a> Request<'a> {
         for (pr, &wc) in self.plans.iter().zip(&self.weights) {
             let plan = &m.plans[pr.c];
             let mut fr = Free { model: m, o: pr.o.clone(), p: pr.p.clone(), dmax: self.dmax, big: HashMap::new(), small: HashMap::new(), corr: HashMap::new() };
-            // the corrected classes' moments: the final table with sum D_j per class
-            let mut cur: BTreeMap<u64, Vec<f64>> = self
-                .a
-                .iter()
-                .map(|(&u, &w)| {
-                    let mut v = vec![0.0; 1 + self.corr.len()];
-                    v[0] = w;
-                    (u, v)
-                })
-                .collect();
-            for (j, cl) in self.corr.iter().enumerate() {
+            // the corrected classes' moments: the final table with sum D_j per class (the exact ones from their
+            // shared table, the mixtures layer by layer)
+            let nx = self.nx;
+            let ats: Vec<f64> = self.corr[..nx].iter().map(|cl| plan.a[cl.def as usize] * self.tilt[cl.def as usize]).collect();
+            let mut cur: BTreeMap<u64, Vec<f64>> = BTreeMap::new();
+            for ((u, ds), &w) in &self.ex[nx] {
+                let f = exact_weight(&self.corr[..nx], &ats, ds);
+                if f > 0.0 {
+                    let ent = cur.entry(*u).or_insert_with(|| vec![0.0; 1 + self.corr.len()]);
+                    ent[0] += w * f;
+                    for (j, &d) in ds.iter().enumerate() {
+                        ent[1 + j] += w * f * d as f64;
+                    }
+                }
+            }
+            for (j, cl) in self.corr.iter().enumerate().skip(nx) {
                 let at = plan.a[cl.def as usize] * self.tilt[cl.def as usize];
                 let mut next: BTreeMap<u64, Vec<f64>> = BTreeMap::new();
                 let opts = cl.opts(at, self.dmax);
