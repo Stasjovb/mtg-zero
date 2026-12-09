@@ -1613,3 +1613,44 @@ fn deck_tilt_cost() {
         }
     }
 }
+
+/// The cost of a new sealed request (ENGINE.md 277.9; `cargo test --release -p engine --test hidden sealed_request_cost
+/// -- --ignored --nocapture`): the K = 32 decks of a request (`DealCache::decks`) for R drawn from real arena decks, by
+/// R's size, the memo's pool bank (102.8, the old prior's) built beforehand, so the time is the request's alone.
+/// Written to run unchanged on the commit before ENGINE.md 277 (the comparison).
+#[test]
+#[ignore]
+fn sealed_request_cost() {
+    use engine::az::hidden_decks::{DealCache, SealedPrior};
+    use engine::az::sealed::SealedSpec;
+    use std::time::Instant;
+    let db = engine::az::sealed::db();
+    let spec = SealedSpec::parse(&serde_json::json!({"set": "eoe", "collation": "arena"})).unwrap();
+    let prior = SealedPrior::of_spec(&spec);
+    for k in [0usize, 4, 8, 12, 16, 20, 25] {
+        let (mut total, mut n) = (0.0, 0);
+        for seed in 0..12u64 {
+            let real = spec.seat(seed, 0).unwrap().0.deck;
+            let mut shown: Vec<u16> = (0..k).map(|i| real[(i * 7 + seed as usize) % real.len()]).collect();
+            shown.sort_unstable();
+            let mut left = real.clone();
+            shown.retain(|d| match left.iter().position(|x| x == d) {
+                Some(i) => {
+                    left.remove(i);
+                    true
+                }
+                None => false,
+            });
+            let cache = DealCache::new(32, 1000 + seed);
+            let empty = DeckWant { db, n: 40, shown: &[], companion: None, tilt: None, pick: None, seen: None };
+            let other: Vec<u16> = vec![real[0]];
+            std::hint::black_box(cache.decks(&prior, 1, &empty));
+            let want = DeckWant { db, n: 40, shown: if k == 0 { &other } else { &shown }, companion: None, tilt: None, pick: None, seen: None };
+            let t = Instant::now();
+            std::hint::black_box(cache.decks(&prior, 1, &want));
+            total += t.elapsed().as_secs_f64();
+            n += 1;
+        }
+        println!("R of {} cards: {:.2} ms a request (K = 32), mean of {n}", if k == 0 { 1 } else { k }, total * 1e3 / n as f64);
+    }
+}
