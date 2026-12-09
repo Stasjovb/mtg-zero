@@ -50201,7 +50201,11 @@ held copies.
 * **Fuzz** `FUZZ_POOL=sealed FUZZ_HIDDEN_DECKS=1`, 2,000 games (`tools/fuzz_shards.py --pool sealed --hidden --games
   2000 --shards 4`): PASSED on the final code, aborted 0 in every shard, 21 other fuzz tests passed, 380 s (836 s
   with the exact classes still per plan).
-* **Gate**: see the branch's merge note (the suite tier then the engine tier).
+* **Gate** (2026-12-09, on 0a5cd289f206): suite tier PASSED (3,144 engine tests; 2,000-game fuzz each of default,
+  default+hidden, delver_dealt, meta_pair and sealed+hidden, aborted 0; 615 s), then engine tier PASSED (digests full
+  5a09242cf4f2cbab and encoding-free be0626d4b97cebae equal main's, EoE 33c72b73eef05cb6 and the other format digests
+  equal the recorded files, az / limits / hidden, pytest 953 passed, 1-config smoke, farm compat; 431 s). Reports
+  gates/0a5cd289f206-suite.json and -engine.json. Merged to main as a fast-forward (main was cc00d2b0).
 
 ### 277.11 Open points
 
