@@ -54,6 +54,7 @@
 pub mod builder;
 pub mod collation;
 pub mod scorer;
+pub mod stated;
 
 use std::sync::Arc;
 

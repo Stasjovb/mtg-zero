@@ -279,6 +279,11 @@ pub struct SetCard {
     pub sheet: &'static str,
     pub rarity: &'static str,
     pub colors: &'static str,
+    /// The colour identity (`"UG"`; a land's is the colours its text makes: the stated prior's land role, ENGINE.md
+    /// 277).
+    pub color_identity: &'static str,
+    /// A land (its type line).
+    pub land: bool,
 }
 
 /// The card list and the booster-fun printings, read once.
@@ -303,7 +308,14 @@ pub fn set_data() -> &'static SetData {
             .as_array()
             .expect("eoe_set.json: cards")
             .iter()
-            .map(|c| SetCard { name: s(c, "name"), sheet: s(c, "sheet"), rarity: s(c, "rarity"), colors: s(c, "colors") })
+            .map(|c| SetCard {
+                name: s(c, "name"),
+                sheet: s(c, "sheet"),
+                rarity: s(c, "rarity"),
+                colors: s(c, "colors"),
+                color_identity: s(c, "color_identity"),
+                land: s(c, "type_line").contains("Land"),
+            })
             .collect();
         for (i, c) in cards.iter().enumerate() {
             assert!(cards[..i].iter().all(|d| d.name != c.name), "eoe_set.json: {} twice", c.name);
@@ -706,6 +718,38 @@ impl Generator {
             rng.choice(printings)
         });
         Ok(SealedPool { seed, collation: self.collation, boosters, promo })
+    }
+}
+
+impl Generator {
+    /// The pool's slot kinds as independent draws (the stated sealed prior, ENGINE.md 277): per kind its slots in a
+    /// pool of `boosters` and each printing name's probability in one slot (names repeat when a card has several
+    /// printings or categories; the caller sums them). The kinds: the six always-common slots, the seventh common
+    /// (a Special Guest at its rate, Paradox Haze excluded unless `paradox_haze`: drawn again within the slot), the
+    /// three uncommons, the wildcard, the rare and the foil slot - each from its slot table, a category's printings
+    /// uniform. The paper land slot (a basic, not a pool card) and the prerelease promo are not pool slots here.
+    /// What this leaves out of the generator (stated): Arena's print runs (colour balance within a pack), paper's
+    /// commons and uncommons drawn without repeats within a pack, Arena's no-repeat rule for rares - each slot is
+    /// an independent draw from its marginal odds (a run's window holds each card of the run with the same chance,
+    /// ENGINE.md 101.1, so the marginals are the sheets' uniform ones).
+    pub fn slot_kinds(&self, boosters: usize) -> Vec<(usize, Vec<(&'static str, f64)>)> {
+        let uniform = |v: &[&'static str], w: f64| -> Vec<(&'static str, f64)> { v.iter().map(|&n| (n, w / v.len() as f64)).collect() };
+        let guests: Vec<&'static str> = self.guests.iter().copied().filter(|n| self.paradox_haze || !EXCLUDED.contains(n)).collect();
+        let g = SPECIAL_GUEST as f64 / TOTAL as f64;
+        let mut seventh = uniform(&self.commons, 1.0 - g);
+        seventh.extend(uniform(&guests, g));
+        let cats = |c: &Cats| -> Vec<(&'static str, f64)> {
+            let tot: u64 = c.iter().map(|x| x.0).sum();
+            c.iter().flat_map(|(w, _, p)| uniform(p, *w as f64 / tot as f64)).collect()
+        };
+        vec![
+            ((COMMONS - 1) * boosters, uniform(&self.commons, 1.0)),
+            (boosters, seventh),
+            (UNCOMMONS * boosters, uniform(&self.uncommons, 1.0)),
+            (boosters, cats(&self.wildcard)),
+            (boosters, cats(&self.rare)),
+            (boosters, cats(&self.foil)),
+        ]
     }
 }
 

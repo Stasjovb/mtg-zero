@@ -118,7 +118,7 @@ impl Seen {
 
     /// Is this the weight of `r` copies seen blind, each one more card (the likelihood C(c, r) up to a factor): no
     /// find, no listed card seen again, the j-th seen when j were?
-    fn plain(&self, r: usize) -> bool {
+    pub(crate) fn plain(&self, r: usize) -> bool {
         self.sights.len() == r && self.sights.iter().enumerate().all(|(j, x)| !x.search && x.grows && x.a == 0 && x.b > 0 && x.r == j as i32)
     }
 }
@@ -1067,66 +1067,34 @@ impl MtgAz {
     }
 }
 
-// ---- The sealed prior (ENGINE.md 102.6): S2's collation and builder, conditioned ----
+// ---- The sealed prior (ENGINE.md 277): a stated model, sampled exactly ----
 
-/// The default prior of a sealed seat's deck (ENGINE.md 102.6): what S2's `"sealed"` spec makes,
-/// conditioned exactly on the shown cards R, every step bounded:
+/// The default prior of a sealed seat's deck (ENGINE.md 277, replacing 102.6's conditioned builder): the stated
+/// model of `sealed::stated` - a colour plan, a pool of independent slot draws from the collation's slot odds, each
+/// pool copy in the deck with its plan's rate, the deck conditioned on its pool-card count, the basics by the plan's
+/// shares - and its exact posterior given the cards the viewer saw (P(pool, deck) times the sightings' likelihood,
+/// ENGINE.md 140 and 140.9), times the deck reader's tilt per deck copy beyond R. Exact and bounded: no rejection, no
+/// forced swaps, no builder; `sample_k` shares the request's tables across its K draws, `expected_fill` is the exact
+/// marginal. The real pool generator and builder still deal the real games (ENGINE.md 101); only the other player's
+/// belief about the deck is this model. Its parameters (plans, rates, basics, sizes) are fitted from our own
+/// self-play decks (`mtgz/sealed/deck_prior_fit.py`, `data/sealed/eoe_deck_prior.json`).
 ///
-/// 1. **The pool**: the spec's collation and boosters (`sealed::generated_pool`), its seed drawn
-///    from the deal's generator (never the game's `pool_seed`: the real pool would leak).
-/// 2. **R's nonbasic cards placed in it**: each one the pool lacks replaces a pool card of its
-///    rarity (from the set list) that is not itself shown, chosen uniformly; any card not shown
-///    when that rarity runs out. The pool holds R.
-/// 3. **The build**: S2's builder (`builder::build_tilted`: the spec's settings, the deck reader's
-///    tilt on its spell weights), up to [`SEALED_TRIES`] builds, the first whose colours (pair and
-///    splash) cover R's nonland cards' colours, else the one covering most (the first of those).
-/// 4. **R forced in**: R's cards the build lacks replace build cards that are not shown, each of
-///    its kind (a land for a land, a spell for a spell; any when the kind runs out), chosen with
-///    probability proportional to 1 / tilt (the reader's favourites kept); then basic lands of
-///    the build's colours (by its basic lands' proportions) up to the size n, or non-shown cards
-///    removed down to it (a given build's size). The sideboard is the rest of the pool.
-///
-/// Exact: the deck has n cards, holds R and comes from a pool the collation's slots and rarities
-/// allow but for R's own placement. Modelled (the prior's choices, not the Bayes posterior of
-/// "collation, then builder" given R): the replacement by rarity, the bounded colour retries, the
-/// forced swaps - and so not the posterior of the seen cards either (ENGINE.md 140: P(D) prod_i
-/// C(D_i, R_i); a build with more of a seen basic land or duplicate is not weighed up): an open
-/// approximation of the EoE line, on hold, listed in 140.
-///
-/// **The mixed field** (ENGINE.md 107.1, the spec's `best_share` p): the sample's builder is the
-/// spec's mixture - with probability p (one uniform draw of the generator after step 2, none at p 0
-/// or 1) the builder's best guess, else step 3's randomised builds. A best-guess sample is
-/// `builder::best_guess_covering` of the pool with R's nonland colours as `need` (the strongest pair
-/// holding R's colours: the best guess is a function of the pool, so this is the best guess of a pool
-/// holding R whose colours could have shown R); when no pair holds them (three colours or more: the
-/// best guess never splashes) the sample falls back to step 3's randomised builds. Step 4 as before.
-///
-/// **The deck choice by an evaluator** (ENGINE.md 112; [`SealedPrior::of_seat`] for a seat that chooses so): the
-/// sample's deck is chosen as the seat chooses - with the choice's `explore` share (one uniform draw of the
-/// generator after step 2, none at 0 or 1) a randomised build (step 3's, as an exploring seat plays a randomised
-/// candidate), else the seat's K candidates of the pool holding R (its best guess and K - 1 randomised builds,
-/// drawn from the generator) scored by the same evaluator file, the best of those whose colours (pair and splash)
-/// cover R's nonland colours (or a draw at the choice's temperature among them); none covering: step 3's
-/// randomised builds. The mixed field's `best_share` is not read for such a seat (it chooses instead). Step 4 as
-/// before. Modelled, as 107.1's best guess: the chosen deck given that its colours could have shown R is the best
-/// covering candidate (the choice restricted to R's colours), not the exact posterior of "the evaluator's choice
-/// holds R".
+/// The spec's builder settings, `best_share` (107.1) and a seat's deck choice by an evaluator (112) are kept on the
+/// prior (its name, the spec's round trip) but are not inputs of the stated model: one fitted parameter set stands
+/// for the field (ENGINE.md 277.7, a stated choice).
 pub struct SealedPrior {
     collation: super::sealed::collation::Collation,
     boosters: usize,
     settings: super::sealed::builder::Settings,
-    /// The mixed field's best-guess share (ENGINE.md 107.1; 0: the randomised builder only).
     best_share: f64,
-    /// The seat's deck choice by an evaluator (ENGINE.md 112), if it chooses so.
     choice: Option<PriorChoice>,
     /// Every card a pool of the set can hold and the basic lands (sorted).
     support: Arc<Vec<DefId>>,
-    /// The set list's rarity of each definition (indexed by `DefId`; 0 none).
-    rarity: Arc<Vec<u8>>,
+    model: Arc<super::sealed::stated::Model>,
 }
 
-/// A seat's deck choice by an evaluator as its prior makes it (ENGINE.md 112): the candidates, the explore share,
-/// the evaluator and its temperature.
+/// A seat's deck choice by an evaluator as its prior records it (ENGINE.md 112): the candidates, the explore share,
+/// the evaluator and its temperature (not an input of the stated model, ENGINE.md 277.7).
 #[derive(Clone, Debug)]
 pub struct PriorChoice {
     pub k: u8,
@@ -1134,36 +1102,30 @@ pub struct PriorChoice {
     pub choice: super::sealed::EvalChoice,
 }
 
-/// Step 3's builds at most (ENGINE.md 102.6).
-pub const SEALED_TRIES: usize = 4;
-
 impl SealedPrior {
     pub fn new(collation: super::sealed::collation::Collation, boosters: usize, settings: super::sealed::builder::Settings) -> SealedPrior {
-        static TABLES: OnceLock<(Arc<Vec<DefId>>, Arc<Vec<u8>>)> = OnceLock::new();
-        let (support, rarity) = TABLES
+        static SUPPORT: OnceLock<Arc<Vec<DefId>>> = OnceLock::new();
+        let support = SUPPORT
             .get_or_init(|| {
                 let db = super::sealed::db();
-                let mut rarity = vec![0u8; db.len()];
                 let mut support: Vec<DefId> = super::pools::basic_ids(db).to_vec();
                 let data = super::sealed::collation::set_data();
-                let names = data.cards.iter().map(|c| (c.name, c.rarity)).chain(data.treatments.iter().flat_map(|t| t.1.iter().copied()));
-                for (name, r) in names {
+                let names = data.cards.iter().map(|c| c.name).chain(data.treatments.iter().flat_map(|t| t.1.iter().map(|x| x.0)));
+                for name in names {
                     if let Some(id) = db.id(name) {
                         support.push(id);
-                        if rarity[id as usize] == 0 {
-                            rarity[id as usize] = r.bytes().next().unwrap_or(b'?');
-                        }
                     }
                 }
                 support.sort_unstable();
                 support.dedup();
-                (Arc::new(support), Arc::new(rarity))
+                Arc::new(support)
             })
             .clone();
-        SealedPrior { collation, boosters, settings, best_share: 0.0, choice: None, support, rarity }
+        let model = super::sealed::stated::eoe(collation, boosters);
+        SealedPrior { collation, boosters, settings, best_share: 0.0, choice: None, support, model }
     }
 
-    /// The prior of a seat choosing its deck by an evaluator (ENGINE.md 112).
+    /// The prior of a seat choosing its deck by an evaluator (ENGINE.md 112; recorded, not a model input: 277.7).
     pub fn with_choice(mut self, c: PriorChoice) -> SealedPrior {
         assert!((0.0..=1.0).contains(&c.explore) && c.k >= 2, "a deck choice of {} candidates, explore {}", c.k, c.explore);
         self.choice = Some(c);
@@ -1171,7 +1133,7 @@ impl SealedPrior {
     }
 
     /// The prior of seat `p`'s deck of a sealed spec (as the other player samples it): [`of_spec`](Self::of_spec),
-    /// and for a built seat that chooses its deck by an evaluator (ENGINE.md 112) that choice.
+    /// and for a built seat that chooses its deck by an evaluator (ENGINE.md 112) that choice recorded.
     pub fn of_seat(s: &super::sealed::SealedSpec, p: u8) -> SealedPrior {
         let base = SealedPrior::of_spec(s);
         let built = !matches!(s.seats[p as usize], super::sealed::SeatSource::Build { .. });
@@ -1184,55 +1146,60 @@ impl SealedPrior {
         }
     }
 
-    /// The deck the seat's choice by an evaluator makes of `pool` (R placed in it; `need`: R's nonland colours)
-    /// (the type's docs), or None for step 3's randomised builds (an exploring seat, or no candidate covering R).
-    fn chosen(&self, db: &CardDb, pool: &[DefId], tilt: Option<&dyn Fn(DefId) -> f64>, need: u8, rng: &mut Rng) -> Option<super::sealed::builder::Build> {
-        use super::sealed::builder;
-        let c = self.choice.as_ref()?;
-        let explore = c.explore >= 1.0 || (c.explore > 0.0 && unit(rng) < c.explore);
-        if explore {
-            return None;
-        }
-        let mut cands = Vec::with_capacity(c.k as usize);
-        cands.push(builder::best_guess_covering(db, pool, &self.settings, tilt, 0).expect("the best guess: every pool has a pair"));
-        for _ in 1..c.k {
-            cands.push(builder::build_tilted(db, pool, &self.settings, tilt, rng));
-        }
-        let covering: Vec<usize> = (0..cands.len()).filter(|&j| need & !(cands[j].colors | cands[j].splash) == 0).collect();
-        if covering.is_empty() {
-            return None;
-        }
-        let scores: Vec<f64> = covering
-            .iter()
-            .map(|&j| c.choice.scorer.score(&cands[j].deck).unwrap_or_else(|e| panic!("hidden decklists, the sealed prior's deck choice: {e}")))
-            .collect();
-        let i = super::sealed::pick_by_score(&scores, c.choice.temperature, rng);
-        Some(cands.swap_remove(covering[i]))
-    }
-
-    /// The prior of the mixed field with best-guess share `p` (ENGINE.md 107.1).
+    /// The mixed field's best-guess share (ENGINE.md 107.1; recorded, not a model input: 277.7).
     pub fn with_best_share(mut self, p: f64) -> SealedPrior {
         assert!((0.0..=1.0).contains(&p), "best_share {p}: a probability");
         self.best_share = p;
         self
     }
 
-    /// A pool of the collation (sorted), its seed drawn from `rng` (never the game's `pool_seed`).
-    fn pool(&self, rng: &mut Rng) -> Vec<DefId> {
-        let seed = rng.next_u64();
-        let mut pool = super::sealed::generated_pool(super::sealed::db(), self.collation, self.boosters, seed)
-            .unwrap_or_else(|e| panic!("hidden decklists, the sealed prior: {e} (a set card the engine doesn't support)"));
-        pool.sort_unstable();
-        pool
-    }
-
-    /// The prior of seat `p`'s deck of a sealed spec: its collation (a seat without one, a given
-    /// pool or build of the yardstick: `arena`, whose pools are Arena's, ENGINE.md 101.1), its
-    /// boosters and builder settings, and its mixed field's best-guess share (ENGINE.md 107.1).
+    /// The prior of seat `p`'s deck of a sealed spec: its collation (a seat without one, a given pool or build of
+    /// the yardstick: `arena`, whose pools are Arena's, ENGINE.md 101.1) and its boosters.
     pub fn of_spec(s: &super::sealed::SealedSpec) -> SealedPrior {
         SealedPrior::new(s.collation.unwrap_or(super::sealed::collation::Collation::Arena), s.boosters, s.builder.clone())
             .with_best_share(s.best_share.0)
     }
+
+    /// The stated model (ENGINE.md 277).
+    pub fn model(&self) -> &super::sealed::stated::Model {
+        &self.model
+    }
+
+    /// The collation, boosters, builder settings and best-guess share the prior was made with.
+    pub fn spec_of(&self) -> (super::sealed::collation::Collation, usize, &super::sealed::builder::Settings, f64) {
+        (self.collation, self.boosters, &self.settings, self.best_share)
+    }
+
+    /// The stated model's request for `want` (ENGINE.md 277): R's definitions with their likelihoods (every copy
+    /// blind: C(D, R_i); else the sightings' weights of 140.9, a held copy an indicator), the tilt.
+    pub fn request<'a>(&'a self, want: &DeckWant, tilted: bool) -> super::sealed::stated::Request<'a> {
+        refuse_pick(self.name(), want);
+        assert!(want.companion.is_none(), "the sealed prior: a revealed companion (EoE has none; the stated model has no companion's condition)");
+        let rdefs = sealed_rdefs(want);
+        self.model.request(want.n, &rdefs, if tilted { want.tilt } else { None })
+    }
+}
+
+/// R's definitions as the stated model weighs them (ENGINE.md 277.4): None - every copy seen blind, C(D, r); else
+/// W(D) for D = 0..=n: 0 below r, the sightings' [`Seen::weight`] (a definition without sightings: 1, held copies).
+fn sealed_rdefs(want: &DeckWant) -> Vec<super::sealed::stated::RDef> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < want.shown.len() {
+        let d = want.shown[i];
+        let r = want.shown[i..].iter().take_while(|&&x| x == d).count();
+        i += r;
+        let corr = match want.seen {
+            None => None,
+            Some(v) => match v.binary_search_by_key(&d, |x| x.def) {
+                Ok(k) if v[k].plain(r) => None,
+                Ok(k) => Some((0..=want.n).map(|c| if c < r { 0.0 } else { v[k].weight(c as u8) }).collect()),
+                Err(_) => Some((0..=want.n).map(|c| if c < r { 0.0 } else { 1.0 }).collect()),
+            },
+        };
+        out.push(super::sealed::stated::RDef { def: d, r, corr });
+    }
+    out
 }
 
 impl DeckPrior for SealedPrior {
@@ -1249,141 +1216,31 @@ impl DeckPrior for SealedPrior {
     }
 
     fn sample(&self, want: &DeckWant, rng: &mut Rng) -> SampledDeck {
-        self.sample_from(want, None, rng)
+        let s = self.request(want, true).draw(rng);
+        SampledDeck { deck: s.deck, sideboard: s.sideboard }
     }
 
-    /// Pools of the collation, each from its own seed drawn from `rng` (the K-sample deal's bank).
-    fn bank(&self, k: usize, rng: &mut Rng) -> Vec<Vec<DefId>> {
-        (0..k).map(|_| self.pool(rng)).collect()
-    }
-
+    /// The stated model has no pool bank (ENGINE.md 277): a pool given here would be outside the model - refused.
     fn sample_from(&self, want: &DeckWant, given: Option<&[DefId]>, rng: &mut Rng) -> SampledDeck {
-        refuse_pick(self.name(), want);
-        let db = want.db;
-        let basics = super::pools::basic_ids(db);
-        let is_land = |d: DefId| db.def(d).is(types::LAND);
-        let tilt = |d: DefId| want.tilt.map_or(1.0, |t| t(d));
-        // 1. The pool (a bank's, or a new one).
-        let mut pool = match given {
-            Some(p) => p.to_vec(),
-            None => self.pool(rng),
-        };
-        // 2. R's nonbasic cards placed in it, by rarity.
-        let mut shown_in = vec![false; pool.len()];
-        let mut extra: Vec<DefId> = Vec::new();
-        for &r in want.shown.iter().filter(|d| !basics.contains(d)) {
-            if let Some(i) = (0..pool.len()).find(|&i| pool[i] == r && !shown_in[i]) {
-                shown_in[i] = true;
-                continue;
-            }
-            let free: Vec<usize> = (0..pool.len()).filter(|&i| !shown_in[i]).collect();
-            let same: Vec<usize> = free.iter().copied().filter(|&i| self.rarity[pool[i] as usize] == self.rarity[r as usize]).collect();
-            let from = if same.is_empty() { &free } else { &same };
-            match from.len() {
-                0 => extra.push(r),
-                k => {
-                    let i = from[rng.below(k as u32) as usize];
-                    pool[i] = r;
-                    shown_in[i] = true;
-                }
-            }
-        }
-        pool.extend(extra);
-        pool.sort_unstable();
-        // 3. The build: the first of a few whose colours cover the shown cards'.
-        let need = want.shown.iter().filter(|&&d| !is_land(d)).fold(0u8, |m, &d| m | db.def(d).colors) & crate::mana::COLORS;
-        // (The mixed field, ENGINE.md 107.1: the best guess holding R's colours with the spec's share;
-        // one draw only when the share is strictly between 0 and 1. A seat choosing by an evaluator,
-        // ENGINE.md 112: its choice instead.)
-        let guess = if self.choice.is_some() {
-            self.chosen(db, &pool, want.tilt, need, rng)
-        } else {
-            let p = self.best_share;
-            let best_mode = p >= 1.0 || (p > 0.0 && unit(rng) < p);
-            if best_mode { super::sealed::builder::best_guess_covering(db, &pool, &self.settings, want.tilt, need) } else { None }
-        };
-        let b = match guess {
-            Some(b) => b,
-            None => {
-                let mut best: Option<(u32, super::sealed::builder::Build)> = None;
-                // (Shown cards of four or five colours: no pair and splash covers them, one build.)
-                let tries = if need.count_ones() > 3 { 1 } else { SEALED_TRIES };
-                for _ in 0..tries {
-                    let b = super::sealed::builder::build_tilted(db, &pool, &self.settings, want.tilt, rng);
-                    let miss = (need & !(b.colors | b.splash)).count_ones();
-                    if best.as_ref().is_none_or(|x| miss < x.0) {
-                        best = Some((miss, b));
-                    }
-                    if miss == 0 {
-                        break;
-                    }
-                }
-                best.expect("a build").1
-            }
-        };
-        // 4. R forced in, then the size n.
-        let mut rest = b.deck.clone();
-        let mut add: Vec<DefId> = Vec::new();
-        for &r in want.shown {
-            match rest.binary_search(&r) {
-                Ok(i) => {
-                    rest.remove(i);
-                }
-                Err(_) => add.push(r),
-            }
-        }
-        for &r in &add {
-            let kind: Vec<usize> = (0..rest.len()).filter(|&i| is_land(rest[i]) == is_land(r)).collect();
-            let from: Vec<usize> = if kind.is_empty() { (0..rest.len()).collect() } else { kind };
-            if from.is_empty() {
-                break;
-            }
-            let w: Vec<f64> = from.iter().map(|&i| 1.0 / tilt(rest[i])).collect();
-            let k = pick(rng, &w).unwrap_or(0);
-            rest.remove(from[k]);
-        }
-        let mut deck: Vec<DefId> = want.shown.to_vec();
-        deck.extend_from_slice(&rest);
-        let basic_mix: Vec<DefId> = b.deck.iter().copied().filter(|d| basics.contains(d)).collect();
-        while deck.len() < want.n {
-            let d = if basic_mix.is_empty() { basics[rng.below(5) as usize] } else { basic_mix[rng.below(basic_mix.len() as u32) as usize] };
-            deck.push(d);
-        }
-        while deck.len() > want.n {
-            // (Only a deck holding R and more than n cards: R comes first, `rest` after it.)
-            let k = want.shown.len() + rng.below((deck.len() - want.shown.len()) as u32) as usize;
-            deck.remove(k);
-        }
-        deck.sort_unstable();
-        let mut side = pool;
-        for d in &deck {
-            if let Ok(i) = side.binary_search(d) {
-                side.remove(i);
-            }
-        }
-        SampledDeck { deck, sideboard: side }
+        assert!(given.is_none(), "the sealed prior (ENGINE.md 277) draws its pool with the deck: a given pool is not part of the stated model");
+        self.sample(want, rng)
     }
 
-    /// By the prior's own samples: 16 deals from a generator seeded by the request (the shown
-    /// cards and the size), the mean count of each card beyond R.
+    /// One request, K exact draws (ENGINE.md 140.4's P1): deck j is the j-th draw of `rng` from the shared tables.
+    fn sample_k(&self, want: &DeckWant, bank: &[Vec<DefId>], k: usize, rng: &mut Rng) -> Vec<SampledDeck> {
+        assert!(bank.is_empty(), "the sealed prior has no pool bank (ENGINE.md 277)");
+        let q = self.request(want, true);
+        (0..k)
+            .map(|_| {
+                let s = q.draw(rng);
+                SampledDeck { deck: s.deck, sideboard: s.sideboard }
+            })
+            .collect()
+    }
+
+    /// Exact: the untilted posterior's mean copies of each card beyond R (ENGINE.md 277.5).
     fn expected_fill(&self, want: &DeckWant) -> Vec<f64> {
-        let mut e = vec![0.0; want.db.len()];
-        let seed = want.shown.iter().fold(0x5EA1_ED_F111u64 ^ want.n as u64, |h, &d| crate::rng::split64(h ^ d as u64));
-        let mut rng = Rng::new(seed);
-        refuse_pick(self.name(), want);
-        let plain = DeckWant { db: want.db, n: want.n, shown: want.shown, companion: want.companion, tilt: None, pick: None, seen: want.seen };
-        const K: usize = 16;
-        for _ in 0..K {
-            let s = self.sample(&plain, &mut rng);
-            let mut left = s.deck;
-            for &d in want.shown {
-                take_one(&mut left, d);
-            }
-            for d in left {
-                e[d as usize] += 1.0 / K as f64;
-            }
-        }
-        e
+        self.request(want, false).expected_fill()
     }
 }
 

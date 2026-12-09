@@ -897,3 +897,172 @@ fn the_constructed_prior_draws_a_known_60_after_a_listed_card_s_find() {
         d == shown
     }));
 }
+
+// ---- The sealed prior as a stated model (ENGINE.md 277) ----
+
+/// A tiny stated sealed model (ENGINE.md 277): cards 1-4 from two slot kinds (two slots of {1, 2, 3}, 1 and 3 equally likely; one of {2, 4}),
+/// basics 10 and 11, two plans, a deck of 4 cards with 0 to 3 pool cards.
+fn tiny_model() -> engine::az::sealed::stated::Model {
+    use engine::az::sealed::stated::{Kind, Model, Plan};
+    let kinds = vec![Kind { m: 2, q: vec![(1, 0.4), (2, 0.2), (3, 0.4)] }, Kind { m: 1, q: vec![(2, 0.4), (4, 0.6)] }];
+    let a = |x: [f64; 4]| -> Vec<f64> {
+        let mut v = vec![0.0; 12];
+        v[1..5].copy_from_slice(&x);
+        v
+    };
+    let plans = vec![
+        Plan { name: "p0".into(), pi: 0.6, a: a([0.9, 0.5, 0.0, 0.7]), beta: vec![0.7, 0.3] },
+        Plan { name: "p1".into(), pi: 0.4, a: a([0.2, 0.6, 0.8, 0.5]), beta: vec![0.2, 0.8] },
+    ];
+    Model::new(kinds, vec![10, 11], plans, vec![0.1, 0.3, 0.4, 0.2], 12).unwrap()
+}
+
+/// The tiny model's exact posterior law by enumeration (ENGINE.md 277.4): every (plan, pool, in-flags, basics) with
+/// its probability pi(c) rho(P) / N_c(P) prod_slots q (a or 1 - a) Mult(B; beta), times the sightings' likelihood
+/// (`lik(d, D)`) and the tilt per deck copy; returned by (plan, deck, sideboard), normalized.
+fn tiny_exact(lik: &dyn Fn(u16, usize) -> f64, tilt: &dyn Fn(u16) -> f64) -> Vec<((usize, Vec<u16>, Vec<u16>), f64)> {
+    let model = tiny_model();
+    let n = 4usize;
+    let slots: Vec<Vec<(u16, f64)>> = vec![vec![(1, 0.4), (2, 0.2), (3, 0.4)], vec![(1, 0.4), (2, 0.2), (3, 0.4)], vec![(2, 0.4), (4, 0.6)]];
+    let fact = |k: usize| (1..=k).fold(1.0, |a, i| a * i as f64);
+    let mut out: std::collections::BTreeMap<(usize, Vec<u16>, Vec<u16>), f64> = Default::default();
+    for (c, plan) in model.plans().iter().enumerate() {
+        // N_c(P): the untilted chance of P pool copies in the deck
+        let mut norm = [0.0f64; 4];
+        let outcomes = |s: &Vec<(u16, f64)>| -> Vec<(u16, bool, f64)> { s.iter().flat_map(|&(d, q)| [(d, true, q * plan.a[d as usize]), (d, false, q * (1.0 - plan.a[d as usize]))]).collect() };
+        let all: Vec<Vec<(u16, bool, f64)>> = slots.iter().map(outcomes).collect();
+        for x in &all[0] {
+            for y in &all[1] {
+                for z in &all[2] {
+                    norm[[x, y, z].iter().filter(|o| o.1).count()] += x.2 * y.2 * z.2;
+                }
+            }
+        }
+        for x in &all[0] {
+            for y in &all[1] {
+                for z in &all[2] {
+                    let os = [x, y, z];
+                    let p = os.iter().filter(|o| o.1).count();
+                    if p > n || norm[p] == 0.0 {
+                        continue;
+                    }
+                    let w_pool = plan.pi * model.size()[p] / norm[p] * x.2 * y.2 * z.2;
+                    let b = n - p;
+                    for k0 in 0..=b {
+                        let k1 = b - k0;
+                        let mult = fact(b) / (fact(k0) * fact(k1)) * plan.beta[0].powi(k0 as i32) * plan.beta[1].powi(k1 as i32);
+                        let mut deck: Vec<u16> = os.iter().filter(|o| o.1).map(|o| o.0).collect();
+                        deck.extend(std::iter::repeat_n(10, k0));
+                        deck.extend(std::iter::repeat_n(11, k1));
+                        deck.sort_unstable();
+                        let mut side: Vec<u16> = os.iter().filter(|o| !o.1).map(|o| o.0).collect();
+                        side.sort_unstable();
+                        let mut w = w_pool * mult;
+                        for d in [1u16, 2, 3, 4, 10, 11] {
+                            let cnt = count(&deck, d);
+                            w *= lik(d, cnt) * tilt(d).powi(cnt as i32);
+                        }
+                        if w > 0.0 {
+                            *out.entry((c, deck, side)).or_default() += w;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let z: f64 = out.values().sum();
+    out.into_iter().map(|(k, v)| (k, v / z)).collect()
+}
+
+/// The stated sealed prior's request deals the exact posterior of the seen cards (ENGINE.md 277.8): on a model small
+/// enough to list every (plan, pool, deck), the request's draws (deck, sideboard and plan) against the enumerated
+/// P(pool, deck) prod_i W_i(D_i) x the tilt per deck copy - chi-square over every outcome - with cards seen blind
+/// (C(D, R)), a corrected definition (a find's indicator and a seen-again weight, 140.9), a seen basic, with and
+/// without a tilt; the plan weights and `expected_fill` equal to the exact marginals (1e-9).
+#[test]
+fn a_small_sealed_model_deals_the_exact_posterior_of_the_seen_cards() {
+    use engine::az::sealed::stated::RDef;
+    let model = tiny_model();
+    let binom = |n: usize, k: usize| -> f64 { if k > n { 0.0 } else { (0..k).fold(1.0, |a, i| a * (n - i) as f64 / (i + 1) as f64) } };
+    // the cases: (label, R, tilt)
+    let blind = |r: Vec<(u16, usize)>| -> Vec<RDef> { r.into_iter().map(|(def, r)| RDef { def, r, corr: None }).collect() };
+    let tilt_on = |d: u16| -> f64 { match d { 1 => 2.5, 3 => 0.3, 11 => 1.7, _ => 1.0 } };
+    let none = |_: u16| 1.0;
+    // a corrected definition: card 2 seen once, then found by a search (W(D) = D [D >= 2]: one blind, a find); basic 11
+    // seen once as a card seen again (W(D) = 2 (D - 1) + 3 for D >= 1)
+    let corr2: Vec<f64> = (0..=4).map(|d| if d >= 2 { d as f64 } else { 0.0 }).collect();
+    let corr11: Vec<f64> = (0..=4).map(|d| if d >= 1 { 2.0 * (d as f64 - 1.0) + 3.0 } else { 0.0 }).collect();
+    let cases: Vec<(&str, Vec<RDef>, bool)> = vec![
+        ("nothing seen", vec![], false),
+        ("a 2 and a basic 10 seen blind", blind(vec![(2, 1), (10, 1)]), false),
+        ("two 1s seen blind, tilted", blind(vec![(1, 2)]), true),
+        ("a 3 and a 4 seen blind, tilted", blind(vec![(3, 1), (4, 1)]), true),
+        // (1 and 3 have the same slot odds: one class, ENGINE.md 277.4)
+        ("a 1 and a 3 seen blind", blind(vec![(1, 1), (3, 1)]), false),
+        ("a 1 and a 3 seen blind, tilted", blind(vec![(1, 1), (3, 1)]), true),
+        (
+            "corrected: a 2 seen then found, an 11 seen again; a 1 blind",
+            vec![RDef { def: 1, r: 1, corr: None }, RDef { def: 2, r: 1, corr: Some(corr2.clone()) }, RDef { def: 11, r: 1, corr: Some(corr11.clone()) }],
+            false,
+        ),
+        (
+            "corrected, tilted",
+            vec![RDef { def: 2, r: 1, corr: Some(corr2.clone()) }, RDef { def: 11, r: 1, corr: Some(corr11.clone()) }],
+            true,
+        ),
+    ];
+    let mut rng = Rng::new(277);
+    for (label, rdefs, tilted) in cases {
+        let lik = |d: u16, cnt: usize| -> f64 {
+            match rdefs.iter().find(|x| x.def == d) {
+                None => 1.0,
+                Some(RDef { r, corr: None, .. }) => binom(cnt, *r),
+                Some(RDef { corr: Some(w), .. }) => w.get(cnt).copied().unwrap_or(0.0),
+            }
+        };
+        let tilt: &dyn Fn(u16) -> f64 = if tilted { &tilt_on } else { &none };
+        let exact = tiny_exact(&lik, tilt);
+        let q = model.request(4, &rdefs, if tilted { Some(&tilt_on) } else { None });
+        // the plan weights
+        for (c, w) in q.plan_weights() {
+            let e: f64 = exact.iter().filter(|x| x.0 .0 == c).map(|x| x.1).sum();
+            assert!((w - e).abs() < 1e-9, "{label}: plan {c} weighs {w}, exactly {e}");
+        }
+        // expected_fill: E[D_d] - R_d
+        let fill = q.expected_fill();
+        for d in [1u16, 2, 3, 4, 10, 11] {
+            let r = rdefs.iter().find(|x| x.def == d).map_or(0, |x| x.r) as f64;
+            let e: f64 = exact.iter().map(|x| x.1 * (count(&x.0 .1, d) as f64 - r)).sum();
+            assert!((fill[d as usize] - e).abs() < 1e-9, "{label}: card {d} fills {}, exactly {e}", fill[d as usize]);
+        }
+        // the draws' law, outcome by outcome
+        let n = 200_000usize;
+        let mut hist: std::collections::BTreeMap<(usize, Vec<u16>, Vec<u16>), usize> = Default::default();
+        for _ in 0..n {
+            let s = q.draw(&mut rng);
+            *hist.entry((s.plan, s.deck, s.sideboard)).or_default() += 1;
+        }
+        let (mut chi2, mut df, mut worst) = (0.0f64, 0usize, 0.0f64);
+        let (mut small_e, mut small_o) = (0.0, 0.0);
+        for (k, p) in &exact {
+            let o = hist.remove(k).unwrap_or(0) as f64;
+            let e = p * n as f64;
+            if e < 5.0 {
+                small_e += e;
+                small_o += o;
+                continue;
+            }
+            chi2 += (o - e) * (o - e) / e;
+            df += 1;
+            worst = worst.max((o - e).abs() / (e * (1.0 - p)).sqrt());
+        }
+        assert!(hist.is_empty(), "{label}: draws outside the exact support: {:?}", hist.keys().take(3).collect::<Vec<_>>());
+        if small_e > 0.0 {
+            chi2 += (small_o - small_e) * (small_o - small_e) / small_e;
+            df += 1;
+        }
+        let df = df.saturating_sub(1).max(1) as f64;
+        println!("{label}: {} outcomes, chi-square {chi2:.1} on {df} df, worst {worst:.2} se", exact.len());
+        assert!(chi2 < df + 5.0 * (2.0 * df).sqrt() && worst < 4.5, "{label}: chi-square {chi2} on {df}, worst {worst} se");
+    }
+}
