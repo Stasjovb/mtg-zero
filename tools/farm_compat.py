@@ -33,7 +33,9 @@ the uniform evaluator has no auxiliary head, the auxiliary targets are still rec
    carries it (the evaluator named by its content address `sha256:<hex>`, the file handed over as `--asset`, checked
    against its sha256 and resolved from the worker's asset store), the Python side plays the run's own spec (the
    evaluator by path) - byte-identical shards and batches, and records that replay to the same rows (decks included).
-   `--set` changes the main preset only.
+   `--set` changes the main preset only. A worker of another platform than the trainer's (windows-x64; the Mac's)
+   refuses a sealed spec by design (the deck builder's libm, zero-core docs/az.md 62): there check 5 is that both
+   gates are refused with exactly that reason.
 
 What this smoke does NOT cover (tools/farm_gates.py, run on a farm run's real config and checkpoint before it
 attaches the farm, ENGINE.md 114.8): the run's own network on both sides through ONNX Runtime (zero-onnx/1 or /2:
@@ -147,6 +149,7 @@ def last_json(text):
 
 
 REQUIRED_FEATURES = ('rolling',)
+TRAINER_PLATFORM = 'windows-x64'     # (the trainer's: where a farm record of a sealed spec is replayed, docs/az.md 62)
 
 
 def worker_features(worker):
@@ -159,7 +162,7 @@ def worker_features(worker):
                 'error': f'info exit {rc}: {text.strip()[-300:]}'}
     feats = list(info.get('features') or [])
     missing = [f for f in REQUIRED_FEATURES if f not in feats]
-    return {'features': feats, 'build_id': info.get('build_id'), 'missing': missing,
+    return {'features': feats, 'build_id': info.get('build_id'), 'missing': missing, 'platform': info.get('platform'),
             'passed': not missing and bool(info.get('build_id'))}
 
 
@@ -264,6 +267,15 @@ def main(argv=None):
     (token_checkpoint if ecfg.get('arch') == 'tokens' else checkpoint)(ecfg, eck)
     summary['eoe'] = {'preset': EOE_PRESET, 'evaluator': os.path.relpath(EOE_EVALUATOR, ROOT), 'settings': ecfg_path}
     oke2, oke3 = gates_2_3(a, py, ecfg_path, eck, eoe, '', summary, 'eoe_gate2', 'eoe_gate3', farm_spec=True)
+    plat = feats.get('platform')
+    if plat and plat != TRAINER_PLATFORM:
+        # (a worker of another platform refuses a sealed spec - the deck builder's libm, zero-core docs/az.md 62 - so
+        # it never plays EoE: the check is that it refuses, both gates, with exactly that reason)
+        why = f'refused on {plat}: sealed:'
+        oke2 = (not oke2) and why in (summary['eoe_gate2'].get('tail') or '')
+        oke3 = (not oke3) and why in (summary['eoe_gate3'].get('tail') or '')
+        summary['eoe']['refused_on'] = plat
+        summary['eoe']['refused_as_designed'] = oke2 and oke3
     ok = ok2 and ok3 and okf and okt and oke2 and oke3
     summary['passed'] = ok
     with open(os.path.join(out, 'summary.json'), 'w', encoding='utf-8') as f:
@@ -275,7 +287,9 @@ def main(argv=None):
           f'{"; " + feats["error"] if feats.get("error") else ""})')
     gt = (f'torch worker {"identical to the trainer" if okt else "DIFFERENT or failed"}: '
           f'{(rt or {}).get("identical", 0)} of {(rt or {}).get("compared", 0)} games, {(rt or {}).get("rows", 0)} rows')
-    ge = gates_text(summary, 'eoe_gate2', 'eoe_gate3', oke2, oke3)
+    ge = (gates_text(summary, 'eoe_gate2', 'eoe_gate3', oke2, oke3) if 'refused_on' not in summary['eoe'] else
+          f'the {summary["eoe"]["refused_on"]} worker refuses the sealed spec as designed (zero-core docs/az.md 62): '
+          f'{"both gates" if oke2 and oke3 else "NOT refused as designed"}')
     print(f'farm compat: {"PASSED" if ok else "FAILED"} - {a.preset}: {g23}; {gf}; {gt}; '
           f'{EOE_PRESET} by the evaluator as a farm asset: {ge} ({out})')
     return 0 if ok else 1
