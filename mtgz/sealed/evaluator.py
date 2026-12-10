@@ -365,7 +365,7 @@ def start_position(spec_line, seed, chooser):
 def played_checkpoint(models, it, last, net=None):
     """The checkpoint that played a game of iteration `it` (its self-play and evaluation use the newest network,
     trained at the end of the iteration before): models/iter_{it - 1}.pt; a game of the iteration in progress (None),
-    the newest metrics line's iteration `last`. A game from the run's game records (docs/ENGINE.md 279) names its
+    the newest metrics line's iteration `last`. A game from the run's game records (docs/ENGINE.md 280) names its
     network (`net`: the newest its search used - a farm game may lag its accepting iteration): models/iter_{net}.pt."""
     if net is not None:
         return os.path.join(models, f'iter_{int(net):04d}.pt')
@@ -380,7 +380,7 @@ def pregame_values(run, checkpoint, out=None, device='cpu', batch=256, threads=4
     game valued by the network that played it (`played_checkpoint`), which never trained on its result. `worlds_check`:
     for this many games, every seat's encoding is compared with its encoding in 3 worlds its `determinize` deals (they
     must be equal: then the value is the average over worlds). Writes `out` (.npz). `assets`: a run directory whose
-    evaluators a spec may name by content address (`sha256:...`, a farm game's from the records: docs/ENGINE.md 279),
+    evaluators a spec may name by content address (`sha256:...`, a farm game's from the records: docs/ENGINE.md 280),
     registered into this process's engine first (`mtgz.sealed.assets.register_evaluators`)."""
     import torch
     torch.set_num_threads(max(1, int(threads)))
@@ -1660,7 +1660,7 @@ def main(argv=None):
     pv.add_argument('--batch', type=int, default=256)
     pv.add_argument('--threads', type=int, default=4)
     pv.add_argument('--assets', default=None, help="a run directory whose evaluators the games' specs may name by "
-                                                   "content address (docs/ENGINE.md 279)")
+                                                   "content address (docs/ENGINE.md 280)")
     pt = sub.add_parser('train', help='fit and compare the models, save the evaluators, card ranking v0')
     pt.add_argument('run')
     pt.add_argument('--values', required=True)

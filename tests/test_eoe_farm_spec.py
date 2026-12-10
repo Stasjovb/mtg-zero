@@ -1,4 +1,4 @@
-"""The deck evaluator shipped to the farm by its content (docs/ENGINE.md 278, zero-core docs/az.md 85): the farm spec
+"""The deck evaluator shipped to the farm by its content (docs/ENGINE.md 279, zero-core docs/az.md 85): the farm spec
 (`mtgz.sealed.assets.farm_spec`, the package's `spec_assets` hook), the engine resolving a content address from its
 asset store, and the two specs - the run's (a path) and the farm's (`sha256:<hex>`) - choosing and playing the same."""
 import json
@@ -64,7 +64,7 @@ def test_the_farm_spec_names_the_evaluator_by_its_content(exported, tmp_path):
 
 
 def test_the_evaluator_settings_are_the_trainers():
-    """ENGINE.md 278: the rolling retrain stays on the trainer; the farm plays its exports as assets, so the settings
+    """ENGINE.md 279: the rolling retrain stays on the trainer; the farm plays its exports as assets, so the settings
     are farm-capable (`trainer`), and an older worker build that still declares them python_only refuses them."""
     for k in ('evaluator_every', 'evaluator_window', 'evaluator_min_window', 'evaluator_val_iters', 'evaluator_kind',
               'evaluator_half_life', 'evaluator_threads'):
@@ -113,7 +113,7 @@ def test_a_tampered_asset_is_refused(exported, tmp_path):
 
 
 def test_farm_records_replay_in_fresh_processes_with_the_runs_evaluators(exported, tmp_path):
-    """The retrain's records source (ENGINE.md 279) on farm games (ENGINE.md 278): records of the farm spec (the
+    """The retrain's records source (ENGINE.md 280) on farm games (ENGINE.md 279): records of the farm spec (the
     evaluator by its address) replay in fresh processes, which hold the evaluator only through
     `register_evaluators(run)` (the run's versions and its spec's file) - the lines are the live log's, and the games
     are the run's own spec's (decks, the evaluator's sha256 and scores) seed for seed."""
@@ -165,3 +165,89 @@ def test_farm_records_replay_in_fresh_processes_with_the_runs_evaluators(exporte
     for s, g in games.items():
         assert g['seats'] == path_games[s]['seats'] and g['result'] == path_games[s]['result'], s
     assert any(st.get('evaluator') == sha for g in games.values() for st in g['seats'])
+
+
+def test_the_retrain_snapshot_reads_farm_records_remote_evaluations_and_local_games_together(exported, tmp_path):
+    """ENGINE.md 278-280 together: a window of desktop self-play (the log, the evaluator by its path here), farm
+    self-play (the records, the evaluator by its content address) and a remote evaluation's file (the Mac's: its own
+    path of the evaluator) snapshots into spec lines that all name this machine's version of the same sha256, and every
+    game's start position rebuilds from them (`evaluator.start_position`, what the values job does)."""
+    import shutil
+    import time
+    from mtgz.az.infer import UniformEvaluator
+    from mtgz.sealed import evaluator as EV
+    from mtgz.sealed import rolling as RO
+    from zero import gamerec as GR
+    js, sha = exported
+    run = str(tmp_path / 'mixed')
+    os.makedirs(os.path.join(run, 'games'))
+    v = RO.edir(run) + '/v0004.json'
+    os.makedirs(RO.edir(run))
+    shutil.copyfile(js, v)
+    v = v.replace(os.sep, '/')
+    with open(os.path.join(run, 'config.json'), 'w', encoding='utf-8') as f:
+        json.dump({'game': 'mtg_eoe', 'spec': choice_spec(v)}, f)
+    seat = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2)
+
+    def play(sp, seed, log=None, n=3):
+        if log:
+            E.game_log(log)
+        try:
+            drv = G.Driver('mtg_eoe', [[seat, seat]] * n, spec=sp, concurrency=3, seed=seed, threads=2, record=True)
+            drv.set_game_log(True)                 # (the rows' logs: what a record is made from)
+            drive(drv, {'m': UniformEvaluator()})
+            drv.take_samples()
+            return drv.take_results()
+        finally:
+            if log:
+                E.game_log(None)
+
+    def metrics(it):
+        time.sleep(0.02)
+        with open(os.path.join(run, 'metrics.jsonl'), 'a', encoding='utf-8') as f:
+            f.write(json.dumps({'iter': it, 'time': time.time()}) + '\n')
+        time.sleep(0.02)
+
+    # iteration 1: desktop self-play, in the log (the evaluator by its path here)
+    play(choice_spec(v), 11, os.path.join(run, 'games', 'games-1.jsonl'))
+    metrics(1)
+    # iteration 2: farm self-play, in the records only (the farm spec: the evaluator by its address)
+    fs, assets = A.farm_spec(choice_spec(v))
+    A.register_files(assets.values())
+    rows = play(fs, 12)
+    w = GR.Records(run)
+    w.add_rows(2, 'pool:x', rows)
+    w.close(2, {'pool:x': len(rows)})
+    # ... and a remote evaluation of iteration 2 (the Mac's file: its spec lines name the Mac's own copy)
+    mac = str(tmp_path / 'mac.jsonl')
+    ev_spec = json.dumps(dict(json.loads(choice_spec(v)), decks='eval', eval_decks=4, eval_seed=1))
+    play(ev_spec, 13, mac, n=2)                 # (an evaluation's spec: its games are evaluation games, `decks` 'eval')
+    with open(mac, encoding='utf-8') as f, \
+            open(os.path.join(run, 'games', 'eval-iter_0002-4242.jsonl'), 'w', encoding='utf-8', newline='') as g:
+        for x in f:
+            d = json.loads(x)
+            if 'seats' not in d:
+                d['sealed']['deck_choice']['evaluator'] = '/Users/user/eoe/evaluators/v0004.json'
+            g.write(json.dumps(d, separators=(',', ':')) + '\n')
+    metrics(2)
+
+    out = str(tmp_path / 'snap')
+    info = {}
+    n, seen = RO.snapshot(run, 1, 2, out, info=info)
+    assert info['source'] == 'records' and seen == [1, 2]
+    assert (info['games_records'], info['games_log'], info['eval_games']) == (3, 3, 2), info
+    assert n == 3 + 3 + 2
+    n_games = 0
+    for p in sorted(os.listdir(os.path.join(out, 'games'))):
+        specs = {}
+        with open(os.path.join(out, 'games', p), encoding='utf-8') as f:
+            for x in f:
+                d = json.loads(x)
+                if 'seats' not in d:
+                    dc = d['sealed']['deck_choice']
+                    assert (dc['evaluator'], dc['evaluator_sha']) == (v, sha), (p, dc)
+                    specs[d['spec']] = d
+                else:
+                    EV.start_position(specs[d['spec']], d['seed'], 0)
+                    n_games += 1
+    assert n_games == n

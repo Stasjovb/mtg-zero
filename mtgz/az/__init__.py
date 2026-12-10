@@ -535,7 +535,7 @@ assert not set(DEALT_SCHEDULE_SETTINGS) & (set(ROLLING_SETTINGS) | set(REAL_DECK
 # trainer-only setting here needs no new worker build. worker/src/main.rs PACKAGE_SETTINGS (what a build itself knows)
 # holds the same classes (tests/test_farm_release.py keeps them equal). A new setting: 'trainer' unless the worker's
 # self-play reads it ('play': then the worker must implement it, and needs a rebuild anyway).
-# The deck evaluator's rolling retrain is 'trainer' (docs/ENGINE.md 278): the selfplay_specs hook names each version in
+# The deck evaluator's rolling retrain is 'trainer' (docs/ENGINE.md 279): the selfplay_specs hook names each version in
 # the self-play spec, which the farm pool's template follows per gen (zero-core docs/az.md 52) with the version's file
 # shipped in the gen's reference set by its content address (docs/az.md 85) - the worker only plays the spec.
 SETTING_CLASSES = dict(
@@ -621,7 +621,7 @@ PACKAGE = register(GamePackage(
     # the engine; a best-of-three match is counted from its record's episodes (`game_episodes`) or not at all
     id_games=single_games.ID_GAMES,
     remote_eval_inputs={'mtg_eoe': 'mtgz.sealed.rolling:remote_eval_inputs'},
-    # the farm's spec of an EoE deck choice by an evaluator (docs/ENGINE.md 278, zero-core docs/az.md 85): the export's
+    # the farm's spec of an EoE deck choice by an evaluator (docs/ENGINE.md 279, zero-core docs/az.md 85): the export's
     # path replaced by its content address, the file shipped in each gen's reference set
     spec_assets={'mtg_eoe': 'mtgz.sealed.assets:farm_spec'},
     specs={'mtg': SPEC, 'mtg_v7': SPEC, 'team_draft': SPEC_DRAFT, 'mtg_eoe': SPEC_EOE}, dashboard_port=5340, hub_id='mtg_zero',

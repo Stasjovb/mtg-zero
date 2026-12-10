@@ -1,4 +1,4 @@
-"""The deck evaluator by its content (docs/ENGINE.md 278, zero-core docs/az.md 85): an EoE spec's deck choice names its
+"""The deck evaluator by its content (docs/ENGINE.md 279, zero-core docs/az.md 85): an EoE spec's deck choice names its
 evaluator's export by a path on this machine (`"evaluator": "<file>"`, docs/ENGINE.md 112.2); a farm worker gets the
 same spec with the path replaced by the file's content address (`"evaluator": "sha256:<hex>"`) and the file's bytes in
 its network's reference set, which the engine resolves from the process's asset store (engine/src/az/sealed/scorer.rs
@@ -42,7 +42,7 @@ def farm_spec(spec):
     path = dc.get('evaluator')
     if is_address(path):
         raise ValueError(f'the spec names its deck evaluator by its content address {path}: the trainer has no file to '
-                         f'ship to the farm - name the export\'s file (docs/ENGINE.md 278)')
+                         f'ship to the farm - name the export\'s file (docs/ENGINE.md 279)')
     if not isinstance(path, str) or not os.path.isfile(path):
         raise ValueError(f'the spec\'s deck evaluator {path!r} is not a file here')
     sha = _sha(path)

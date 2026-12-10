@@ -29,7 +29,7 @@ static GAMES: &[zero_worker::GameEntry] = &[
 /// schedule, 180; the dealt share's schedule, 276) and how a worker treats them (check-config; tests/test_worker_farm.py
 /// checks the list against the package's).
 static PACKAGE_SETTINGS: zero_worker::classify::PackageSettings = &[
-    ("evaluator_every", "trainer", "the deck evaluator retrained inside the run (ENGINE.md 112, 278): the selfplay_specs hook names each version in the self-play spec by its content address, which remote self-play follows per iteration (zero-core docs/az.md 52) with the file in the gen's reference set (docs/az.md 85); the worker plays the spec's evaluator"),
+    ("evaluator_every", "trainer", "the deck evaluator retrained inside the run (ENGINE.md 112, 279): the selfplay_specs hook names each version in the self-play spec by its content address, which remote self-play follows per iteration (zero-core docs/az.md 52) with the file in the gen's reference set (docs/az.md 85); the worker plays the spec's evaluator"),
     ("evaluator_window", "trainer", "the retrain's window"),
     ("evaluator_min_window", "trainer", "the retrain's first window"),
     ("evaluator_val_iters", "trainer", "the retrain's validation iterations"),

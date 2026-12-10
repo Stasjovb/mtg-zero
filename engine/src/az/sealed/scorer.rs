@@ -566,7 +566,7 @@ impl Scorer {
 
 /// The scorer of the file at `path`, read once per process while the file's size and modification time stay the
 /// same (module docs); `db` is the EoE table. An unreadable or invalid file is an error. `path` may instead be a
-/// content address `sha256:<64 lowercase hex>` (ENGINE.md 278, zero-core docs/az.md 85): the bytes the process's asset
+/// content address `sha256:<64 lowercase hex>` (ENGINE.md 279, zero-core docs/az.md 85): the bytes the process's asset
 /// store holds under it (`zero_search::assets`: a farm worker's from its network's reference set, `--asset FILE`, or
 /// Python's `asset_put`), parsed once per process; an address the store does not hold is an error, never a file read.
 pub fn load(path: &str, db: &CardDb) -> Result<Arc<Scorer>, String> {

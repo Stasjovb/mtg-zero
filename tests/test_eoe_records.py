@@ -1,4 +1,4 @@
-"""The deck evaluator's games from the run's game records (docs/ENGINE.md 279, mtgz.sealed.records): EoE self-play games
+"""The deck evaluator's games from the run's game records (docs/ENGINE.md 280, mtgz.sealed.records): EoE self-play games
 of two searching network seats (a uniform network), each seat's deck chosen by an exported evaluator (the engine's
 fixture scorer_set.json; explore builds too), played with the engine's game log on (what a run's local self-play
 writes) and recorded from the driver's game log as zero-core records them (`gamerec.from_row`), plus evaluation games

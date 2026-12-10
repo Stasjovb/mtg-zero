@@ -19,7 +19,7 @@ side, through zero-core's game-package hooks (its docs/az.md 40; `mtgz.az` regis
   below-normal priority, `evaluator_threads` threads) on the window lo..b - the newest `evaluator_window` iterations of
   the run's own games. It snapshots the window's games (the log lines of those iterations and the metrics up to b; the
   self-play games from the game records instead when the window has remote or farm self-play: `snapshot`,
-  mtgz.sealed.records, docs/ENGINE.md 279 - remote self-play without `game_records` is refused at the phase's start),
+  mtgz.sealed.records, docs/ENGINE.md 280 - remote self-play without `game_records` is refused at the phase's start),
   values them with the checkpoints that played them (`python -m mtgz.sealed.evaluator values ... --checkpoint played`:
   the leak-free pre-game value, docs/ENGINE.md 108.2), trains (`python -m mtgz.sealed.evaluator train ... --split time
   --time-from b + 1 --val-iters V --kinds K --pools 0 --from-iter lo [--half-life H] [--pair-base B]`: the window's last
@@ -141,11 +141,11 @@ def selfplay_spec(R, it):
     run = R.run
     remotes = selfplay_remotes(run, c)
     if remotes and not int(c.get('game_records', 0) or 0):
-        # (docs/ENGINE.md 279: the retrain reads remote and farm self-play from the game records only - without them it
+        # (docs/ENGINE.md 280: the retrain reads remote and farm self-play from the game records only - without them it
         # would train on this machine's games alone, or starve)
         raise ValueError(f'evaluator_every {every} with self-play off this machine ({", ".join(remotes)}) needs the '
                          f'game records: their games never reach the game log, so the deck evaluator\'s retrain would '
-                         f'read local games only. Set --game-records 1 (docs/ENGINE.md 279)')
+                         f'read local games only. Set --game-records 1 (docs/ENGINE.md 280)')
     vs = versions(run)
     if not vs:
         # the first version: the spec's own file, copied into the run (its iteration: the one before the first phase)
@@ -229,7 +229,7 @@ def poll(R):
         if s.get('ok'):
             _log(R, f'deck evaluator {name} published: sha256 {s["sha256"][:12]}, {s.get("games")} games of iterations '
                     f'{s.get("window")}, validation {json.dumps(s.get("val"))}, {s.get("seconds")} s{note}')
-            # (docs/ENGINE.md 279: a version fitted on too few games, or with games of its window left out, said loudly)
+            # (docs/ENGINE.md 280: a version fitted on too few games, or with games of its window left out, said loudly)
             if s.get('starved'):
                 _log(R, f'DECK EVALUATOR STARVED {name}: fitted on {(s.get("data") or {}).get("selfplay_games")} '
                         f'self-play games (< {s.get("min_games")}: {s.get("min_games_per_iter")} a game per iteration '
@@ -295,15 +295,55 @@ def background_flags():
 
 # ----------------------------------------------------------------------------- the retrain job
 
+def run_spec_evaluator(run):
+    """The file the run's own spec (`<run>/config.json`) names as its deck evaluator, when it is a file here; else None."""
+    cfg = os.path.join(run, 'config.json')
+    if not os.path.exists(cfg):
+        return None
+    with open(cfg, encoding='utf-8') as f:
+        dc = deck_choice_of(json.load(f).get('spec') or '{}')
+    ev = (dc or {}).get('evaluator')
+    return ev if isinstance(ev, str) and os.path.isfile(ev) else None
+
+
+def local_spec_line(run, line, cache):
+    """A logged spec line with its deck choice's evaluator on this machine: a line whose evaluator path is not here (a
+    remote evaluation's, e.g. the Mac's own copy) names the run's version of the same sha256 instead, so the line's
+    games replay exactly here. Lines without an evaluator, or whose file exists, are returned as they are. Raises when
+    no version of the run has the line's sha256 (never a different evaluator). `cache`: sha256 -> path, per call site."""
+    v = json.loads(line)
+    dc = deck_choice_of(v)
+    if dc is None or os.path.exists(dc.get('evaluator', '')):
+        return line
+    want = dc.get('evaluator_sha')
+    if not want:
+        raise ValueError(f'spec {v.get("spec")}: evaluator {dc.get("evaluator")} is not on this machine and the line '
+                         'names no evaluator_sha to find the run\'s copy by')
+    if not cache:
+        from . import scorer as S
+        for _, path in versions(run):
+            cache[S.sha256_file(path)] = path
+        own = run_spec_evaluator(run)                      # (the run's starting evaluator: before its first version)
+        if own is not None and S.sha256_file(own) not in cache:
+            cache[S.sha256_file(own)] = own
+        cache[None] = None                                 # (marks the cache built, even for a run with no versions)
+    path = cache.get(want)
+    if path is None:
+        raise ValueError(f'spec {v.get("spec")}: evaluator {dc["evaluator"]} (sha256 {want}) is not on this machine '
+                         f'and no version in {edir(run)} has that sha256')
+    v['sealed']['deck_choice'] = dict(dc, evaluator=path)
+    return json.dumps(v, separators=(',', ':')) + '\n'
+
+
 def replay_cache(run):
-    """The retrain's cache of the records' replayed lines (mtgz.sealed.records, docs/ENGINE.md 279)."""
+    """The retrain's cache of the records' replayed lines (mtgz.sealed.records, docs/ENGINE.md 280)."""
     return os.path.join(edir(run), 'replayed')
 
 
 def snapshot(run, lo, hi, out, jobs=1, cache=None, info=None, log=None):
     """The games of iterations lo..hi and the metrics up to hi into `out` (a run directory of its own) -> (games,
     iterations seen). The self-play games from the source the rule picks (`mtgz.sealed.records.data_source`,
-    docs/ENGINE.md 279): the game log's lines (each file's, with the spec lines its games need), or the game records'
+    docs/ENGINE.md 280): the game log's lines (each file's, with the spec lines its games need), or the game records'
     replayed lines (`games/records-iter_NNNN.jsonl`, each game line naming its accepting iteration and network) - an
     iteration of the window without records then from the log (its local games; one also in the records counted once),
     an iteration whose records another engine played left out and said. Evaluation games always from the log (the
@@ -324,7 +364,7 @@ def snapshot(run, lo, hi, out, jobs=1, cache=None, info=None, log=None):
         keep = [x for x in f if x.strip() and json.loads(x).get('iter', -1) <= hi]
     with open(os.path.join(out, 'metrics.jsonl'), 'w', encoding='utf-8', newline='') as f:
         f.writelines(keep)
-    n, seen = 0, set()
+    n, seen, shas = 0, set(), {}
     n_eval = n_log = dupes = 0
     log_its = set()
     for path in GL.files(run):
@@ -357,7 +397,7 @@ def snapshot(run, lo, hi, out, jobs=1, cache=None, info=None, log=None):
         if lines:
             need = {json.loads(x)['spec'] for x in lines}
             with open(os.path.join(out, 'games', os.path.basename(path)), 'w', encoding='utf-8', newline='') as f:
-                f.writelines([specs[k] for k in sorted(need)] + lines)
+                f.writelines([local_spec_line(run, specs[k], shas) for k in sorted(need)] + lines)
             n += len(lines)
     n_rec = 0
     for it in used:
@@ -374,7 +414,10 @@ def snapshot(run, lo, hi, out, jobs=1, cache=None, info=None, log=None):
         if lines:
             with open(os.path.join(out, 'games', f'records-iter_{it:04d}.jsonl'), 'w', encoding='utf-8',
                       newline='') as f:
-                f.writelines([json.dumps(specs[k], separators=(',', ':')) + '\n' for k in sorted(specs)]
+                # (a farm game's spec line names its evaluator by its content address, sha256:<hex> - ENGINE.md 280:
+                # the run's version of that sha256 here, as a remote evaluation's line)
+                f.writelines([local_spec_line(run, json.dumps(specs[k], separators=(',', ':')) + '\n', shas)
+                              for k in sorted(specs)]
                              + [json.dumps(x, separators=(',', ':')) + '\n' for x in lines])
             seen.add(it)
             n_rec += len(lines)

@@ -50217,9 +50217,28 @@ held copies.
 * The model does not see the evaluator's choice (112) or `best_share` (107.1): a field that changes its builder
   needs a refit (`deck_prior_fit.py` on its logs), recorded in the file's `fit`.
 
-## 278. The EoE deck evaluator on the farm by its content: `evaluator_every` farm-capable (zero-core spec assets, docs/az.md 85; branch `feat/eoe-farm`, 2026-12-09)
+## 278. The rolling evaluator's window replays remote evaluations' games: their evaluator found by sha256 (branch `fix/rolling-remote-evaluator`, 2026-12-09)
 
-### 278.1 Why
+Run 2 (eoe2e) resumed on the desktop at 4ea3ff66 and every in-run evaluator retrain failed (v0088, v0092, v0096): the
+window's snapshot (`rolling.snapshot`) copies every game file of the run, including the three evaluation files the Mac
+wrote at iterations 80, 82 and 84 (`games/eval-iter_00NN-*.jsonl`), whose spec lines name the Mac's own copy of the
+evaluator (`/Users/.../eoe2e/evaluators/v0078.json`). `evaluator.start_position` builds the game from the spec line, the
+engine opens that path, and the job failed (`os error 3`), keeping v0078 - silently freezing the evaluator until those
+iterations leave the window (~iteration 124).
+
+Fix: `rolling.local_spec_line` - a spec line whose deck-choice evaluator is not on this machine is written into the
+snapshot naming the run's own version with the same sha256 (`evaluator_sha`, the full sha256 every evaluator spec
+carries); a line without `evaluator_sha`, or whose sha256 no version of the run has, raises (never another evaluator).
+Lines whose file exists and lines without an evaluator are unchanged; the spec id is not recomputed (`replay_spec`
+drops it). Exact: the same bytes as the remote copy, so the games replay as played.
+
+Checked: tests/test_rolling_remote_evaluator.py (3); eoe2e's window 57..96 snapshotted to scratch: 13,133 games, all six
+remote spec lines repointed to E:/.../eoe2e/evaluators/v0078.json, start positions of the Mac's deck-choice evaluation
+games rebuilt from them. Python-only: the engine and digests are unchanged.
+
+## 279. The EoE deck evaluator on the farm by its content: `evaluator_every` farm-capable (zero-core spec assets, docs/az.md 85; branch `feat/eoe-farm`, 2026-12-09)
+
+### 279.1 Why
 
 Run 2 (`eoe-2e`, section 112) chooses every seat's deck by a deck evaluator its own run retrains every
 `evaluator_every` iterations; the self-play spec names the current export by a path on the trainer
@@ -50229,7 +50248,7 @@ has no such path, so `evaluator_every` was `python_only` (`mtgz.az.SETTING_CLASS
 of 2026-12-09). The export is ~2 MB of JSON (~870 KB gzipped): too large for a farm definition (definition/1: 1 MiB,
 no path-like strings) or a job line, and every record header carries the spec.
 
-### 278.2 What
+### 279.2 What
 
 * **Content addresses** (zero-core docs/az.md 85). The farm's spec names the evaluator by its content,
   `"evaluator": "sha256:<64 hex>"` (with `evaluator_sha` set to the same), and the file travels in the generation's
@@ -50253,11 +50272,16 @@ no path-like strings) or a job line, and every record header carries the spec.
   worker build from before this declares them `python_only`, so a pool with such a build refuses the run loudly at its
   settings check (the release must be cut from a commit with this section).
 * **The retrain's data**: farm games write no game-log line, so the retrain reads them from the game records (section
-  279); a replaying process registers the run's evaluators first (`mtgz.sealed.assets.register_evaluators(run)`: every
+  280); a replaying process registers the run's evaluators first (`mtgz.sealed.assets.register_evaluators(run)`: every
   `<run>/evaluators/v*.json` and the spec's file), because a farm record's spec names the evaluator by its address.
-  A farm run therefore needs `game_records 1` (`rolling.selfplay_spec` refuses remote self-play without it, 279).
+  A farm run therefore needs `game_records 1` (`rolling.selfplay_spec` refuses remote self-play without it, 280).
+* **The retrain's snapshot names one evaluator file per sha256.** Section 278's `rolling.local_spec_line` also takes the
+  records' spec lines: a farm game's line names `sha256:<hex>`, which is not a file here, so the snapshot writes it
+  naming the run's version of that sha256, as it does for a remote evaluation's line (`/Users/...`); the run's own
+  spec's file counts as a version (`rolling.run_spec_evaluator`: an evaluator from before the first retrain). The
+  values job then rebuilds every game - desktop, farm, remote evaluation - from a path here.
 
-### 278.3 Not in this section (stage 2)
+### 279.3 Not in this section (stage 2)
 
 The deck-choice evaluation (`deckchoice_eval_games`, 112.5) and the real-decks yardstick (`real_decks_every`, 126)
 still play on the desktop: their specs name the evaluator by path too. Moving them needs the eval templates to carry
@@ -50265,15 +50289,18 @@ the farm spec and the eval jobs' models to carry the assets in their reference s
 model's reference assets), and the pool's eval path (zero-core `farm_pool` eval leases) to run the hook on `eval_spec`
 / the deck-choice eval spec - the same mechanism, not built here.
 
-### 278.4 Tests and checks
+### 279.4 Tests and checks
 
 * engine/tests/deck_scorer.rs `a_content_addressed_evaluator_chooses_as_its_file`: an address not in the store is
   refused; after `put`, the path spec and the address spec choose the same decks (and `how`) for 24 seeds x 2 seats.
 * tests/test_eoe_farm_spec.py: the farm spec (through the hook and zero-core's checks; errors loud; other specs and
   games unchanged), the settings' class, an unregistered address refused, the two specs' candidates and driver games
-  equal, a tampered asset refused, and farm-spec records replayed by section 279's path in fresh processes (which hold
+  equal, a tampered asset refused, and farm-spec records replayed by section 280's path in fresh processes (which hold
   the evaluator only through `register_evaluators(run)`) into the live log's lines - the path spec's games seed for
-  seed.
+  seed. `test_the_retrain_snapshot_reads_farm_records_remote_evaluations_and_local_games_together`: a window of
+  desktop games (the log), farm games (records, the address) and a remote evaluation's file (a `/Users/...` path)
+  snapshots with source `records`, 3 + 3 + 2 games, every spec line naming the run's version, every start position
+  rebuilt from it.
 * tools/farm_compat.py check 5 (every gate's `farm-compat` step; gate.py wants its evidence): gates 2 and 3 on
   `eoe-2e-smoke` with `deck_choice` by the fixture evaluator engine/tests/data/scorer_set.json in zero-core's
   `--farm-spec` mode - the release worker plays the farm spec with the file as `--asset` against the Python remote
@@ -50282,7 +50309,7 @@ model's reference assets), and the pool's eval path (zero-core `farm_pool` eval 
 * zero-core: crates/search and crates/worker `assets` tests, tests/test_spec_assets.py, tests/test_farm_pool.py
   `test_a_phase_spec_with_assets_ships_them_in_its_gens_reference_set`.
 
-### 278.5 Measured
+### 279.5 Measured
 
 tools/farm_compat.py on the branch (the desktop, 2026-12-09, beside the live eoe2e run, through `tools/slotd.sh`):
 `farm compat: PASSED` - Delver (unchanged): gate 2 identical, 6 games, 2,542 rows, 150 batches; gate 3 identical,
@@ -50293,18 +50320,18 @@ exits 2 at once: "deck evaluator sha256:2a571e58...: no such asset in this proce
 measured on a lease yet): each generation's reference set grows by the current export (~2 MB), one download per
 lease's generation.
 
-## 279. The EoE deck evaluator reads farm self-play: its games from the run's game records (`mtgz/sealed/records.py`; branch `feat/eoe-records`, 2026-12-09)
+## 280. The EoE deck evaluator reads farm self-play: its games from the run's game records (`mtgz/sealed/records.py`; branch `feat/eoe-records`, 2026-12-09)
 
-### 279.1 Why
+### 280.1 Why
 
 Run 2's deck evaluator is retrained inside the run every `evaluator_every` iterations on the window's games (section
 112.4: `rolling.snapshot` -> `evaluator values --checkpoint played` -> `evaluator train`). Its data was the EoE **game
 log** (`<run>/games/games-<pid>.jsonl`, 107.1 / 107.3), which only the run's own process writes: its local self-play.
 Farm games are replayed by the trainer on copies and write no line, so once `eoe2e`'s self-play moves to the farm
-(section 278, branch `feat/eoe-farm`) the retrain would train on the desktop's share alone, or starve - the failure
+(section 279, branch `feat/eoe-farm`) the retrain would train on the desktop's share alone, or starve - the failure
 section 273 fixed for the matchup model. This section is 273's design for EoE's single games.
 
-### 279.2 What
+### 280.2 What
 
 * **The records as the evaluator's data** (`mtgz.sealed.records`). zero-core's game records (`game_records`,
   `<run>/records/iter_NNNN/*.jsonl.gz` + DONE.json) hold every game an iteration's quota accepted - local, a remote
@@ -50319,7 +50346,7 @@ section 273 fixed for the matchup model. This section is 273's design for EoE's 
   * `searched`: a replay searches nothing. A self-play record's seats are network seats, and a network seat deals
     worlds at each of its decisions with more than one legal action (zero-core's driver plays a single legal action
     without a search, `driver/worker.rs` `advance_slot`): `searched[p]` = seat p had such a decision. Checked equal to
-    the log's on every test game and on the live run's 1,321 games (279.3).
+    the log's on every test game and on the live run's 1,321 games (280.3).
   * `time` = the record's `t`; `iter` (added) = the record's accepting iteration - `games.game_iteration` takes a
     line's own `iter` before its time, so the window, the time split, `--from-iter` and the recency weights read it.
   * `net` (added) = the newest network of the record's `nets`: `evaluator.played_checkpoint` values a records game by
@@ -50358,18 +50385,18 @@ section 273 fixed for the matchup model. This section is 273's design for EoE's 
   the run directory's `selfplay_remotes` file when it has one, else `selfplay_remote` (`rolling.selfplay_remotes`:
   neither's games reach the game log) - and `game_records` 0 raises ValueError naming the fix `--game-records 1`,
   before anything is written. Never a retrain silently on local games only.
-* **The evaluator by content address.** A farm spec names its evaluator `"sha256:<64 hex>"` (section 278); the engine
+* **The evaluator by content address.** A farm spec names its evaluator `"sha256:<64 hex>"` (section 279); the engine
   resolves it from an in-process store. Every replaying process (the pool initializer `records._worker_init(run)` and
   the single-process path) and the values job (`evaluator values --assets RUN`, which the retrain passes) first call
   `mtgz.sealed.assets.register_evaluators(run)`. On this branch `mtgz/sealed/assets.py` is a stub returning `[]`
-  (section 278's branch replaces the module); path-form specs need nothing.
+  (section 279's branch replaces the module); path-form specs need nothing.
 * **Cost.** A light EoE replay is ~25 ms a game in one process (300 of `eoe2e`'s games, 265 actions on average,
   beside the live run); the retrain replays in `evaluator_threads` processes at below-normal priority (gamedb's worker
   init) and caches each iteration's lines (`<run>/evaluators/replayed/iter_NNNN.json.gz`, keyed by its DONE.json, the
   engine and the format; pruned below the window), so a rolling retrain (every 4 iterations over 40) replays only its 4
   new iterations: ~2,400 games, ~15 s with 4 processes.
 
-### 279.3 Tests and checks
+### 280.3 Tests and checks
 
 * `tests/test_eoe_records.py` (EoE self-play of two searching network seats - a uniform network - with each seat's deck
   chosen by the engine fixture evaluator `scorer_set.json`, explore builds too, played with the game log on and

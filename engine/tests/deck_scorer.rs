@@ -515,7 +515,7 @@ fn the_seats_key_with_the_value_choice() {
     }
 }
 
-/// ENGINE.md 278: the farm's spec names the evaluator by its content address (`sha256:<hex>`), resolved from the
+/// ENGINE.md 279: the farm's spec names the evaluator by its content address (`sha256:<hex>`), resolved from the
 /// process's asset store (zero_search::assets, filled by a worker from its job's reference set): the same scorer, so
 /// the same decks, as the path; an address the store does not hold, or a store holding other bytes, is an error.
 #[test]

@@ -43,7 +43,7 @@
 //! the key nothing changes.
 //!
 //! The deck choice **by an evaluator** (ENGINE.md 112): `{"k": 32, "explore": 0.1, "by": "evaluator", "evaluator":
-//! "<path>.json" (or its content address "sha256:<hex>", ENGINE.md 278), "evaluator_sha": "<sha256>", "temperature": 0}` - a choosing seat scores its own pool's K
+//! "<path>.json" (or its content address "sha256:<hex>", ENGINE.md 279), "evaluator_sha": "<sha256>", "temperature": 0}` - a choosing seat scores its own pool's K
 //! candidates with the deck evaluator's export (`mtgz.sealed.evaluator`'s `Evaluator.export`: linear, set or pair -
 //! a pair against its stored field; [`scorer`], read from the file; `evaluator_sha` optional, a file with other
 //! contents an error) and plays the best (the first on a tie), or with `temperature` t > 0 one drawn with
@@ -512,7 +512,7 @@ impl DeckChoiceSpec {
                     c.explore = super::Share(p);
                 }
                 "by" => by = Some(x.as_str().filter(|b| ["value", "evaluator"].contains(b)).ok_or("mtg spec: sealed.deck_choice.by must be \"value\" or \"evaluator\"")?),
-                "evaluator" => path = Some(x.as_str().filter(|p| !p.is_empty()).ok_or("mtg spec: sealed.deck_choice.evaluator must be a file's path or its content address sha256:<hex> (ENGINE.md 278)")?),
+                "evaluator" => path = Some(x.as_str().filter(|p| !p.is_empty()).ok_or("mtg spec: sealed.deck_choice.evaluator must be a file's path or its content address sha256:<hex> (ENGINE.md 279)")?),
                 "evaluator_sha" => {
                     let h = x.as_str().and_then(scorer::parse_hex32).ok_or("mtg spec: sealed.deck_choice.evaluator_sha must be a sha256 (64 hex digits)")?;
                     sha = Some(h);

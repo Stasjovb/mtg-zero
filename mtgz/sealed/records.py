@@ -1,4 +1,4 @@
-"""The deck evaluator's self-play games from the run's game records (docs/ENGINE.md 279): every self-play game an
+"""The deck evaluator's self-play games from the run's game records (docs/ENGINE.md 280): every self-play game an
 iteration's quota accepted - the desktop's driver's, a remote host's workers', the farm's - as the EoE game log's lines
 (docs/ENGINE.md 107.1, 107.3: the spec line and the version-2 game line), so the rolling retrain (mtgz.sealed.rolling,
 ENGINE.md 112.4) reads farm self-play as it reads local self-play. The design is section 273's (mtgz.az.bo3_records,
@@ -233,7 +233,7 @@ def record_iterations(run, lo=None, hi=None):
 
 
 def data_source(run, lo=None, hi=None):
-    """The source rule (docs/ENGINE.md 279, as 273's) -> ('log' | 'records', why). The game log when it covers the window
+    """The source rule (docs/ENGINE.md 280, as 273's) -> ('log' | 'records', why). The game log when it covers the window
     - no iteration of it has game records, or every one that has them accepted local self-play only (DONE.json's
     sources: 'local') -; the game records otherwise (an iteration with a remote host's or the farm's games)."""
     from zero import gamerec as GR
