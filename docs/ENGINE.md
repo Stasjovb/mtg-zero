@@ -50316,3 +50316,6 @@ section 273 fixed for the matchup model. This section is 273's design for EoE's 
   candidates, evaluator sha256 and score, draws, plays, `searched` ([true, true] in all) included. Its older file
   (an earlier engine, November) does not replay here (an illegal action in its first game): what the engine identity
   check keeps out of records mode.
+* **The gate** on 08082f98 (this section's code and text; the next commit adds this line only): `python tools/gate.py
+  python` - **GATE PASSED WITH SKIPS python 08082f981a91 in 255s** (skipped: one live-run-hazard test fenced by the
+  live `eoe2e` run on the desktop).
