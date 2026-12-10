@@ -29,14 +29,14 @@ static GAMES: &[zero_worker::GameEntry] = &[
 /// schedule, 180; the dealt share's schedule, 276) and how a worker treats them (check-config; tests/test_worker_farm.py
 /// checks the list against the package's).
 static PACKAGE_SETTINGS: zero_worker::classify::PackageSettings = &[
-    ("evaluator_every", "python_only", "the deck evaluator retrained inside the run: the selfplay_specs hook (mtgz.sealed.rolling, Python) changes the self-play spec between phases; remote self-play refuses it too"),
-    ("evaluator_window", "param:evaluator_every", "the retrain's window"),
-    ("evaluator_min_window", "param:evaluator_every", "the retrain's first window"),
-    ("evaluator_val_iters", "param:evaluator_every", "the retrain's validation iterations"),
-    ("evaluator_kind", "param:evaluator_every", "the retrained model"),
-    ("evaluator_pair_base", "param:evaluator_every", "a pair evaluator's strength model"),
-    ("evaluator_threads", "param:evaluator_every", "the retrain's threads"),
-    ("evaluator_half_life", "param:evaluator_every", "the retrain's recency weighting"),
+    ("evaluator_every", "trainer", "the deck evaluator retrained inside the run (ENGINE.md 112, 278): the selfplay_specs hook names each version in the self-play spec by its content address, which remote self-play follows per iteration (zero-core docs/az.md 52) with the file in the gen's reference set (docs/az.md 85); the worker plays the spec's evaluator"),
+    ("evaluator_window", "trainer", "the retrain's window"),
+    ("evaluator_min_window", "trainer", "the retrain's first window"),
+    ("evaluator_val_iters", "trainer", "the retrain's validation iterations"),
+    ("evaluator_kind", "trainer", "the retrained model"),
+    ("evaluator_pair_base", "trainer", "a pair evaluator's strength model"),
+    ("evaluator_threads", "trainer", "the retrain's threads"),
+    ("evaluator_half_life", "trainer", "the retrain's recency weighting"),
     ("deckchoice_eval_games", "trainer", "the deck-choice evaluation of an evaluated iteration (on the desktop)"),
     ("real_decks_every", "trainer", "the extra evaluation against real decks (on the desktop)"),
     ("real_decks_pools", "trainer", "the extra evaluation against real decks"),

@@ -252,7 +252,12 @@ def FUZZ_SHARDS(pool, games, hidden=False, passed=True, matches_skipped=None):
 FARM_SUMMARY = {'preset': 'delver-mirror-bo3-dealt', 'games': 6, 'passed': True,
                 'gate2': {'passed': True, 'result': {'games': 6, 'rows': 1210, 'batches_compared': 150, 'identical': True}},
                 'gate3': {'passed': True, 'result': {'games': 6, 'rows': 1190, 'setups': 6, 'identical': True}},
-                'features': {'features': ['rolling'], 'build_id': 'a' * 24, 'missing': [], 'passed': True}}
+                'features': {'features': ['rolling'], 'build_id': 'a' * 24, 'missing': [], 'passed': True},
+                # (ENGINE.md 278: EoE deck choice by the evaluator, the evaluator shipped as a farm asset)
+                'eoe_gate2': {'passed': True, 'result': {'games': 6, 'rows': 900, 'batches_compared': 150, 'identical': True,
+                                                         'farm_spec': {'assets': ['b' * 64]}}},
+                'eoe_gate3': {'passed': True, 'result': {'games': 6, 'rows': 880, 'setups': 6, 'identical': True,
+                                                         'farm_spec': {'assets': ['b' * 64]}}}}
 FARM_COMPAT_OK = (json.dumps(FARM_SUMMARY) + '\nfarm compat: PASSED - delver-mirror-bo3-dealt: gate 2 (worker vs the Python '
                   'remote worker) identical: 6 games, 1210 rows, 150 batches; gate 3 (records -> trainer rows) identical: '
                   '6 games, 1190 rows, 6 decks compared; features rolling announced (build aaaa) (gates/tmp/x)\n')
@@ -1358,6 +1363,17 @@ def test_the_farm_compat_checker_wants_positive_evidence():
         bad = json.dumps(s) + '\n' + FARM_COMPAT_OK.splitlines()[-1] + '\n'
         ok, why, _ = G.check_farm_compat(bad, 0)
         assert not ok and 'rolling' in why, (feats, why)
+    # ENGINE.md 278: the EoE leg (deck choice by the evaluator as a farm asset) must have run and shipped its asset
+    for g in ('eoe_gate2', 'eoe_gate3'):
+        for broken in (None, {'passed': True, 'result': {'identical': True}}):
+            s = dict(FARM_SUMMARY)
+            if broken is None:
+                del s[g]
+            else:
+                s[g] = broken
+            bad = json.dumps(s) + '\n' + FARM_COMPAT_OK.splitlines()[-1] + '\n'
+            ok, why, _ = G.check_farm_compat(bad, 0)
+            assert not ok and g in why, (g, broken, why)
 
 
 def test_the_worker_build_checker(tmp_path):

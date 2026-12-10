@@ -514,3 +514,37 @@ fn the_seats_key_with_the_value_choice() {
         assert_eq!(a.m.how[1].unwrap().mode, Mode::Chosen);
     }
 }
+
+/// ENGINE.md 278: the farm's spec names the evaluator by its content address (`sha256:<hex>`), resolved from the
+/// process's asset store (zero_search::assets, filled by a worker from its job's reference set): the same scorer, so
+/// the same decks, as the path; an address the store does not hold, or a store holding other bytes, is an error.
+#[test]
+fn a_content_addressed_evaluator_chooses_as_its_file() {
+    let path = data("scorer_pair.json");
+    let bytes = std::fs::read(&path).unwrap();
+    let sha = scorer::hex(&scorer::sha256(&bytes));
+    let addr = format!("sha256:{sha}");
+    let spec = |ev: &str| {
+        MtgSpec::parse(&format!(
+            r#"{{"sealed": {{"set": "eoe", "collation": "paper", "deck_choice": {{"k": 6, "explore": 0.25, "by": "evaluator", "evaluator": "{ev}", "evaluator_sha": "{sha}"}}}}, "max_turns": 30}}"#
+        ))
+    };
+    // not in the store yet: loud
+    let e = spec(&addr).unwrap_err();
+    assert!(e.contains("no such asset"), "{e}");
+    assert_eq!(zero_search::assets::put(&bytes), sha);
+    let (a, b) = (spec(&path).unwrap(), spec(&addr).unwrap());
+    let ea = a.sealed.as_deref().unwrap().deck_choice.as_ref().unwrap().evaluator().unwrap().scorer.sha_hex();
+    let eb = b.sealed.as_deref().unwrap().deck_choice.as_ref().unwrap().evaluator().unwrap().scorer.sha_hex();
+    assert_eq!((ea.as_str(), eb.as_str()), (sha.as_str(), sha.as_str()));
+    for seed in 0..24u64 {
+        let (x, y) = (MtgAz::new(&a, seed).unwrap(), MtgAz::new(&b, seed).unwrap());
+        for p in 0..2u8 {
+            assert_eq!(x.m.deck(p), y.m.deck(p), "seed {seed} seat {p}");
+            assert_eq!(x.m.how[p as usize], y.m.how[p as usize], "seed {seed} seat {p}");
+        }
+    }
+    // the address names those bytes only (a well-formed address of other content is not in the store)
+    let e = spec(&format!("sha256:{}", "ab".repeat(32))).unwrap_err();
+    assert!(e.contains("no such asset") || e.contains("not the spec's"), "{e}");
+}

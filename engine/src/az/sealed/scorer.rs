@@ -565,8 +565,14 @@ impl Scorer {
 }
 
 /// The scorer of the file at `path`, read once per process while the file's size and modification time stay the
-/// same (module docs); `db` is the EoE table. An unreadable or invalid file is an error.
+/// same (module docs); `db` is the EoE table. An unreadable or invalid file is an error. `path` may instead be a
+/// content address `sha256:<64 lowercase hex>` (ENGINE.md 278, zero-core docs/az.md 85): the bytes the process's asset
+/// store holds under it (`zero_search::assets`: a farm worker's from its network's reference set, `--asset FILE`, or
+/// Python's `asset_put`), parsed once per process; an address the store does not hold is an error, never a file read.
 pub fn load(path: &str, db: &CardDb) -> Result<Arc<Scorer>, String> {
+    if zero_search::assets::address_sha(path).is_some() {
+        return load_address(path, db);
+    }
     static CACHE: Mutex<Vec<(String, u64, Option<std::time::SystemTime>, Arc<Scorer>)>> = Mutex::new(Vec::new());
     let meta = std::fs::metadata(path).map_err(|e| format!("deck evaluator {path}: {e}"))?;
     let (len, mtime) = (meta.len(), meta.modified().ok());
@@ -588,6 +594,25 @@ pub fn load(path: &str, db: &CardDb) -> Result<Arc<Scorer>, String> {
         c.remove(0);
     }
     c.push((path.to_string(), len, mtime, s.clone()));
+    Ok(s)
+}
+
+/// The scorer of a content address (`load`): its bytes from the process's asset store, parsed once per address.
+fn load_address(addr: &str, db: &CardDb) -> Result<Arc<Scorer>, String> {
+    static CACHE: Mutex<Vec<(String, Arc<Scorer>)>> = Mutex::new(Vec::new());
+    if let Some(x) = CACHE.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|x| x.0 == addr) {
+        return Ok(x.1.clone());
+    }
+    let bytes = zero_search::assets::resolve(addr).map_err(|e| format!("deck evaluator {e}"))?;
+    let s = Arc::new(Scorer::parse(&bytes, addr, db)?);
+    if format!("{}{}", zero_search::assets::ADDRESS, s.sha_hex()) != addr {
+        return Err(format!("deck evaluator {addr}: the store's bytes have sha256 {}", s.sha_hex()));
+    }
+    let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(x) = c.iter().find(|x| x.0 == addr) {
+        return Ok(x.1.clone());
+    }
+    c.push((addr.to_string(), s.clone()));
     Ok(s)
 }
 
