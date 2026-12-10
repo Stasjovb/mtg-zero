@@ -64,7 +64,7 @@ def test_active_pool_name_reads_env(monkeypatch):
 def test_registry_shape():
     assert pools.TARGET_POOL == "cube"
     assert pools.DEFAULT_POOL == "all"
-    assert set(pools.POOLS) == {"all", "cube", "eoe", "roto", "legacy"}
+    assert set(pools.POOLS) == {"all", "cube", "eoe", "roto", "legacy", "fish"}
     assert pools.POOLS["all"] == (
         pools.EOE_POOL_FILES + pools.CUBE_POOL_FILES + pools.ROTO_POOL_FILES
     )

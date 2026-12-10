@@ -23,20 +23,27 @@ use card_ir::{cats, nodes};
 /// condition (`TrigPred::Source`), checked by `Game::check_state_triggers`.
 /// (The category's other rules are static abilities, lowered by
 /// `lands_c::printing_board_rules`, ENGINE.md 270.3, 270.4.)
-pub(crate) fn lower_board_rules(l: &mut Lowerer, rules: &[cats::DoesntUntapOrEnteringDoesntCauseTriggersOrGrantsTriggerToCreaturesOrMultiManaLandsProduceColorlessOrSpellTaxPerOtherSpellThisTurnOrStateTrigger]) -> Vec<TriggerDef> {
-    use cats::DoesntUntapOrEnteringDoesntCauseTriggersOrGrantsTriggerToCreaturesOrMultiManaLandsProduceColorlessOrSpellTaxPerOtherSpellThisTurnOrStateTrigger as R;
+pub(crate) fn lower_board_rules(l: &mut Lowerer, rules: &[cats::CantAttackOrDoesntUntapOrEnteringDoesntCauseTriggersOrGrantsTriggerToCreaturesOrMultiManaLandsProduceColorlessOrSpellTaxPerOtherSpellThisTurnOrStateTrigger]) -> Vec<TriggerDef> {
+    use cats::CantAttackOrDoesntUntapOrEnteringDoesntCauseTriggersOrGrantsTriggerToCreaturesOrMultiManaLandsProduceColorlessOrSpellTaxPerOtherSpellThisTurnOrStateTrigger as R;
     let mut out = Vec::new();
     for r in rules {
         let st = match r {
             R::StateTrigger(st) => st,
-            R::DoesntUntap(_)
+            R::CantAttackUnless(_)
+            | R::DoesntUntap(_)
             | R::EnteringDoesntCauseTriggers(_)
             | R::GrantsTriggerToCreatures(_)
             | R::MultiManaLandsProduceColorless(_)
             | R::SpellTaxPerOtherSpellThisTurn(_) => continue,
         };
         let nodes::StateTrigger { condition, ability } = st;
-        let cats::HasNoCountersOfKind::HasNoCountersOfKind(nodes::HasNoCountersOfKind { kind }) = &**condition;
+        let kind = match &**condition {
+            cats::HasNoCountersOfKindOrYouControlNoLandType::HasNoCountersOfKind(nodes::HasNoCountersOfKind { kind }) => kind,
+            cats::HasNoCountersOfKindOrYouControlNoLandType::YouControlNoLandType(_) => {
+                l.unsupported("StateTrigger.condition(YouControlNoLandType)");
+                continue;
+            }
+        };
         if kind.is_empty() {
             l.unsupported("HasNoCountersOfKind.kind(empty)");
             continue;

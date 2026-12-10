@@ -3718,7 +3718,14 @@ def _parse_effect(phrase: str) -> Effect | None:
     eff = parse_legacy_sneak_effect(phrase)
     if eff is not None:
         return eff
-    return parse_legacy_delver_sb_effect(phrase)
+    eff = parse_legacy_delver_sb_effect(phrase)
+    if eff is not None:
+        return eff
+    # The Forgetful Fish pool (``fish``: the shared 80-card library, docs/ENGINE.md
+    # 281), the last fallback of all, so no phrase another grammar claims changes.
+    from mtgz_ir.cards.parser.fish_cards import parse_fish_effect
+
+    return parse_fish_effect(phrase)
 
 
 def _parse_effect_legacy(phrase: str) -> Effect | None:

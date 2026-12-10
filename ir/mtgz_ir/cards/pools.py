@@ -65,6 +65,11 @@ ROTO_POOL_FILES: tuple[str, ...] = ("cube_roto.json",) + CUSTOM_CARD_FILES
 # ENGINE.md 122): Consign to Memory, Hydroblast, Meltdown, Price of Progress,
 # Rough // Tumble.
 LEGACY_POOL_FILES: tuple[str, ...] = ("legacy_delver.json",)
+# The cards of the Forgetful Fish shared 80-card library (mtg-zero docs/ENGINE.md
+# 281; the list: data/decks/forgetful_fish.json) that are not in the cube: Scryfall
+# records, no basic lands (Brainstorm, Memory Lapse and Island are cube cards).
+# In no other pool.
+FISH_POOL_FILES: tuple[str, ...] = ("forgetful_fish.json",)
 EOE_POOL_FILES: tuple[str, ...] = (
     "edge_of_eternities.json",
     "stellar_sights.json",
@@ -77,6 +82,7 @@ POOLS: dict[str, tuple[str, ...]] = {
     "eoe": EOE_POOL_FILES,
     "roto": ROTO_POOL_FILES,
     "legacy": LEGACY_POOL_FILES,
+    "fish": FISH_POOL_FILES,
 }
 DEFAULT_POOL = "all"
 # The pool the modeling campaign, deck pool, and self-play target.

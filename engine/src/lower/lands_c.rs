@@ -20,10 +20,10 @@ use card_ir::{cats, nodes};
 /// that isn't a permanent, refused.
 pub(crate) fn printing_board_rules(
     l: &mut Lowerer,
-    rules: &[cats::DoesntUntapOrEnteringDoesntCauseTriggersOrGrantsTriggerToCreaturesOrMultiManaLandsProduceColorlessOrSpellTaxPerOtherSpellThisTurnOrStateTrigger],
+    rules: &[cats::CantAttackOrDoesntUntapOrEnteringDoesntCauseTriggersOrGrantsTriggerToCreaturesOrMultiManaLandsProduceColorlessOrSpellTaxPerOtherSpellThisTurnOrStateTrigger],
     ty: u16,
 ) -> (LcDef, Vec<TriggerDef>) {
-    use cats::DoesntUntapOrEnteringDoesntCauseTriggersOrGrantsTriggerToCreaturesOrMultiManaLandsProduceColorlessOrSpellTaxPerOtherSpellThisTurnOrStateTrigger as R;
+    use cats::CantAttackOrDoesntUntapOrEnteringDoesntCauseTriggersOrGrantsTriggerToCreaturesOrMultiManaLandsProduceColorlessOrSpellTaxPerOtherSpellThisTurnOrStateTrigger as R;
     let mut out = LcDef::default();
     let mut granted = Vec::new();
     // (A state trigger, Dark Depths', is lowered by `lands_a::lower_board_rules`, ENGINE.md 270.1, 270.4.)
@@ -34,6 +34,12 @@ pub(crate) fn printing_board_rules(
     }
     for r in rules {
         match r {
+            // "<This creature> can't attack unless <condition>." (CR 508.1c;
+            // Dandan: unless defending player controls an Island. Forgetful
+            // Fish, ENGINE.md 281.)
+            R::CantAttackUnless(_) => {
+                l.unsupported("CardPrinting.board_rules(CantAttackUnless)");
+            }
             // "<Permanents> don't untap during their controllers' untap
             // steps." (CR 502.3; Choke: Islands.)
             R::DoesntUntap(nodes::DoesntUntap { permanent_filter, label: _ }) => {
