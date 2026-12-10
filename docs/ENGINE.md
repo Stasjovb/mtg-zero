@@ -50216,3 +50216,106 @@ held copies.
 * The paper collation uses the arena fit; a paper run's own logs would fit its own file.
 * The model does not see the evaluator's choice (112) or `best_share` (107.1): a field that changes its builder
   needs a refit (`deck_prior_fit.py` on its logs), recorded in the file's `fit`.
+
+## 279. The EoE deck evaluator reads farm self-play: its games from the run's game records (`mtgz/sealed/records.py`; branch `feat/eoe-records`, 2026-12-09)
+
+### 279.1 Why
+
+Run 2's deck evaluator is retrained inside the run every `evaluator_every` iterations on the window's games (section
+112.4: `rolling.snapshot` -> `evaluator values --checkpoint played` -> `evaluator train`). Its data was the EoE **game
+log** (`<run>/games/games-<pid>.jsonl`, 107.1 / 107.3), which only the run's own process writes: its local self-play.
+Farm games are replayed by the trainer on copies and write no line, so once `eoe2e`'s self-play moves to the farm
+(section 278, branch `feat/eoe-farm`) the retrain would train on the desktop's share alone, or starve - the failure
+section 273 fixed for the matchup model. This section is 273's design for EoE's single games.
+
+### 279.2 What
+
+* **The records as the evaluator's data** (`mtgz.sealed.records`). zero-core's game records (`game_records`,
+  `<run>/records/iter_NNNN/*.jsonl.gz` + DONE.json) hold every game an iteration's quota accepted - local, a remote
+  host's and the farm's. Each record is replayed as tools/gamedb.py replays a game light (its game from the record's
+  spec and seed - `mtg_eoe`, which gamedb's own `_new_game` would not name -, its actions stepped, gamedb's `check_end`:
+  the record's over / result, a mismatch raising, never a dropped game) with the engine's game log on for that game
+  alone (gamedb's `_game_log_on` / `_game_log_off`). The spec line and the version-2 game line the engine writes
+  (`game_log::Record::finish`) are the lines the live game wrote to its process's log; a game that did not end
+  (resigned, stopped at `max_steps`) writes none, live or replayed, and the replay checks it wrote exactly one game
+  line and its spec line iff the game ended. Branch records and chained contests are refused. Fields set from the
+  record:
+  * `searched`: a replay searches nothing. A self-play record's seats are network seats, and a network seat deals
+    worlds at each of its decisions with more than one legal action (zero-core's driver plays a single legal action
+    without a search, `driver/worker.rs` `advance_slot`): `searched[p]` = seat p had such a decision. Checked equal to
+    the log's on every test game and on the live run's 1,321 games (279.3).
+  * `time` = the record's `t`; `iter` (added) = the record's accepting iteration - `games.game_iteration` takes a
+    line's own `iter` before its time, so the window, the time split, `--from-iter` and the recency weights read it.
+  * `net` (added) = the newest network of the record's `nets`: `evaluator.played_checkpoint` values a records game by
+    `models/iter_<net>.pt`. A log game is valued by its iteration's network `iter_<it - 1>` - the network that ended
+    it, for a local game the same as its `nets`' newest -, while a farm game accepted into iteration it may have been
+    played by an older one (`pool_max_stale`): the accepting iteration would value it by a network newer than the one
+    that played it. A record without `nets` is refused (no network to value it by).
+  * `src` (added) = the record's source.
+* **The snapshot** (`rolling.snapshot(..., jobs, cache, info, log)`): the **source rule** (`records.data_source`, as
+  273's `matchup.data_source`, per retrain window): the game log when it covers the window - no iteration of it has
+  records, or every one that has them accepted local self-play only (DONE.json `by_source` all `local`) -, the records
+  otherwise. In records mode the self-play games of every iteration with records are the records' (written as
+  `games/records-iter_NNNN.jsonl` of the snapshot), an iteration of the window without records keeps its logged
+  (local) games (said: `log_iterations`), and a logged game also in the records (the same seed and actions: logged in
+  the iteration before its accepting one) is counted once (`log_dupes`) - one exact step beyond 273, which left that
+  boundary as it was. **Evaluation games** (spec `decks` "eval", the local and remote evaluations' lines) always come
+  from the log: the records hold self-play only. Log mode writes exactly what it wrote before (the existing
+  `test_the_snapshot_holds_the_windows_games` unchanged). Two records lines with one seed and time in an iteration
+  (the evaluator's game identity, `evaluator.game_key`) raise.
+* **The engine.** A record replays only on the engine that played it (bo3_records' `judge_iteration`: gamedb's identity
+  check over the files' build lines). An iteration played by another engine (the run re-pinned since) is **left out,
+  counted and said** (its games and engine, with gamedb's hint for replaying them from a checkout of that engine) -
+  not refused, as 273.
+* **Loud failure and starvation.** The job's `status.json` (`data`: the source and why, self-play games per source,
+  evaluation games, left-out games, accepted games without a record, the replay's seconds; `data_note`; `starved`,
+  `min_games`) and the version's `index.jsonl` row (`source`, `selfplay_games` {records, log}, `eval_games`,
+  `excluded_games`, `starved`) record what the evaluator was trained on; a failed job's status carries the data too. A
+  version is **STARVED** below `records.MIN_GAMES_PER_ITER` (300: run 2 plays ~600 self-play games an iteration, so
+  half of them missing) self-play games per iteration of its window: published, and said. A module constant, not a
+  run setting (every run setting must be known to the farm worker's setting classes, `tests/test_farm_release.py`;
+  273.2). The run log: the published line carries the data note, plus `DECK EVALUATOR STARVED vNNNN: fitted on N
+  self-play games (< X ...)` and `DECK EVALUATOR vNNNN: N games of its window LEFT OUT (records of another engine)`;
+  a failure stays `EVALUATOR RETRAIN FAILED` with the data note.
+* **Refused: remote self-play without records** (`rolling.selfplay_spec`, at the start of every self-play phase): a
+  run with `evaluator_every` > 0 whose self-play attaches a remote - a farm pool `pool:<farm run>` or a remote host, by
+  the run directory's `selfplay_remotes` file when it has one, else `selfplay_remote` (`rolling.selfplay_remotes`:
+  neither's games reach the game log) - and `game_records` 0 raises ValueError naming the fix `--game-records 1`,
+  before anything is written. Never a retrain silently on local games only.
+* **The evaluator by content address.** A farm spec names its evaluator `"sha256:<64 hex>"` (section 278); the engine
+  resolves it from an in-process store. Every replaying process (the pool initializer `records._worker_init(run)` and
+  the single-process path) and the values job (`evaluator values --assets RUN`, which the retrain passes) first call
+  `mtgz.sealed.assets.register_evaluators(run)`. On this branch `mtgz/sealed/assets.py` is a stub returning `[]`
+  (section 278's branch replaces the module); path-form specs need nothing.
+* **Cost.** A light EoE replay is ~25 ms a game in one process (300 of `eoe2e`'s games, 265 actions on average,
+  beside the live run); the retrain replays in `evaluator_threads` processes at below-normal priority (gamedb's worker
+  init) and caches each iteration's lines (`<run>/evaluators/replayed/iter_NNNN.json.gz`, keyed by its DONE.json, the
+  engine and the format; pruned below the window), so a rolling retrain (every 4 iterations over 40) replays only its 4
+  new iterations: ~2,400 games, ~15 s with 4 processes.
+
+### 279.3 Tests and checks
+
+* `tests/test_eoe_records.py` (EoE self-play of two searching network seats - a uniform network - with each seat's deck
+  chosen by the engine fixture evaluator `scorer_set.json`, explore builds too, played with the game log on and
+  recorded from the driver's game log as zero-core records it, plus evaluation games in the log): the records' lines
+  **equal to the log's, field for field** (the time aside; `iter`, `net`, `src` the record's), spec lines equal, the
+  chosen seats' `evaluator` / `score` round-tripping; a game stopped unfinished writing no line, a changed result and
+  a record without `nets` failing (directly and through the snapshot: "iteration 2 source pool:x game ..."); the source
+  rule; the snapshot from the log and from the records (the same games, the records' iterations, evaluation games from
+  the log, `EV.dataset` reading them); `--checkpoint played` choosing `iter_<it - 1>` for log games, the record's network
+  for records games (a lagging farm game of iteration 3 played by network 1 -> `iter_0001`); an iteration without
+  records from the log, and a game in both counted once; the cache (reused, replayed again when DONE.json changes,
+  pruned); another engine's records left out with exact games and the note; the run log's STARVED / LEFT OUT lines;
+  the retrain job on farm records through `values` (`--assets`) to its training, whose failure on so small a window
+  (its 17lands yardstick: no Spearman on a constant ranking, a pre-existing limit of tiny data) records the data note
+  in the status and the run log; the refusal (setting and `selfplay_remotes` file), with records on or the retrain off
+  playing.
+* **Real data, log vs replay** (read-only copy of `eoe2e`'s current game log file, the run's engine = this branch's
+  base 4ea3ff66): each of its **1,321 self-play games** as a record (seed, actions, result) replayed on this branch's
+  path, 6 processes, 14.5 s: **every line equal** to the logged one but the time - spec lines, decks, chosen
+  candidates, evaluator sha256 and score, draws, plays, `searched` ([true, true] in all) included. Its older file
+  (an earlier engine, November) does not replay here (an illegal action in its first game): what the engine identity
+  check keeps out of records mode.
+* **The gate** on 08082f98 (this section's code and text; the next commit adds this line only): `python tools/gate.py
+  python` - **GATE PASSED WITH SKIPS python 08082f981a91 in 255s** (skipped: one live-run-hazard test fenced by the
+  live `eoe2e` run on the desktop).
