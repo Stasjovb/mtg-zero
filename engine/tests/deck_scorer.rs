@@ -532,7 +532,7 @@ fn a_content_addressed_evaluator_chooses_as_its_file() {
     // not in the store yet: loud
     let e = spec(&addr).unwrap_err();
     assert!(e.contains("no such asset"), "{e}");
-    assert_eq!(zero_search::assets::put(&bytes), sha);
+    assert_eq!(zero_search::assets::put(bytes.clone()), sha);
     let (a, b) = (spec(&path).unwrap(), spec(&addr).unwrap());
     let ea = a.sealed.as_deref().unwrap().deck_choice.as_ref().unwrap().evaluator().unwrap().scorer.sha_hex();
     let eb = b.sealed.as_deref().unwrap().deck_choice.as_ref().unwrap().evaluator().unwrap().scorer.sha_hex();

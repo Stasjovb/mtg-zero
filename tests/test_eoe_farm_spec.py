@@ -110,3 +110,58 @@ def test_a_tampered_asset_is_refused(exported, tmp_path):
     with pytest.raises(ValueError):
         ZA.register_bytes({sha: data + b' '})
     assert os.path.getsize(js) == len(data)
+
+
+def test_farm_records_replay_in_fresh_processes_with_the_runs_evaluators(exported, tmp_path):
+    """The retrain's records source (ENGINE.md 279) on farm games (ENGINE.md 278): records of the farm spec (the
+    evaluator by its address) replay in fresh processes, which hold the evaluator only through
+    `register_evaluators(run)` (the run's versions and its spec's file) - the lines are the live log's, and the games
+    are the run's own spec's (decks, the evaluator's sha256 and scores) seed for seed."""
+    from mtgz.az.infer import UniformEvaluator
+    from mtgz.sealed import records as REC
+    from zero import gamerec as GR
+    js, sha = exported
+    spec = choice_spec(js)
+    fs, assets = A.farm_spec(spec)
+    A.register_files(assets.values())
+    run = str(tmp_path / 'farm')
+    os.makedirs(os.path.join(run, 'evaluators'))
+    # the evaluator as the run's version 4 (the spec's file is another path of the same bytes)
+    v = os.path.join(run, 'evaluators', 'v0004.json')
+    with open(js, 'rb') as f, open(v, 'wb') as g:
+        g.write(f.read())
+    with open(os.path.join(run, 'config.json'), 'w', encoding='utf-8') as f:
+        json.dump({'game': 'mtg_eoe', 'spec': choice_spec(str(tmp_path / 'gone.json'))}, f)
+    assert A.register_evaluators(run) == [sha], 'the versions; a spec file that is gone is not named'
+    seat = G.nn_seat('m', 4, selfplay=True, sims_fast=2, p_full=0.5, temp_moves=10, sims_minor=2)
+    lines = {}
+    for name, sp in (('farm', fs), ('path', spec)):
+        log = str(tmp_path / f'{name}-log.jsonl')
+        E.game_log(log)
+        try:
+            drv = G.Driver('mtg_eoe', [[seat, seat]] * 4, spec=sp, concurrency=2, seed=41, threads=2, record=True)
+            drv.set_game_log(True)
+            drive(drv, {'m': UniformEvaluator()})
+            drv.take_samples()
+            rows = drv.take_results()
+        finally:
+            E.game_log(None)
+        with open(log, encoding='utf-8') as f:
+            lines[name] = [json.loads(x) for x in f]
+        if name == 'farm':
+            w = GR.Records(run)
+            w.add_rows(1, 'pool:x', rows)
+            w.close(1, {'pool:x': len(rows)})
+    got = REC.games_of(run, [1], jobs=2)[1]
+    assert got['records'] == 4 and 'excluded' not in got
+    games = {gl['seed']: gl for gl in (x for x in lines['farm'] if 'seats' in x)}
+    assert len(got['lines']) == 4
+    for sl, gl in got['lines']:
+        assert sl['sealed']['deck_choice']['evaluator'] == 'sha256:' + sha
+        assert {k: x for k, x in gl.items() if k not in ('time', 'iter', 'net', 'src')} == \
+            {k: x for k, x in games[gl['seed']].items() if k != 'time'}
+    path_games = {gl['seed']: gl for gl in (x for x in lines['path'] if 'seats' in x)}
+    assert sorted(path_games) == sorted(games)
+    for s, g in games.items():
+        assert g['seats'] == path_games[s]['seats'] and g['result'] == path_games[s]['result'], s
+    assert any(st.get('evaluator') == sha for g in games.values() for st in g['seats'])
