@@ -268,6 +268,32 @@ def background_flags():
 
 # ----------------------------------------------------------------------------- the retrain job
 
+def local_spec_line(run, line, cache):
+    """A logged spec line with its deck choice's evaluator on this machine: a line whose evaluator path is not here (a
+    remote evaluation's, e.g. the Mac's own copy) names the run's version of the same sha256 instead, so the line's
+    games replay exactly here. Lines without an evaluator, or whose file exists, are returned as they are. Raises when
+    no version of the run has the line's sha256 (never a different evaluator). `cache`: sha256 -> path, per call site."""
+    v = json.loads(line)
+    dc = deck_choice_of(v)
+    if dc is None or os.path.exists(dc.get('evaluator', '')):
+        return line
+    want = dc.get('evaluator_sha')
+    if not want:
+        raise ValueError(f'spec {v.get("spec")}: evaluator {dc.get("evaluator")} is not on this machine and the line '
+                         'names no evaluator_sha to find the run\'s copy by')
+    if not cache:
+        from . import scorer as S
+        for _, path in versions(run):
+            cache[S.sha256_file(path)] = path
+        cache[None] = None                                 # (marks the cache built, even for a run with no versions)
+    path = cache.get(want)
+    if path is None:
+        raise ValueError(f'spec {v.get("spec")}: evaluator {dc["evaluator"]} (sha256 {want}) is not on this machine '
+                         f'and no version in {edir(run)} has that sha256')
+    v['sealed']['deck_choice'] = dict(dc, evaluator=path)
+    return json.dumps(v, separators=(',', ':')) + '\n'
+
+
 def snapshot(run, lo, hi, out):
     """The game log lines of iterations lo..hi (each file's, with the spec lines its games need) and the metrics up to hi
     into `out` (a run directory of its own) -> (games, iterations seen)."""
@@ -278,7 +304,7 @@ def snapshot(run, lo, hi, out):
         keep = [x for x in f if x.strip() and json.loads(x).get('iter', -1) <= hi]
     with open(os.path.join(out, 'metrics.jsonl'), 'w', encoding='utf-8', newline='') as f:
         f.writelines(keep)
-    n, seen = 0, set()
+    n, seen, shas = 0, set(), {}
     for path in GL.files(run):
         specs, lines = {}, []
         fi = GL.file_iteration(path)               # (a remote evaluation's file: its games' iteration by its name)
@@ -298,7 +324,7 @@ def snapshot(run, lo, hi, out):
         if lines:
             need = {json.loads(x)['spec'] for x in lines}
             with open(os.path.join(out, 'games', os.path.basename(path)), 'w', encoding='utf-8', newline='') as f:
-                f.writelines([specs[k] for k in sorted(need)] + lines)
+                f.writelines([local_spec_line(run, specs[k], shas) for k in sorted(need)] + lines)
             n += len(lines)
     return n, sorted(seen)
 

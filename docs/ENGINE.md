@@ -50216,3 +50216,22 @@ held copies.
 * The paper collation uses the arena fit; a paper run's own logs would fit its own file.
 * The model does not see the evaluator's choice (112) or `best_share` (107.1): a field that changes its builder
   needs a refit (`deck_prior_fit.py` on its logs), recorded in the file's `fit`.
+
+## 278. The rolling evaluator's window replays remote evaluations' games: their evaluator found by sha256 (branch `fix/rolling-remote-evaluator`, 2026-12-09)
+
+Run 2 (eoe2e) resumed on the desktop at 4ea3ff66 and every in-run evaluator retrain failed (v0088, v0092, v0096): the
+window's snapshot (`rolling.snapshot`) copies every game file of the run, including the three evaluation files the Mac
+wrote at iterations 80, 82 and 84 (`games/eval-iter_00NN-*.jsonl`), whose spec lines name the Mac's own copy of the
+evaluator (`/Users/.../eoe2e/evaluators/v0078.json`). `evaluator.start_position` builds the game from the spec line, the
+engine opens that path, and the job failed (`os error 3`), keeping v0078 - silently freezing the evaluator until those
+iterations leave the window (~iteration 124).
+
+Fix: `rolling.local_spec_line` - a spec line whose deck-choice evaluator is not on this machine is written into the
+snapshot naming the run's own version with the same sha256 (`evaluator_sha`, the full sha256 every evaluator spec
+carries); a line without `evaluator_sha`, or whose sha256 no version of the run has, raises (never another evaluator).
+Lines whose file exists and lines without an evaluator are unchanged; the spec id is not recomputed (`replay_spec`
+drops it). Exact: the same bytes as the remote copy, so the games replay as played.
+
+Checked: tests/test_rolling_remote_evaluator.py (3); eoe2e's window 57..96 snapshotted to scratch: 13,133 games, all six
+remote spec lines repointed to E:/.../eoe2e/evaluators/v0078.json, start positions of the Mac's deck-choice evaluation
+games rebuilt from them. Python-only: the engine and digests are unchanged.
