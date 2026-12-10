@@ -9,6 +9,9 @@
    network on both sides (OnnxEvaluator through onnxruntime / the graph through the runtime pack's ONNX Runtime: a root
    belief such as the best-of-three's deck tilt needs the auxiliary head, which the uniform evaluator has not): every
    shard array and the first network batches byte-identical.
+A spec naming files (EoE's deck evaluator, ENGINE.md 279) runs both gates in zero-core's `--farm-spec` mode: the worker
+plays the spec as a lease carries it (each file by its content address, given as an asset), the Python side the run's.
+
 2. **Gate 3, records** (zero-core tools/worker_records_gate.py): the worker's game records (with a network switch to
    net + 1 after a few games) replayed by the trainer's path (`mtgz._engine.replay_rows`) == the worker's own shards of
    the same games, bit for bit; every game's (episode's) decks compared by the replay.
@@ -420,7 +423,18 @@ def main(argv=None):
     from zero.onnx_export import export_checkpoint, load_checkpoint
     from zero import package
     with open(a.config, encoding='utf-8') as f:
-        game = package.record_game(json.load(f))   # (the run's config: `mtg` without a layout record is mtg_v7)
+        cfg = json.load(f)
+    game = package.record_game(cfg)                # (the run's config: `mtg` without a layout record is mtg_v7)
+    # (a spec naming files - EoE's deck evaluator - plays on the farm by their content: both gates in zero-core's
+    # --farm-spec mode, the worker given the files as assets, as a lease's reference set gives them; ENGINE.md 279)
+    from zero.games import spec_json
+    from zero.spec_assets import farm_spec
+    spec = cfg.get('spec')
+    for x in a.set:
+        if x.split('=', 1)[0] == 'spec':
+            spec = json.loads(x.split('=', 1)[1])
+    _, assets = farm_spec(game, spec_json(spec))
+    fs = ['--farm-spec'] if assets else []
     net = a.net
     if net is None:
         _, info = load_checkpoint(a.checkpoint, game)
@@ -432,13 +446,13 @@ def main(argv=None):
     dll = os.path.join(a.runtime_dir, 'onnxruntime.dll')
     sets = sum((['--set', s] for s in a.set), [])
     summary = {'config': os.path.abspath(a.config), 'checkpoint': os.path.abspath(a.checkpoint), 'model': os.path.abspath(model),
-               'worker': a.worker, 'net': net}
+               'worker': a.worker, 'net': net, 'farm_spec_assets': sorted(assets)}
     # gate 2: the plumbing, deterministic (groups 1), the real network on both sides
     rc2, r2, s2 = run([py, os.path.join(CORE_TOOLS, 'worker_parity.py'), '--root', ROOT, '--package', 'mtgz.az', '--config',
                        a.config, '--checkpoint', a.checkpoint, '--worker', a.worker, '--out', os.path.join(out, 'gate2'),
                        '--games', str(a.games2), '--batches', '200', '--set', 'groups=1', '--set', 'shard_rows=8192',
                        '--set', f'conc={a.games2}', *sets, '--threads', str(a.threads), '--iter', str(net + 1),
-                       '--model', model, '--ort-dll', dll, '--infer-threads', str(a.infer_threads)],
+                       '--model', model, '--ort-dll', dll, '--infer-threads', str(a.infer_threads), *fs],
                       os.path.join(out, 'gate2.log'))
     summary['gate2'] = {'passed': rc2 == 0 and bool(r2 and r2.get('identical')), 'seconds': s2, 'result': r2}
     # gate 3: records -> rows, with a network switch (net + 1) after a quarter of the games
@@ -447,7 +461,7 @@ def main(argv=None):
                        '--games', str(a.games3), '--net', str(net), '--threads', str(a.threads), '--conc', str(a.games3),
                        '--groups', '1', '--switch-model', model, '--switch-gen', str(net + 1),
                        '--switch-after', str(max(1, a.games3 // 4)), '--set', 'shard_rows=4096', *sets,
-                       '--out', os.path.join(out, 'gate3'), '--json', os.path.join(out, 'gate3.json')],
+                       '--out', os.path.join(out, 'gate3'), '--json', os.path.join(out, 'gate3.json'), *fs],
                       os.path.join(out, 'gate3.log'))
     summary['gate3'] = {'passed': rc3 == 0 and bool(r3 and r3.get('identical')), 'seconds': s3, 'result': r3}
     ok = summary['gate2']['passed'] and summary['gate3']['passed']

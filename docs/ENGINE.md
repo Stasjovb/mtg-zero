@@ -50306,6 +50306,11 @@ model's reference assets), and the pool's eval path (zero-core `farm_pool` eval 
   `--farm-spec` mode - the release worker plays the farm spec with the file as `--asset` against the Python remote
   worker playing the path spec (shards and batches byte-identical), and its records replay by the trainer's path with
   the farm spec to its own shards (decks compared).
+* tools/farm_gates.py (a run's real config and checkpoint, before it attaches the farm) runs both gates in
+  `--farm-spec` mode whenever the spec names a file (its `farm_spec_assets`). eoe2e's config and `iter_0109.pt` with
+  its retrain's v0104 (2026-12-09, the zero-farm venv's Python, which has the ONNX exporter): FARM GATES PASSED - gate 2
+  8 games, 829 rows, 200 batches identical; gate 3 12 games, 1,774 rows (nets 109 / 110: a network switch inside the
+  lease), 12 decks compared, identical; the asset `sha256:09c77297fffb...` (v0104).
 * zero-core: crates/search and crates/worker `assets` tests, tests/test_spec_assets.py, tests/test_farm_pool.py
   `test_a_phase_spec_with_assets_ships_them_in_its_gens_reference_set`.
 
