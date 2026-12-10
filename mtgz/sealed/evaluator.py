@@ -362,23 +362,31 @@ def start_position(spec_line, seed, chooser):
     return g
 
 
-def played_checkpoint(models, it, last):
+def played_checkpoint(models, it, last, net=None):
     """The checkpoint that played a game of iteration `it` (its self-play and evaluation use the newest network,
     trained at the end of the iteration before): models/iter_{it - 1}.pt; a game of the iteration in progress (None),
-    the newest metrics line's iteration `last`."""
+    the newest metrics line's iteration `last`. A game from the run's game records (docs/ENGINE.md 279) names its
+    network (`net`: the newest its search used - a farm game may lag its accepting iteration): models/iter_{net}.pt."""
+    if net is not None:
+        return os.path.join(models, f'iter_{int(net):04d}.pt')
     k = (last if it is None else it - 1)
     return os.path.join(models, f'iter_{max(0, k):04d}.pt')
 
 
 def pregame_values(run, checkpoint, out=None, device='cpu', batch=256, threads=4, worlds_check=20, models=None,
-                   log=None):
+                   log=None, assets=None):
     """The play network's pre-game value of every finished logged game (module docs): v [n, seat, chooser] with the
     games' keys. `checkpoint`: one checkpoint for every game, or 'played' with `models` (a run's models directory): each
     game valued by the network that played it (`played_checkpoint`), which never trained on its result. `worlds_check`:
     for this many games, every seat's encoding is compared with its encoding in 3 worlds its `determinize` deals (they
-    must be equal: then the value is the average over worlds). Writes `out` (.npz)."""
+    must be equal: then the value is the average over worlds). Writes `out` (.npz). `assets`: a run directory whose
+    evaluators a spec may name by content address (`sha256:...`, a farm game's from the records: docs/ENGINE.md 279),
+    registered into this process's engine first (`mtgz.sealed.assets.register_evaluators`)."""
     import torch
     torch.set_num_threads(max(1, int(threads)))
+    if assets:
+        from . import assets as A
+        A.register_evaluators(assets)
     specs, games = GL.load(run)
     games = [g for g in games if g['result'] is not None and not g['aborted']]
     if not games:
@@ -389,7 +397,7 @@ def pregame_values(run, checkpoint, out=None, device='cpu', batch=256, threads=4
         times = GL.iteration_times(run)
         if not times:
             raise ValueError(f'{run}: no metrics lines (the games\' iterations)')
-        cks = [played_checkpoint(models, GL.game_iteration(g, times), times[-1][1]) for g in games]
+        cks = [played_checkpoint(models, GL.game_iteration(g, times), times[-1][1], g.get('net')) for g in games]
     else:
         cks = [checkpoint] * len(games)
     missing = sorted({c for c in cks if not os.path.isfile(c)})
@@ -1651,6 +1659,8 @@ def main(argv=None):
     pv.add_argument('--device', default='cpu')
     pv.add_argument('--batch', type=int, default=256)
     pv.add_argument('--threads', type=int, default=4)
+    pv.add_argument('--assets', default=None, help="a run directory whose evaluators the games' specs may name by "
+                                                   "content address (docs/ENGINE.md 279)")
     pt = sub.add_parser('train', help='fit and compare the models, save the evaluators, card ranking v0')
     pt.add_argument('run')
     pt.add_argument('--values', required=True)
@@ -1688,7 +1698,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     log = lambda s: print(s, file=sys.stderr, flush=True)  # noqa: E731
     if a.cmd == 'values':
-        r = pregame_values(a.run, a.checkpoint, a.out, a.device, a.batch, a.threads, models=a.models, log=log)
+        r = pregame_values(a.run, a.checkpoint, a.out, a.device, a.batch, a.threads, models=a.models, log=log,
+                           assets=a.assets)
         print(json.dumps(r['meta']))
         return r['meta']
     if a.cmd == 'train':

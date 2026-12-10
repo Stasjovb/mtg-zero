@@ -17,7 +17,9 @@ side, through zero-core's game-package hooks (its docs/az.md 40; `mtgz.az` regis
   multiple of N, at least `evaluator_min_window` iterations of the run's own games follow its first version and no job
   runs, a background job starts (`python -m mtgz.sealed.rolling retrain RUN --iter b --from-iter lo ...`: CPU only,
   below-normal priority, `evaluator_threads` threads) on the window lo..b - the newest `evaluator_window` iterations of
-  the run's own games. It snapshots the window's games (the log lines of those iterations and the metrics up to b),
+  the run's own games. It snapshots the window's games (the log lines of those iterations and the metrics up to b; the
+  self-play games from the game records instead when the window has remote or farm self-play: `snapshot`,
+  mtgz.sealed.records, docs/ENGINE.md 279 - remote self-play without `game_records` is refused at the phase's start),
   values them with the checkpoints that played them (`python -m mtgz.sealed.evaluator values ... --checkpoint played`:
   the leak-free pre-game value, docs/ENGINE.md 108.2), trains (`python -m mtgz.sealed.evaluator train ... --split time
   --time-from b + 1 --val-iters V --kinds K --pools 0 --from-iter lo [--half-life H] [--pair-base B]`: the window's last
@@ -112,6 +114,15 @@ def _log(R, msg):
     R.log(msg)
 
 
+def selfplay_remotes(run, cfg):
+    """The remote self-play a run attaches: the names of the run directory's `selfplay_remotes` file when it has one,
+    else of `selfplay_remote` (zero-core docs/az.md 34) - farm pools (`pool:<farm run>`, docs/az.md 45) and remote
+    hosts alike: neither's games reach this machine's game log."""
+    from zero.remoteplay import REMOTES_FILE, read_remotes_file, remote_names
+    names = read_remotes_file(os.path.join(run, REMOTES_FILE)) if run else None
+    return names if names is not None else remote_names(cfg.get('selfplay_remote') or '')
+
+
 # ----------------------------------------------------------------------------- the self-play hook
 
 def selfplay_spec(R, it):
@@ -128,6 +139,13 @@ def selfplay_spec(R, it):
     if every <= 0:
         return None                                # the spec's evaluator, as given
     run = R.run
+    remotes = selfplay_remotes(run, c)
+    if remotes and not int(c.get('game_records', 0) or 0):
+        # (docs/ENGINE.md 279: the retrain reads remote and farm self-play from the game records only - without them it
+        # would train on this machine's games alone, or starve)
+        raise ValueError(f'evaluator_every {every} with self-play off this machine ({", ".join(remotes)}) needs the '
+                         f'game records: their games never reach the game log, so the deck evaluator\'s retrain would '
+                         f'read local games only. Set --game-records 1 (docs/ENGINE.md 279)')
     vs = versions(run)
     if not vs:
         # the first version: the spec's own file, copied into the run (its iteration: the one before the first phase)
@@ -207,13 +225,22 @@ def poll(R):
                 s = json.load(f)
         else:
             s = {'ok': False, 'error': 'the job ended without a status (killed?); its log: ' + os.path.join(d, 'log.txt')}
+        note = f' - data: {s["data_note"]}' if s.get('data_note') else ''
         if s.get('ok'):
             _log(R, f'deck evaluator {name} published: sha256 {s["sha256"][:12]}, {s.get("games")} games of iterations '
-                    f'{s.get("window")}, validation {json.dumps(s.get("val"))}, {s.get("seconds")} s')
+                    f'{s.get("window")}, validation {json.dumps(s.get("val"))}, {s.get("seconds")} s{note}')
+            # (docs/ENGINE.md 279: a version fitted on too few games, or with games of its window left out, said loudly)
+            if s.get('starved'):
+                _log(R, f'DECK EVALUATOR STARVED {name}: fitted on {(s.get("data") or {}).get("selfplay_games")} '
+                        f'self-play games (< {s.get("min_games")}: {s.get("min_games_per_iter")} a game per iteration '
+                        f'of its window){note}')
+            if (s.get('data') or {}).get('excluded_games'):
+                _log(R, f'DECK EVALUATOR {name}: {s["data"]["excluded_games"]} games of its window LEFT OUT (records '
+                        f'of another engine){note}')
         else:
             keep = versions(R.run)
             kept = os.path.basename(keep[-1][1]) if keep else "the spec's evaluator"
-            _log(R, f'EVALUATOR RETRAIN FAILED {name}: {str(s.get("error"))[-600:]} - keeping {kept}')
+            _log(R, f'EVALUATOR RETRAIN FAILED {name}: {str(s.get("error"))[-600:]} - keeping {kept}{note}')
         with open(os.path.join(d, 'reported'), 'w') as f:
             f.write(str(time.time()))
 
@@ -268,10 +295,29 @@ def background_flags():
 
 # ----------------------------------------------------------------------------- the retrain job
 
-def snapshot(run, lo, hi, out):
-    """The game log lines of iterations lo..hi (each file's, with the spec lines its games need) and the metrics up to hi
-    into `out` (a run directory of its own) -> (games, iterations seen)."""
+def replay_cache(run):
+    """The retrain's cache of the records' replayed lines (mtgz.sealed.records, docs/ENGINE.md 279)."""
+    return os.path.join(edir(run), 'replayed')
+
+
+def snapshot(run, lo, hi, out, jobs=1, cache=None, info=None, log=None):
+    """The games of iterations lo..hi and the metrics up to hi into `out` (a run directory of its own) -> (games,
+    iterations seen). The self-play games from the source the rule picks (`mtgz.sealed.records.data_source`,
+    docs/ENGINE.md 279): the game log's lines (each file's, with the spec lines its games need), or the game records'
+    replayed lines (`games/records-iter_NNNN.jsonl`, each game line naming its accepting iteration and network) - an
+    iteration of the window without records then from the log (its local games; one also in the records counted once),
+    an iteration whose records another engine played left out and said. Evaluation games always from the log (the
+    records hold self-play only). `info` (a dict): receives what was read (`records.data_note`)."""
     from . import games as GL
+    from . import records as REC
+    info = {} if info is None else info
+    t0 = time.time()
+    source, why = REC.data_source(run, lo, hi)
+    info.update(source=source, why=why)
+    rec_its = REC.record_iterations(run, lo, hi) if source == 'records' else []
+    got = REC.games_of(run, rec_its, jobs=jobs, cache=cache, log=log) if rec_its else {}
+    used = [it for it in rec_its if 'excluded' not in got[it]]
+    in_records = {(gl['seed'], gl.get('actions')) for it in used for _, gl in got[it]['lines']}
     times = GL.iteration_times(run)
     os.makedirs(os.path.join(out, 'games'), exist_ok=True)
     with open(os.path.join(run, 'metrics.jsonl'), encoding='utf-8') as f:
@@ -279,6 +325,8 @@ def snapshot(run, lo, hi, out):
     with open(os.path.join(out, 'metrics.jsonl'), 'w', encoding='utf-8', newline='') as f:
         f.writelines(keep)
     n, seen = 0, set()
+    n_eval = n_log = dupes = 0
+    log_its = set()
     for path in GL.files(run):
         specs, lines = {}, []
         fi = GL.file_iteration(path)               # (a remote evaluation's file: its games' iteration by its name)
@@ -292,14 +340,55 @@ def snapshot(run, lo, hi, out):
                     continue
                 g = dict(v, file=path, **({'iter': fi} if fi is not None else {}))
                 itx = GL.game_iteration(g, times)
-                if itx is not None and lo <= itx <= hi:
-                    lines.append(x)
-                    seen.add(itx)
+                if itx is None or not lo <= itx <= hi:
+                    continue
+                if json.loads(specs[v['spec']]).get('decks') == 'eval':
+                    n_eval += 1
+                elif source == 'records':
+                    if itx in rec_its:
+                        continue                   # (an iteration with records: its games are the records')
+                    if (v['seed'], v.get('actions')) in in_records:
+                        dupes += 1                 # (logged before its accepting iteration: the records have it)
+                        continue
+                    n_log += 1
+                    log_its.add(itx)
+                lines.append(x)
+                seen.add(itx)
         if lines:
             need = {json.loads(x)['spec'] for x in lines}
             with open(os.path.join(out, 'games', os.path.basename(path)), 'w', encoding='utf-8', newline='') as f:
                 f.writelines([specs[k] for k in sorted(need)] + lines)
             n += len(lines)
+    n_rec = 0
+    for it in used:
+        specs, lines, keys = {}, [], set()
+        for sl, gl in got[it]['lines']:
+            if specs.setdefault(sl['spec'], sl) != sl:
+                raise ValueError(f'iteration {it}: two spec lines of key {sl["spec"]} differ')
+            k = (gl['seed'], gl['time'])
+            if k in keys:
+                # (a game's identity in the evaluator's data: its file, seed and time - mtgz.sealed.evaluator.game_key)
+                raise ValueError(f'iteration {it}: two records of seed {gl["seed"]} at time {gl["time"]}')
+            keys.add(k)
+            lines.append(gl)
+        if lines:
+            with open(os.path.join(out, 'games', f'records-iter_{it:04d}.jsonl'), 'w', encoding='utf-8',
+                      newline='') as f:
+                f.writelines([json.dumps(specs[k], separators=(',', ':')) + '\n' for k in sorted(specs)]
+                             + [json.dumps(x, separators=(',', ':')) + '\n' for x in lines])
+            seen.add(it)
+            n_rec += len(lines)
+    n += n_rec
+    excluded, excluded_games = REC.excluded_groups(got, rec_its)
+    missing = {str(it): got[it]['missing'] for it in rec_its if got[it].get('missing')}
+    info.update(games=n, selfplay_games=n - n_eval, eval_games=n_eval, games_records=n_rec,
+                games_log=(n - n_eval - n_rec) if source == 'records' else n - n_eval, log_dupes=dupes,
+                records=sum(got[it]['records'] for it in used), records_iterations=REC.ranges(used),
+                log_iterations=REC.ranges(log_its), cached_iterations=sum(1 for it in used if got[it].get('cached')),
+                excluded=excluded, excluded_games=excluded_games, missing=missing,
+                seconds=round(time.time() - t0, 1))
+    if source == 'records':
+        assert info['games_log'] == n_log
     return n, sorted(seen)
 
 
@@ -342,15 +431,28 @@ def retrain(run, b, lo, val_iters=2, kind='set', threads=4, half_life=0.0, pair_
         snap = os.path.join(d, 'snap')
         if os.path.isdir(snap):
             shutil.rmtree(snap)
-        n, seen = snapshot(run, lo, b, snap)
-        status.update(games_lines=n, iterations=seen)
-        log(f'# snapshot: {n} games of iterations {seen}')
+        from . import records as REC
+        info = {}
+        cache = replay_cache(run)
+        try:
+            n, seen = snapshot(run, lo, b, snap, jobs=max(1, int(threads)), cache=cache, info=info, log=log)
+        finally:
+            status['data_note'] = REC.data_note(info) if 'games' in info else f'the {info.get("source")}: failed'
+            status['data'] = info
+        REC.prune_cache(cache, lo)
+        min_games = REC.MIN_GAMES_PER_ITER * (b - lo + 1)
+        status.update(games_lines=n, iterations=seen, starved=info['selfplay_games'] < min_games, min_games=min_games,
+                      min_games_per_iter=REC.MIN_GAMES_PER_ITER)
+        log(f'# snapshot: {n} games of iterations {seen}: {status["data_note"]}')
+        if status['starved']:
+            log(f'# STARVED: {info["selfplay_games"]} self-play games < {min_games} ({REC.MIN_GAMES_PER_ITER} a game '
+                f'per iteration of the window)')
         if len(seen) < val_iters + 1:
             raise RuntimeError(f'the window {lo}-{b} has games of {len(seen)} iterations: too few to train')
         py = sys.executable
         values = os.path.join(d, 'values.npz')
         _run([py, '-m', 'mtgz.sealed.evaluator', 'values', snap, '--checkpoint', 'played', '--models',
-              os.path.join(run, 'models'), '--out', values, '--threads', str(threads)], log, threads)
+              os.path.join(run, 'models'), '--out', values, '--threads', str(threads), '--assets', run], log, threads)
         tdir = os.path.join(d, 'train')
         cmd = [py, '-m', 'mtgz.sealed.evaluator', 'train', snap, '--values', values, '--out', tdir, '--split', 'time',
                '--time-from', str(b + 1), '--val-iters', str(val_iters), '--kinds', kind, '--pools', '0',
@@ -384,7 +486,12 @@ def retrain(run, b, lo, val_iters=2, kind='set', threads=4, half_life=0.0, pair_
         _append(os.path.join(edir(run), 'index.jsonl'), {'version': f'v{b:04d}', 'iter': b, 'sha256': sha, 'window':
                                                          status['window'], 'iterations': seen, 'games': status['games'],
                                                          'kind': kind, 'selected': status['selected'],
-                                                         'val_logloss': status['val'], 'time': time.time()})
+                                                         'val_logloss': status['val'], 'source': info['source'],
+                                                         'selfplay_games': {'records': info['games_records'],
+                                                                            'log': info['games_log']},
+                                                         'eval_games': info['eval_games'],
+                                                         'excluded_games': info['excluded_games'],
+                                                         'starved': status['starved'], 'time': time.time()})
         shutil.rmtree(snap, ignore_errors=True)
     except Exception as e:                         # noqa: BLE001 (recorded, then raised: the run logs it loudly)
         status.update(ok=False, error=f'{type(e).__name__}: {e}', traceback=traceback.format_exc()[-3000:],
