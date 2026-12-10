@@ -1,4 +1,4 @@
-"""The deck evaluator shipped to the farm by its content (docs/ENGINE.md 279, zero-core docs/az.md 85): the farm spec
+"""The deck evaluator shipped to the farm by its content (docs/ENGINE.md 279, zero-core docs/az.md 87): the farm spec
 (`mtgz.sealed.assets.farm_spec`, the package's `spec_assets` hook), the engine resolving a content address from its
 asset store, and the two specs - the run's (a path) and the farm's (`sha256:<hex>`) - choosing and playing the same."""
 import json

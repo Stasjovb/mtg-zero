@@ -50236,7 +50236,7 @@ Checked: tests/test_rolling_remote_evaluator.py (3); eoe2e's window 57..96 snaps
 remote spec lines repointed to E:/.../eoe2e/evaluators/v0078.json, start positions of the Mac's deck-choice evaluation
 games rebuilt from them. Python-only: the engine and digests are unchanged.
 
-## 279. The EoE deck evaluator on the farm by its content: `evaluator_every` farm-capable (zero-core spec assets, docs/az.md 85; branch `feat/eoe-farm`, 2026-12-09)
+## 279. The EoE deck evaluator on the farm by its content: `evaluator_every` farm-capable (zero-core spec assets, docs/az.md 87; branch `feat/eoe-farm`, 2026-12-09)
 
 ### 279.1 Why
 
@@ -50250,7 +50250,7 @@ no path-like strings) or a job line, and every record header carries the spec.
 
 ### 279.2 What
 
-* **Content addresses** (zero-core docs/az.md 85). The farm's spec names the evaluator by its content,
+* **Content addresses** (zero-core docs/az.md 87). The farm's spec names the evaluator by its content,
   `"evaluator": "sha256:<64 hex>"` (with `evaluator_sha` set to the same), and the file travels in the generation's
   reference set (`asset_<sha256>`, a uint8 array in `reference.npz`, signed through the definition's
   `reference_sha256`); the worker checks each asset against its name and puts it into a process-wide store
@@ -50262,7 +50262,7 @@ no path-like strings) or a job line, and every record header carries the spec.
   address, a missing file or an `evaluator_sha` that is not the file's: an error. zero-core's pool runs it on each
   generation's phase spec (the retrain's newest version, `rolling.selfplay_spec`), so a new version reaches the farm
   with the generation that first plays it (its template changes: the pool PUTs that generation's checkpoint before it
-  signs the new definition, az.md 85). The desktop's self-play and every local evaluation still play the run's own
+  signs the new definition, az.md 87). The desktop's self-play and every local evaluation still play the run's own
   spec (paths): unchanged.
 * **The same games.** The scorer is the same bytes either way, so a farm game is the desktop's game of the same seed
   bit for bit (the decks, the evaluator's sha256 and score in the game log, the search, the rows).

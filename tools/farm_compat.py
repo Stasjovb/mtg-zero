@@ -27,7 +27,7 @@ the uniform evaluator has no auxiliary head, the auxiliary targets are still rec
    local self-play rows of the same seed, game ids and network, game for game, bit for bit (pi and q at the float16 a
    record keeps) - the same seat, seeds, ids, evaluator and records as the run.
 
-5. **EoE deck choice by the evaluator, shipped as an asset** (ENGINE.md 279; zero-core docs/az.md 85): gates 2 and 3
+5. **EoE deck choice by the evaluator, shipped as an asset** (ENGINE.md 279; zero-core docs/az.md 87): gates 2 and 3
    again on the EoE preset `eoe-2e-smoke` whose `sealed.deck_choice` picks each seat's deck by a deck evaluator (the
    fixture export engine/tests/data/scorer_set.json), in `--farm-spec` mode: the worker plays the spec as a farm lease
    carries it (the evaluator named by its content address `sha256:<hex>`, the file handed over as `--asset`, checked
