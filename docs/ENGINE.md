@@ -50217,6 +50217,82 @@ held copies.
 * The model does not see the evaluator's choice (112) or `best_share` (107.1): a field that changes its builder
   needs a refit (`deck_prior_fit.py` on its logs), recorded in the file's `fit`.
 
+## 278. The EoE deck evaluator on the farm by its content: `evaluator_every` farm-capable (zero-core spec assets, docs/az.md 85; branch `feat/eoe-farm`, 2026-12-09)
+
+### 278.1 Why
+
+Run 2 (`eoe-2e`, section 112) chooses every seat's deck by a deck evaluator its own run retrains every
+`evaluator_every` iterations; the self-play spec names the current export by a path on the trainer
+(`"evaluator": "<run>/evaluators/vNNNN.json"`, 112.2), and the engine reads the file at the game's start. A farm worker
+has no such path, so `evaluator_every` was `python_only` (`mtgz.az.SETTING_CLASSES`, the worker's
+`PACKAGE_SETTINGS`) and `eoe2e` played all its self-play on the desktop (`selfplay_local_reason`, the user's exception
+of 2026-12-09). The export is ~2 MB of JSON (~870 KB gzipped): too large for a farm definition (definition/1: 1 MiB,
+no path-like strings) or a job line, and every record header carries the spec.
+
+### 278.2 What
+
+* **Content addresses** (zero-core docs/az.md 85). The farm's spec names the evaluator by its content,
+  `"evaluator": "sha256:<64 hex>"` (with `evaluator_sha` set to the same), and the file travels in the generation's
+  reference set (`asset_<sha256>`, a uint8 array in `reference.npz`, signed through the definition's
+  `reference_sha256`); the worker checks each asset against its name and puts it into a process-wide store
+  (`zero_search::assets`); the engine's scorer (`az::sealed::scorer::load`) resolves an address from that store
+  (cached per address, the bytes' sha256 checked again) and reads a path as before. An address the process does not
+  hold is an error ("no such asset in this process") - never a guess, never a fallback to a file.
+* **The farm spec** (`mtgz.sealed.assets.farm_spec`, the package's `spec_assets` hook for `mtg_eoe`): a deck choice by
+  an evaluator named by a path -> its address and {sha256: file}; any other spec unchanged; a spec already naming an
+  address, a missing file or an `evaluator_sha` that is not the file's: an error. zero-core's pool runs it on each
+  generation's phase spec (the retrain's newest version, `rolling.selfplay_spec`), so a new version reaches the farm
+  with the generation that first plays it (its template changes: the pool PUTs that generation's checkpoint before it
+  signs the new definition, az.md 85). The desktop's self-play and every local evaluation still play the run's own
+  spec (paths): unchanged.
+* **The same games.** The scorer is the same bytes either way, so a farm game is the desktop's game of the same seed
+  bit for bit (the decks, the evaluator's sha256 and score in the game log, the search, the rows).
+* **The settings**: `evaluator_every`, `evaluator_window`, `evaluator_min_window`, `evaluator_val_iters`,
+  `evaluator_kind`, `evaluator_half_life`, `evaluator_threads` are `trainer` (farm-capable) in the package and in the
+  worker (`worker/src/main.rs` `PACKAGE_SETTINGS`): the retrain stays on the trainer, the farm only plays its exports. A
+  worker build from before this declares them `python_only`, so a pool with such a build refuses the run loudly at its
+  settings check (the release must be cut from a commit with this section).
+* **The retrain's data**: farm games write no game-log line, so the retrain reads them from the game records (section
+  279); a replaying process registers the run's evaluators first (`mtgz.sealed.assets.register_evaluators(run)`: every
+  `<run>/evaluators/v*.json` and the spec's file), because a farm record's spec names the evaluator by its address.
+  A farm run therefore needs `game_records 1` (`rolling.selfplay_spec` refuses remote self-play without it, 279).
+
+### 278.3 Not in this section (stage 2)
+
+The deck-choice evaluation (`deckchoice_eval_games`, 112.5) and the real-decks yardstick (`real_decks_every`, 126)
+still play on the desktop: their specs name the evaluator by path too. Moving them needs the eval templates to carry
+the farm spec and the eval jobs' models to carry the assets in their reference sets (the worker already loads an eval
+model's reference assets), and the pool's eval path (zero-core `farm_pool` eval leases) to run the hook on `eval_spec`
+/ the deck-choice eval spec - the same mechanism, not built here.
+
+### 278.4 Tests and checks
+
+* engine/tests/deck_scorer.rs `a_content_addressed_evaluator_chooses_as_its_file`: an address not in the store is
+  refused; after `put`, the path spec and the address spec choose the same decks (and `how`) for 24 seeds x 2 seats.
+* tests/test_eoe_farm_spec.py: the farm spec (through the hook and zero-core's checks; errors loud; other specs and
+  games unchanged), the settings' class, an unregistered address refused, the two specs' candidates and driver games
+  equal, a tampered asset refused, and farm-spec records replayed by section 279's path in fresh processes (which hold
+  the evaluator only through `register_evaluators(run)`) into the live log's lines - the path spec's games seed for
+  seed.
+* tools/farm_compat.py check 5 (every gate's `farm-compat` step; gate.py wants its evidence): gates 2 and 3 on
+  `eoe-2e-smoke` with `deck_choice` by the fixture evaluator engine/tests/data/scorer_set.json in zero-core's
+  `--farm-spec` mode - the release worker plays the farm spec with the file as `--asset` against the Python remote
+  worker playing the path spec (shards and batches byte-identical), and its records replay by the trainer's path with
+  the farm spec to its own shards (decks compared).
+* zero-core: crates/search and crates/worker `assets` tests, tests/test_spec_assets.py, tests/test_farm_pool.py
+  `test_a_phase_spec_with_assets_ships_them_in_its_gens_reference_set`.
+
+### 278.5 Measured
+
+tools/farm_compat.py on the branch (the desktop, 2026-12-09, beside the live eoe2e run, through `tools/slotd.sh`):
+`farm compat: PASSED` - Delver (unchanged): gate 2 identical, 6 games, 2,542 rows, 150 batches; gate 3 identical,
+2,634 rows, 6 decks; torch worker 6 of 6 games, 2,241 rows; **`eoe-2e-smoke` by the evaluator as a farm asset**: gate
+2 identical, 6 games, 2,433 rows, 150 batches (15.6 s); gate 3 identical, 6 games, 2,446 rows, 6 decks compared
+(9.4 s); the asset `sha256:2a571e58ca9c...` (scorer_set.json). The same worker on the farm spec without `--asset`
+exits 2 at once: "deck evaluator sha256:2a571e58...: no such asset in this process (...)". Real-run cost (not
+measured on a lease yet): each generation's reference set grows by the current export (~2 MB), one download per
+lease's generation.
+
 ## 279. The EoE deck evaluator reads farm self-play: its games from the run's game records (`mtgz/sealed/records.py`; branch `feat/eoe-records`, 2026-12-09)
 
 ### 279.1 Why
