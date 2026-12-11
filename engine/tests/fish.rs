@@ -772,3 +772,130 @@ fn ray_of_command_steals_a_creature_until_end_of_turn_and_taps_it_when_control_i
     assert!(g.obj(d).tapped, "tapped as control was lost: it stays tapped in the caster's turn");
     assert!(!g.has_kw(d, engine::db::Kw::Haste));
 }
+
+/// The heuristic's "draw up to seven" (Diminishing Returns): seven, not the first option (0, which it took before);
+/// fewer when the shared library would run out, a card kept in it (CR 704.5b).
+#[test]
+fn the_heuristic_draws_up_to_seven_while_a_card_stays_in_the_library() {
+    use engine::decision::act;
+    for (library, want) in [(20usize, 7u16), (13, 2)] {
+        let mut g = Scenario::new(CardDb::fish())
+            .spec(|s| {
+                s.shared_zones = true;
+                s.auto_single = false;
+            })
+            .battlefield(0, &["Island"; 4])
+            .hand(0, &["Diminishing Returns"])
+            .library(0, &vec!["Island"; library])
+            .at(Step::Main1, 0)
+            .start();
+        let dr = g.card(0, "Diminishing Returns", Zone::Hand);
+        g.choose(Choice::Cast(dr));
+        g.drive_until(|g| g.kind() == Some(DecisionKind::ChooseMode));
+        let left = g.zones_of(0).library.len();
+        let legal: Vec<u16> = g.pending_decision().unwrap().options.iter().map(|o| o.action).collect();
+        let a = engine::az::bots::Heuristic::new(1).choose(&g, &legal);
+        assert_eq!(a, act::NUMBER + want, "{left} cards left in the shared library");
+    }
+}
+
+/// The heuristic's answer to the pending decision, as its choice.
+fn heuristic_choice(g: &Game) -> Choice {
+    let d = g.pending_decision().unwrap();
+    let legal: Vec<u16> = d.options.iter().map(|o| o.action).collect();
+    let a = engine::az::bots::Heuristic::new(1).choose(g, &legal);
+    d.options.iter().find(|o| o.action == a).map_or(Choice::Pass, |o| o.choice)
+}
+
+/// The heuristic in Forgetful Fish (H2 of the heuristic review): Dandan before any spell; card draw held for the
+/// opponent's end step (mana up for Memory Lapse), unless its land drop needs it now (no land played this turn and
+/// none in hand).
+#[test]
+fn the_fish_heuristic_casts_dandan_first_and_holds_card_draw_unless_it_needs_a_land() {
+    let scen = |hand: &[&str], lands_played: u8, step: Step, active: u8| {
+        Scenario::new(CardDb::fish())
+            .spec(|s| {
+                s.shared_zones = true;
+                s.auto_single = false;
+            })
+            .battlefield(0, &["Island"; 6])
+            .hand(0, hand)
+            .lands_played(0, lands_played)
+            .library(0, &["Island"; 20])
+            .at(step, active)
+            .start()
+    };
+    let g = scen(&[DANDAN, "Diminishing Returns", "Memory Lapse"], 1, Step::Main1, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Cast(g.card(0, DANDAN, Zone::Hand)), "Dandan before the costlier spell");
+    let g = scen(&["Accumulated Knowledge", "Memory Lapse"], 1, Step::Main1, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Pass, "card draw waits: land drop made, mana held up");
+    let g = scen(&["Brainstorm", "Memory Lapse"], 0, Step::Main1, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Cast(g.card(0, "Brainstorm", Zone::Hand)), "digs for the land drop");
+    let mut g = scen(&["Accumulated Knowledge", "Memory Lapse"], 0, Step::End, 1);
+    g.pass_until(|g| g.has_option(Choice::Cast(g.card(0, "Accumulated Knowledge", Zone::Hand))));
+    assert_eq!(heuristic_choice(&g), Choice::Cast(g.card(0, "Accumulated Knowledge", Zone::Hand)), "at the opponent's end step");
+}
+
+/// The heuristic's Izzet Boilerworks return in Forgetful Fish: a tapped Island first; never the last Island while it
+/// controls a Dandan (it would be sacrificed), another land instead; without a Dandan the last Island is fine.
+#[test]
+fn the_fish_heuristic_returns_a_tapped_island_to_boilerworks_but_never_dandans_last_island() {
+    let scen = |board: &[&str]| {
+        Scenario::new(CardDb::fish())
+            .spec(|s| {
+                s.shared_zones = true;
+                s.auto_single = false;
+            })
+            .battlefield(0, board)
+            .hand(0, &["Izzet Boilerworks"])
+            .library(0, &["Island"; 20])
+            .at(Step::Main1, 0)
+            .start()
+    };
+    let ask = |g: &mut Game| {
+        let b = g.card(0, "Izzet Boilerworks", Zone::Hand);
+        g.choose(Choice::Play(b));
+        g.drive_until(|g| g.kind() == Some(DecisionKind::ChoosePermanent));
+        heuristic_choice(g)
+    };
+    let mut g = scen(&["Island", "Island", DANDAN]);
+    let tapped = g.permanents_of(0).find(|&c| g.name(c) == "Island").unwrap();
+    g.set_tapped(tapped, true);
+    assert_eq!(ask(&mut g), Choice::Card(tapped), "the tapped Island");
+    let mut g = scen(&["Island", "Halimar Depths", DANDAN]);
+    let depths = g.card(0, "Halimar Depths", Zone::Battlefield);
+    assert_eq!(ask(&mut g), Choice::Card(depths), "not Dandan's last Island");
+    let mut g = scen(&["Island", "Halimar Depths"]);
+    let island = g.card(0, "Island", Zone::Battlefield);
+    assert_eq!(ask(&mut g), Choice::Card(island), "no Dandan: the Island is fine");
+}
+
+/// The heuristic attacks in Forgetful Fish only while winning the damage race - its life at least the opponent's,
+/// removal in hand, or the faster clock (it strikes first) - else holds its Dandan back to block.
+#[test]
+fn the_fish_heuristic_attacks_only_while_winning_the_race() {
+    // (Their Dandans, its life, its hand, attacks.)
+    let cases: [(usize, i64, &[&str], bool); 4] =
+        [(1, 20, &[], true), (1, 12, &[], false), (2, 20, &[], true), (2, 12, &["Unsubstantiate"], true)];
+    for (theirs, life, hand, attack) in cases {
+        let mut board1 = vec!["Island", "Island"];
+        board1.extend(std::iter::repeat(DANDAN).take(theirs));
+        let mut g = Scenario::new(CardDb::fish())
+            .spec(|s| {
+                s.shared_zones = true;
+                s.auto_single = false;
+            })
+            .battlefield(0, &[DANDAN, "Island"])
+            .hand(0, hand)
+            .battlefield(1, &board1)
+            .life(0, life)
+            .library(0, &["Island"; 20])
+            .at(Step::Main1, 0)
+            .start();
+        let d = g.card(0, DANDAN, Zone::Battlefield);
+        g.drive_until(|g| g.kind() == Some(DecisionKind::DeclareAttackers));
+        assert_eq!(g.kind(), Some(DecisionKind::DeclareAttackers));
+        let want = if attack { Choice::Card(d) } else { Choice::Pass };
+        assert_eq!(heuristic_choice(&g), want, "{theirs} Dandan(s) against its one, its life {life}, hand {hand:?}");
+    }
+}

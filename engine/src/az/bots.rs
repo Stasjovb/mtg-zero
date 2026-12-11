@@ -172,6 +172,9 @@ fn cap(ad: &ActivatedDef) -> u8 {
 /// At most this many activations by one player in a turn.
 const TURN_CAP: usize = 40;
 
+/// Forgetful Fish's card-draw spells (ENGINE.md 281): their timing is `Heuristic::fish_draw_score`'s.
+const FISH_DRAW: [&str; 6] = ["Brainstorm", "Accumulated Knowledge", "Predict", "Portent", "Diminishing Returns", "Mystic Retrieval"];
+
 /// Effects that hurt what they target (the whole ability; the per-target
 /// direction is `aim_in`).
 fn harmful_op(op: &Op) -> bool {
@@ -955,6 +958,16 @@ impl Heuristic {
                     d.options.last().map(|o| o.action)
                 }
             }
+            // "Each player draws up to seven cards" (Diminishing Returns, ENGINE.md 281): as many as
+            // it may while a card stays in the shared library (a draw from an empty library loses,
+            // CR 704.5b). Not the first option: that is 0.
+            // Izzet Boilerworks' "return a land you control to its owner's hand" (Forgetful Fish,
+            // ENGINE.md 281): `fish_land_to_return`.
+            K::ChoosePermanent if g.fish_returning_land() => Some(Self::fish_land_to_return(g, d, p)),
+            K::ChooseMode if g.fish_drawing_up_to() => {
+                let keep = g.zones_of(p).library.len().saturating_sub(1) as u16;
+                d.options.iter().filter(|o| o.action >= act::NUMBER && o.action - act::NUMBER <= keep).map(|o| o.action).max().or(d.options.first().map(|o| o.action))
+            }
             K::ChooseMode => d.options.iter().find(|o| o.action != act::PASS).map(|o| o.action),
             // A land face while it has played no land this turn, else the
             // costlier spell face (CR 712.11b, 712.12, 715.3).
@@ -1023,6 +1036,8 @@ impl Heuristic {
     fn priority(&mut self, g: &Game, d: &Decision, p: PlayerId) -> Option<u16> {
         let q = opp(p);
         let my_main = g.turn().active == p && g.turn().step.is_main() && g.stack().is_empty();
+        // Forgetful Fish (shared zones, ENGINE.md 281): its own card-draw timing below.
+        let fish = g.spec().shared_zones;
         if my_main {
             // A land card first, else a land face (an MDFC's, CR 712.12).
             let land = d.options.iter().find(|o| matches!(o.choice, Choice::Play(_))).or_else(|| {
@@ -1102,6 +1117,10 @@ impl Heuristic {
                         }
                         score = mv * 4 - 1;
                     }
+                    // (Fish: Dandan before any spell.)
+                    if fish && def.is(types::CREATURE) {
+                        score = 1000;
+                    }
                     best = best.max(Some((score, action)));
                 }
                 continue;
@@ -1116,6 +1135,14 @@ impl Heuristic {
             let dmg = damage_of(ab);
             if dmg >= h32(g.life(q)) && dmg > 0 && Self::can_target_player(g, ab, p, q) {
                 return Some(action);
+            }
+            if fish && FISH_DRAW.contains(&def.name.as_str()) {
+                if let Some(score) = Self::fish_draw_score(g, p, def, my_main) {
+                    if Self::worth_casting(g, ab, p) {
+                        best = best.max(Some((score, action)));
+                    }
+                }
+                continue;
             }
             if !my_main || !Self::worth_casting(g, ab, p) || wait_void(def) {
                 continue;
@@ -1660,6 +1687,34 @@ impl Heuristic {
     /// Targeted spells need a target on the right side for each required
     /// target (an opposing one to harm, one of ours to help); a sweeper needs
     /// more of the opponent's creatures than ours.
+    /// Forgetful Fish: when `p` casts a card-draw spell ([`FISH_DRAW`]), and how much it wants to
+    /// (`None`: not now; ENGINE.md 281). Its land drop first: in its main phase with no land played this
+    /// turn and none in hand, a spell that draws now digs for one. Otherwise an instant waits for the
+    /// opponent's end step (mana held up for Memory Lapse and Unsubstantiate until then); a sorcery is
+    /// cast in its main phase only with two lands left untapped while it holds Memory Lapse, and Portent
+    /// (which stacks the shared library just before the opponent's draw) not in the first turns.
+    fn fish_draw_score(g: &Game, p: PlayerId, def: &crate::db::CardDef, my_main: bool) -> Option<i32> {
+        let t = g.turn();
+        let score = def.mana_value() as i32 * 4 + 1;
+        let needs_land = my_main
+            && g.player(p).lands_played == 0
+            && !g.player(p).hand.iter().any(|&c| g.def_of(c).is(types::LAND));
+        // (Portent's draw comes next turn; Mystic Retrieval draws no card.)
+        if needs_land && !matches!(def.name.as_str(), "Portent" | "Mystic Retrieval") {
+            return Some(score);
+        }
+        if !def.is(types::SORCERY) {
+            let their_end = t.active != p && t.step == Step::End && g.stack().is_empty();
+            return their_end.then_some(score);
+        }
+        if !my_main || (def.name == "Portent" && t.number <= 4) {
+            return None;
+        }
+        let untapped = g.permanents_of(p).filter(|&c| g.types_of(c) & types::LAND != 0 && !g.obj(c).tapped).count() as i32;
+        let lapse = g.player(p).hand.iter().any(|&c| g.name(c) == "Memory Lapse");
+        (!lapse || untapped - def.mana_value() as i32 >= 2).then_some(score)
+    }
+
     fn worth_casting(g: &Game, ab: &AbilityDef, p: PlayerId) -> bool {
         let q = opp(p);
         if ops_of(ab).into_iter().any(|op| matches!(op, Op::DestroyAll { .. } | Op::DamageAll { .. })) {
@@ -1795,6 +1850,11 @@ impl Heuristic {
     /// and survive (all of them when the opponent has no untapped creature).
     fn attack(&mut self, g: &Game, d: &Decision, p: PlayerId) -> u16 {
         let q = opp(p);
+        // (Forgetful Fish: only while winning the damage race, else it holds back to block; a trade of
+        // Dandans is fine.)
+        if g.spec().shared_zones && !Self::fish_winning_race(g, p) {
+            return act::PASS;
+        }
         for o in &d.options {
             let Choice::Card(c) = o.choice else { continue };
             if h32(g.power(c)) <= 0 {
@@ -1805,6 +1865,55 @@ impl Heuristic {
             }
         }
         act::PASS
+    }
+
+    /// Forgetful Fish: is `p` winning the damage race? Yes when its life is at least the opponent's,
+    /// when it holds removal for their creature (Unsubstantiate, Metamorphose, Supplant Form), or when
+    /// its creatures need at most as many turns to kill the opponent as theirs need to kill it (it
+    /// strikes first). Nothing to race (the opponent has no power): yes; no power of its own: no.
+    fn fish_winning_race(g: &Game, p: PlayerId) -> bool {
+        let q = opp(p);
+        let power = |x: PlayerId| g.creatures_of(x).map(|c| h32(g.power(c)).max(0) as i64).sum::<i64>();
+        let (mine, theirs) = (power(p), power(q));
+        if theirs == 0 || mine == 0 {
+            return theirs == 0;
+        }
+        let (life, their_life) = (h32(g.life(p)) as i64, h32(g.life(q)) as i64);
+        let removal = g.player(p).hand.iter().any(|&c| matches!(g.name(c), "Unsubstantiate" | "Metamorphose" | "Supplant Form"));
+        let turns = |life: i64, dmg: i64| (life.max(1) + dmg - 1) / dmg;
+        life >= their_life || removal || turns(their_life, mine) <= turns(life, theirs)
+    }
+
+    /// Forgetful Fish, Izzet Boilerworks' return: a tapped Island first, then an untapped one, then
+    /// another land (tapped first), the Boilerworks itself last; never `p`'s last Island while it
+    /// controls a Dandan (it would be sacrificed with no Islands). Ties: the first option.
+    fn fish_land_to_return(g: &Game, d: &Decision, p: PlayerId) -> u16 {
+        let island = g.db.subtype_id("Island");
+        let is_island = |c: CardIdx| island.is_some_and(|s| g.has_subtype(c, s));
+        let islands = g.permanents_of(p).filter(|&c| is_island(c)).count();
+        let dandan = g.creatures_of(p).any(|c| g.name(c) == "Dand\u{e2}n");
+        let me = match g.agenda.last() {
+            Some(Task::Run(f)) => Some(f.source.idx),
+            _ => None,
+        };
+        let rank = |c: CardIdx| -> i32 {
+            let tapped = g.obj(c).tapped as i32;
+            if is_island(c) {
+                if dandan && islands <= 1 { -1 } else { 4 + tapped }
+            } else if Some(c) == me {
+                0
+            } else {
+                2 + tapped
+            }
+        };
+        d.options
+            .iter()
+            .filter_map(|o| match o.choice {
+                Choice::Card(c) => Some((rank(c), std::cmp::Reverse(o.action))),
+                _ => None,
+            })
+            .max()
+            .map_or(d.options[0].action, |x| x.1 .0)
     }
 
     /// Does `a`'s combat damage kill `b`?

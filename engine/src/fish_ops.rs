@@ -133,6 +133,22 @@ impl Game {
                 Some(crate::program::Op::Ext(crate::program::Ext::Fish(FishOp::NameMillDraw { .. })))))
     }
 
+    /// Is the pending decision [`FishOp::ReturnControlledToHand`]'s land (Izzet
+    /// Boilerworks; the heuristic's answer, `az::bots`)?
+    pub(crate) fn fish_returning_land(&self) -> bool {
+        matches!(self.agenda.last(), Some(Task::Run(f))
+            if matches!(self.db.ability(f.ability).program.get(f.pc as usize),
+                Some(crate::program::Op::Ext(crate::program::Ext::Fish(FishOp::ReturnControlledToHand { .. })))))
+    }
+
+    /// Is the pending decision [`FishOp::EachDrawsUpTo`]'s amount (the
+    /// heuristic's answer, `az::bots`)?
+    pub(crate) fn fish_drawing_up_to(&self) -> bool {
+        matches!(self.agenda.last(), Some(Task::Run(f))
+            if matches!(self.db.ability(f.ability).program.get(f.pc as usize),
+                Some(crate::program::Op::Ext(crate::program::Ext::Fish(FishOp::EachDrawsUpTo { .. })))))
+    }
+
     /// Ask `p` for [`FishOp::NameMillDraw`]'s name: page `f.i` of the names
     /// ([`nameable_defs`](Self::nameable_defs)) and `PASS`.
     fn ask_fish_name(&mut self, f: &mut Frame, p: PlayerId) -> Flow {

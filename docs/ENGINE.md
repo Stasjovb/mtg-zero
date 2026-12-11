@@ -50558,6 +50558,15 @@ lands and Mystic Retrieval the Fish IR lowered as it was, and twelve ported here
   creature stays tapped through the caster's turn. The delayed-ability token has no `WHEN` slot left: it shows as the
   next cleanup's (docs/shortcuts.md).
 
+**The heuristic in Fish games** (`az::bots`, only with `GameSpec::shared_zones`): it draws as many cards as it may off
+"draw up to seven" while a card stays in the shared library (`Game::fish_drawing_up_to`; it took the first option, 0);
+it casts Dandan before any spell; card draw (`FISH_DRAW`, `fish_draw_score`) waits for the opponent's end step, a
+sorcery leaves two lands up while it holds Memory Lapse, Portent not in the first turns - unless its land drop needs
+it (no land played this turn and none in hand: a spell that draws now); Izzet Boilerworks returns a tapped Island
+first and never its last Island while it controls a Dandan (`fish_land_to_return`); it attacks only while winning the
+damage race (`fish_winning_race`: its life at least the opponent's, removal in hand, or the faster clock), else
+holds back to block.
+
 The `Ext::Fish` group (`engine/src/fish_ops.rs`) and the lowering module `lower/fish.rs` hold what the Fish cards add.
 Not yet ported (`tests/fish.rs` prints each blocker): Crystal Spray and Mind Bend (text changes, CR 612).
 
@@ -50590,7 +50599,8 @@ Mystic Retrieval returns the other player's card from the shared graveyard to th
 returner's; a viewer's worlds deal the other hand from the whole pool (the pool's cards kept); the free and the
 regular mulligan; the spec, its default list and its refusals; the identity registry; each ported card (Dandan's attack
 restriction and state trigger, Accumulated Knowledge's count, Unsubstantiate on a spell and on a creature, Izzet
-Boilerworks' return, Diminishing Returns' refill, Predict's two draws on a hit and one on a miss, Dance of the Skywise's 4/4 flying Dragon Illusion until end of turn,
+Boilerworks' return, Diminishing Returns' refill, the heuristic's Fish rules (its draws, Dandan first and card draw held, Boilerworks'
+return, the race), Predict's two draws on a hit and one on a miss, Dance of the Skywise's 4/4 flying Dragon Illusion until end of turn,
 Metamorphose's tuck and the put from hand, Vision Charm's Islands made Mountains until end of turn, Supplant Form's
 bounce and token copy, Ray of Command's control until end of turn and its tap as control is lost). `tests/test_fish.py`: the presets, and random games through the
 bindings (finite rows, a world's row the real game's).
