@@ -51,6 +51,7 @@ fn the_fish_table_holds_the_list() {
         "Izzet Boilerworks",
         "Lonely Sandbar",
         "Mystic Retrieval",
+        "Portent",
         "Remote Isle",
         "Svyelunite Temple",
         "Temple of Epiphany",
@@ -457,4 +458,54 @@ fn diminishing_returns_refills_from_the_shared_library() {
     assert_eq!((g.player(0).hand.len(), g.player(1).hand.len()), (7, 3));
     assert_eq!(g.zones_of(0).library.len(), 7);
     assert_eq!(g.zones_of(0).graveyard.len(), 1, "the spell itself");
+}
+
+/// Portent: "Look at the top three cards of target player's library, then put them back in any order. You may have that
+/// player shuffle. Draw a card at the beginning of the next turn's upkeep." With shared zones either target looks at the
+/// one library; the caster orders the cards and the delayed draw is the caster's.
+#[test]
+fn portent_orders_the_shared_library_and_draws_next_upkeep() {
+    let mut g = Scenario::new(CardDb::fish())
+        .spec(|s| {
+            s.shared_zones = true;
+            s.auto_single = false;
+        })
+        .battlefield(0, &["Island"])
+        .hand(0, &["Portent"])
+        .library(0, &["Brainstorm", "Mystic Retrieval", "Memory Lapse", "Island", "Island", "Island"])
+        .at(Step::Main1, 0)
+        .start();
+    let top3: Vec<_> = g.zones_of(0).library.iter().rev().take(3).copied().collect();
+    let portent = g.card(0, "Portent", Zone::Hand);
+    g.choose(Choice::Cast(portent));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    let t = Choice::Target(engine::Target::Player(1));
+    assert!(g.has_option(t), "{:?}", g.options_desc());
+    g.choose(t);
+    g.drive_until(|g| g.kind() == Some(DecisionKind::PutOnTop));
+    assert!(top3.iter().all(|&c| g.knows(0, c)), "the caster looked at the top three");
+    // Put Memory Lapse (third from the top) back first, so it ends at the bottom of the three.
+    for _ in 0..3 {
+        let first = g.offered()[0];
+        g.choose(first);
+        g.drive_until(|g| g.kind() != Some(DecisionKind::PutOnTop) || g.offered().len() > 1);
+        if g.kind() != Some(DecisionKind::PutOnTop) {
+            break;
+        }
+    }
+    g.drive_until(|g| g.kind() == Some(DecisionKind::YesNo) || g.stack().is_empty() && at_priority(g));
+    if g.kind() == Some(DecisionKind::YesNo) {
+        g.choose(Choice::Pass);
+    }
+    g.drive_until(|g| g.stack().is_empty() && at_priority(g));
+    let lib = &g.zones_of(0).library;
+    let mut now: Vec<_> = lib.iter().rev().take(3).copied().collect();
+    let mut was = top3.clone();
+    now.sort_unstable();
+    was.sort_unstable();
+    assert_eq!(now, was, "the same three cards on top, in the caster's order");
+    assert_eq!(g.player(0).hand.len(), 0);
+    // The delayed draw: at the beginning of the next turn's upkeep (player 1's turn), the caster draws.
+    g.drive_until(|g| g.turn().step == Step::Draw || g.player(0).hand.len() > 0);
+    assert_eq!(g.player(0).hand.len(), 1, "the caster drew at the next upkeep");
 }

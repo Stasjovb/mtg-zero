@@ -368,7 +368,7 @@ impl Game {
             g.clouds.iter().map(|k| Self::in_domain_at(k, owner, x, Zone::Library)).collect()
         };
         let mine = homes(self, c);
-        let cands: Vec<CardIdx> = self.players[owner as usize]
+        let cands: Vec<CardIdx> = self.players[self.zp(owner as usize)]
             .library
             .iter()
             .copied()
@@ -674,7 +674,10 @@ impl Game {
         }
         for &c in &k.slots {
             let o = &self.objs[c.i()];
-            if o.owner == k.owner && self.hidden_obj(c) && !v.contains(&c) {
+            // (Shared zones, ENGINE.md 281: a card in the one library is in every player's, whoever owns it - a
+            // look at its top is over both seats' cards.)
+            let theirs = o.owner == k.owner || (self.spec.shared_zones && o.zone == Zone::Library);
+            if theirs && self.hidden_obj(c) && !v.contains(&c) {
                 v.push(c);
             }
         }

@@ -237,6 +237,9 @@ with them.
 * **"Each player draws up to seven cards"** (Diminishing Returns; class C): each player chooses in APNAP order and
   draws at once, the active player first - with a shared library the active player's draws take the top cards (no rule
   orders simultaneous draws from one library; drawing them one player after the other is the natural reading).
+* **Portent on another player's own library** (class B): `FishOp::LookTopOf` handles a library that is the
+  controller's own zone (shared zones, or targeting themselves) and panics otherwise (its owner's cloud is not
+  modelled); Portent is only in the Fish table, whose games always share zones.
 * **More than 64 cards in the shared graveyard** (class B): a graveyard choice's list is the whole graveyard up to its
   64 slots, past them the offered cards only (`graveyard_list_of`); the intermediate `GRAVEYARD` ids of the shared
   graveyard run over both ranges (128 cards, `graveyard_action`).

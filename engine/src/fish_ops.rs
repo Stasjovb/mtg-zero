@@ -25,6 +25,13 @@ pub enum FishOp {
     /// first, which matters with a shared library - ENGINE.md 281). Choice:
     /// `NUMBER` + k (`ChooseMode`).
     EachDrawsUpTo { n: u8 },
+    /// The controller looks at the top `n` cards of `who`'s library (a
+    /// target player's: Portent), as `Op::LookTop` of their own; the pile is
+    /// the frame's. Only where that library is the controller's own zone:
+    /// shared zones, or targeting themselves (ENGINE.md 281; another
+    /// player's own library would need a cloud for its owner, refused
+    /// loudly).
+    LookTopOf { who: crate::program::Who, n: u8 },
 }
 
 impl FishOp {
@@ -32,6 +39,7 @@ impl FishOp {
     pub fn uses_event(&self) -> bool {
         match self {
             FishOp::ReturnControlledToHand { .. } | FishOp::ExileTop { .. } | FishOp::EachDrawsUpTo { .. } => false,
+            FishOp::LookTopOf { who, .. } => *who == crate::program::Who::EventPlayer,
         }
     }
 }
@@ -70,6 +78,16 @@ impl Game {
                     let Some(&top) = self.players[z].library.last() else { break };
                     self.move_card(top, Zone::Exile, Pos::Top);
                 }
+                Flow::Next
+            }
+            FishOp::LookTopOf { who, n } => {
+                let Some(q) = self.who(f, *who) else { return Flow::Next };
+                let p = f.controller;
+                assert!(
+                    self.zp(q as usize) == self.zp(p as usize),
+                    "LookTopOf: P{p} looking at P{q}'s own library is not supported (ENGINE.md 281)"
+                );
+                self.look_top(f, p, *n as usize, false);
                 Flow::Next
             }
             FishOp::EachDrawsUpTo { n } => {

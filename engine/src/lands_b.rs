@@ -27,7 +27,7 @@ impl Game {
             return Vec::new();
         }
         let lib = self.players[self.zp(p as usize)].library.len();
-        self.players[p as usize]
+        self.players[self.zp(p as usize)]
             .graveyard
             .iter()
             .copied()

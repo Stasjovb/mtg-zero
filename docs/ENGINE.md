@@ -50491,8 +50491,8 @@ assumptions: each player has a library and a graveyard of their own, and a card'
 
 ### 281.5 The cards ported
 
-The table plays 14 of the list's 23 names (62 of its 80 cards): the cube's Brainstorm, Memory Lapse and Island, the five
-lands and Mystic Retrieval the Fish IR lowered as it was, and five ported here:
+The table plays 15 of the list's 23 names (64 of its 80 cards): the cube's Brainstorm, Memory Lapse and Island, the five
+lands and Mystic Retrieval the Fish IR lowered as it was, and six ported here:
 
 * **Dandan** ({U}{U} 4/1 Fish): "can't attack unless defending player controls an Island" - `LcDef::attack_unless`
   (a filter: a land with the subtype), read by `can_attack` (CR 508.1c; two players: the defending player is the
@@ -50509,10 +50509,20 @@ lands and Mystic Retrieval the Fish IR lowered as it was, and five ported here:
 * **Diminishing Returns**: the shuffle was lowered already; "exile the top ten cards of your library" -
   `FishOp::ExileTop`; "each player draws up to seven cards" - `FishOp::EachDrawsUpTo`: in APNAP order each player
   chooses 0..7 (`ChooseMode`, `NUMBER` ids) and draws (the active player's draws come first: docs/shortcuts.md).
+* **Portent**: "look at the top three cards of target player's library, then put them back in any order; you may have
+  that player shuffle" - `FishOp::LookTopOf` (the controller looks, as `Op::LookTop` of their own library), then the
+  pile back on top in the controller's order (`PutOnTop`), a "may" and the target's shuffle; "draw a card at the
+  beginning of the next turn's upkeep" is the delayed draw lowered already. `LookTopOf` refuses (panics) on another
+  player's own library - with shared zones every library is the one (docs/shortcuts.md).
 
 The `Ext::Fish` group (`engine/src/fish_ops.rs`) and the lowering module `lower/fish.rs` hold what the Fish cards add.
 Not yet ported (`tests/fish.rs` prints each blocker): Crystal Spray and Mind Bend (text changes, CR 612), Dance of the
-Skywise, Metamorphose, Portent, Predict, Ray of Command, Supplant Form, Vision Charm.
+Skywise, Metamorphose, Predict, Ray of Command, Supplant Form, Vision Charm.
+
+`hidden::force_library_card` and `lands_b::dredgers` read the library / graveyard through `zp` too (two multi-line
+sites the mechanical rewrite missed; no change outside shared zones). A look's rearrangement domain (`hidden::domain`)
+takes every card of the one library, whoever owns it: Portent's look at the top three forgets the other player's
+knowledge of each (the Fish fuzz's information-set walk found the other seat's Brainstormed card still placed).
 
 ### 281.6 The spec and the fuzz
 
