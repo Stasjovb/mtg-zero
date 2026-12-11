@@ -2917,8 +2917,9 @@ impl Game {
         // name" (`Game::choose_name_as_enters`): `LIBRARY` + k is the k-th
         // name of `Game::nameable_defs` (by definition; on a later page, the
         // page's k-th), not a library slot (ENGINE.md 65.10: the list was the
-        // namer's library; 127: the list).
-        let names = d.kind == K::NameCard && matches!(self.agenda.last(), Some(Task::AsEnters { .. }));
+        // namer's library; 127: the list). A Fish name as a spell resolves
+        // (Predict, `FishOp::NameMillDraw`) is the same list (ENGINE.md 281).
+        let names = d.kind == K::NameCard && (matches!(self.agenda.last(), Some(Task::AsEnters { .. })) || self.fish_naming());
         // The fourth slot's ability choice (ENGINE.md 100.2): `LIBRARY` + k is
         // an ability, by the definition that has it (`Game::activated_home`).
         let abilities = d.kind == K::ChooseMode && matches!(self.agenda.last(), Some(Task::ChooseAbility { .. }));
@@ -2996,7 +2997,7 @@ impl Game {
     /// absolute position `first` + j (layout v7, ENGINE.md 125).
     fn decision_list_by_ids(&self, d: &crate::decision::Decision) -> Option<Vec<Option<(DefId, Option<CardIdx>)>>> {
         use crate::decision::DecisionKind as K;
-        let names = d.kind == K::NameCard && matches!(self.agenda.last(), Some(Task::AsEnters { .. }));
+        let names = d.kind == K::NameCard && (matches!(self.agenda.last(), Some(Task::AsEnters { .. })) || self.fish_naming());
         let abilities = d.kind == K::ChooseMode && matches!(self.agenda.last(), Some(Task::ChooseAbility { .. }));
         if !(names || abilities) {
             return None;

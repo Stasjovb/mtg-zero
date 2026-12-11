@@ -993,8 +993,8 @@ nothing of the cube's work seeing it.
   spec `"fish": true` and the fuzz pool `fish`. The format's rules and the engine's simplifications of them are listed
   in docs/shortcuts.md ("Format rules (not CR)").
 * **Cards**: the list's 23 names. The cube's Brainstorm, Memory Lapse and Island, 6 of the 20 others as lowered, and
-  Dandan, Accumulated Knowledge, Unsubstantiate, Izzet Boilerworks, Diminishing Returns and Portent ported (64 of the 80
-  cards); the other 8 (text changes, Ray of Command's control, Supplant Form's copy, ...) are ported one by one, each with its
+  Dandan, Accumulated Knowledge, Unsubstantiate, Izzet Boilerworks, Diminishing Returns, Portent, Predict, Dance of the
+  Skywise, Metamorphose, Vision Charm, Supplant Form and Ray of Command ported (76 of the 80 cards); the other 2 (Crystal Spray and Mind Bend's text changes) are ported one by one, each with its
   rulings as tests. Until then the engine plays the list's supported cards (the spec's default).
 * **Presets** `fish` (the Delver mirror's settings, sized for one laptop) and `fish-smoke`. Yardsticks: the M7c
   heuristic playing the same library (the Elo anchor), random, Elo between iterations.
@@ -1002,5 +1002,5 @@ nothing of the cube's work seeing it.
 | # | Milestone | Status |
 |---|---|---|
 | F1 | Shared zones, the free mulligan, the Fish table and spec, the fuzz pool, five cards (Dandan first); the presets | branch `feat/forgetful-fish` (ENGINE.md 281) |
-| F2 | The other 8 cards | under way (Portent done) |
+| F2 | The other 8 cards | under way (Portent, Predict, Dance of the Skywise, Metamorphose, Vision Charm, Supplant Form, Ray of Command done) |
 | F3 | The run | after F1 |

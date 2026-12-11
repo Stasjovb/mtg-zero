@@ -344,6 +344,9 @@ impl Game {
         let n = self.db.def(self.objs[c.i()].def).activated.len();
         if self.moon_game && self.moon_on(c) {
             n.max(self.db.def(self.moon_def(c)).activated.len())
+        } else if let Some(d) = self.land_type_set(c) {
+            // (A land set to a basic land type, CR 305.7: ENGINE.md 281.)
+            n.max(self.db.def(d).activated.len())
         } else {
             n
         }
@@ -363,6 +366,9 @@ impl Game {
     pub(crate) fn source_def(&self, c: CardIdx) -> &'static CardDef {
         if self.moon_game && self.moon_on(c) {
             self.db.def(self.moon_def(c))
+        } else if let Some(d) = self.land_type_set(c) {
+            // (A land set to a basic land type, CR 305.7: ENGINE.md 281.)
+            self.db.def(d)
         } else {
             self.def_of(c)
         }

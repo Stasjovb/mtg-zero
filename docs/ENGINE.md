@@ -50491,8 +50491,8 @@ assumptions: each player has a library and a graveyard of their own, and a card'
 
 ### 281.5 The cards ported
 
-The table plays 15 of the list's 23 names (64 of its 80 cards): the cube's Brainstorm, Memory Lapse and Island, the five
-lands and Mystic Retrieval the Fish IR lowered as it was, and six ported here:
+The table plays 21 of the list's 23 names (76 of its 80 cards): the cube's Brainstorm, Memory Lapse and Island, the five
+lands and Mystic Retrieval the Fish IR lowered as it was, and twelve ported here:
 
 * **Dandan** ({U}{U} 4/1 Fish): "can't attack unless defending player controls an Island" - `LcDef::attack_unless`
   (a filter: a land with the subtype), read by `can_attack` (CR 508.1c; two players: the defending player is the
@@ -50514,10 +50514,61 @@ lands and Mystic Retrieval the Fish IR lowered as it was, and six ported here:
   pile back on top in the controller's order (`PutOnTop`), a "may" and the target's shuffle; "draw a card at the
   beginning of the next turn's upkeep" is the delayed draw lowered already. `LookTopOf` refuses (panics) on another
   player's own library - with shared zones every library is the one (docs/shortcuts.md).
+* **Predict**: "choose a card name, then target player mills a card; if a card with the chosen name was milled this
+  way, you draw two cards, otherwise one" - `FishOp::NameMillDraw`: as it resolves the caster names a card first (CR
+  608.2c, printed order), a `NameCard` decision over `Game::nameable_defs` (the game's card names, paged past 64 as
+  ENGINE.md 100.2's, and `PASS`: a name no card of the game has - with shared zones every card of the list is in the
+  game), then the mill (revealed: `mill(.., forced)`) and the draws. The encoding lists the names as an "as this
+  enters" name's (`Game::fish_naming`); the heuristic names the name with the most unseen copies (the shared library
+  and the other hand, `likeliest_unseen`).
+* **Dance of the Skywise**: "until end of turn, target creature you control becomes a blue Dragon Illusion with base
+  power and toughness 4/4, loses all abilities, and gains flying" - one `Ext::Apply` until end of turn: its creature
+  types replaced (`Mod::Types { replace }`, CR 205.1b, as `SourceBecomesIfSubtype`), blue, the ability loss, flying,
+  base 4/4; each modifier gets the next timestamp (`add_effect`), so the flying comes after the loss and stays (CR
+  613.7). Dandan so made loses its attack restriction and its state trigger.
+* **Metamorphose**: "put target permanent an opponent controls on top of its owner's library; that opponent may put an
+  artifact, creature, enchantment, or land card from their hand onto the battlefield" - `Op::PutInLibrary` (depth 0:
+  the shared library's top), then `FishOp::MayPutFromHand` for the caster's opponent (two players: the target's
+  controller): `ChooseHandCard`, a card of the kind or `PASS`, asked whenever the hand holds a card (as Show and Tell,
+  123: an empty hand is public); not cast, and a land put so is no land play (CR 305.4).
+* **Vision Charm**: its first mode ("target player mills four cards") was lowered already. "Choose a land type and a
+  basic land type; each land of the first chosen type becomes the second chosen type until end of turn" -
+  `FishOp::LandTypeBecomesBasic`: as it resolves the land type (`ChooseMode`, `NUMBER` + its index in
+  `eoe_w2::LAND_TYPES`), offered only among the types a land on the battlefield has, and `PASS` for one no land has
+  (nothing changes: the lands are those of the type now, CR 611.2c); then the basic land type (`ChooseColor`, `NUMBER`
+  + W U B R G, as "as this land enters, choose a basic land type"). Each such land gets an until-end-of-turn
+  `Mod::Types { subtypes: [the basic type], replace: true }`, which no other lowering makes with a basic land type
+  (`Lowerer::set_subtype` refuses one). CR 305.7 (`Game::land_type_set`): its land types become that type and only
+  its land types (`has_subtype`), and its abilities are the table's basic land card of that type
+  (`CardDb::land_type_defs`, built when a card of the table has the op): the hooks of a nonbasic land that is a
+  Mountain (99.12) - `abilities`, `source_def`, `own_ability_slots`, `activated_home`, `keywords_of`, the trigger
+  scans, `statics_on`. An Island made a Mountain taps for {R}, and its controller's Dandan is sacrificed. "Target
+  artifact phases out" - `W3::PhaseOut` on the target (the list has no artifact: the mode is never chosen).
+* **Supplant Form**: "return target creature to its owner's hand; you create a token that's a copy of that creature" -
+  `Op::ReturnToHand`, then `Ext::CreateTokenCopy` of the target as it last existed on the battlefield (`CopyOf::Target`
+  with `lki`: the copiable values recorded as it left, CR 608.2h, 707.2).
+* **Ray of Command**: "untap target creature an opponent controls and gain control of it until end of turn; that
+  creature gains haste until end of turn; when you lose control of the creature, tap it" - `Op::Untap`,
+  `EoeD::GainControlUntilEndOfTurn` (`Mod::ControlFrom`, ended in the cleanup step, CR 514.2), haste until end of turn,
+  and a delayed triggered ability (CR 603.7, `EoeD::DelayAboutTarget`) with the new `DelayedWhen::ControlLost`: it
+  triggers as the permanent's controller changes from the ability's controller (`Game::control_lost`, from
+  `apply_control`), not as a step begins; in the cleanup step that gives priority and another cleanup (514.3a). As a
+  step begins one whose permanent has left the battlefield or isn't its controller's is gone untriggered
+  (`fire_delayed`). Its resolution taps the event object (`Ext::Tap` on `On::EventObj`): cast in its owner's turn, the
+  creature stays tapped through the caster's turn. The delayed-ability token has no `WHEN` slot left: it shows as the
+  next cleanup's (docs/shortcuts.md).
+
+**The heuristic in Fish games** (`az::bots`, only with `GameSpec::shared_zones`): it draws as many cards as it may off
+"draw up to seven" while a card stays in the shared library (`Game::fish_drawing_up_to`; it took the first option, 0);
+it casts Dandan before any spell; card draw (`FISH_DRAW`, `fish_draw_score`) waits for the opponent's end step, a
+sorcery leaves two lands up while it holds Memory Lapse, Portent not in the first turns - unless its land drop needs
+it (no land played this turn and none in hand: a spell that draws now); Izzet Boilerworks returns a tapped Island
+first and never its last Island while it controls a Dandan (`fish_land_to_return`); it attacks only while winning the
+damage race (`fish_winning_race`: its life at least the opponent's, removal in hand, or the faster clock), else
+holds back to block.
 
 The `Ext::Fish` group (`engine/src/fish_ops.rs`) and the lowering module `lower/fish.rs` hold what the Fish cards add.
-Not yet ported (`tests/fish.rs` prints each blocker): Crystal Spray and Mind Bend (text changes, CR 612), Dance of the
-Skywise, Metamorphose, Predict, Ray of Command, Supplant Form, Vision Charm.
+Not yet ported (`tests/fish.rs` prints each blocker): Crystal Spray and Mind Bend (text changes, CR 612).
 
 `hidden::force_library_card` and `lands_b::dredgers` read the library / graveyard through `zp` too (two multi-line
 sites the mechanical rewrite missed; no change outside shared zones). A look's rearrangement domain (`hidden::domain`)
@@ -50528,13 +50579,17 @@ knowledge of each (the Fish fuzz's information-set walk found the other seat's B
 
 * `"fish": true` (`MtgSpec::fish`): the Fish table, `decks.p0` the shared list, `decks.p1` empty, best-of-one; the
   free mulligan `[2, 5]` unless `"free_mulligan": [lo, hi]` or `null`. Without `decks` the list's supported cards
-  (`fish::supported_library`); the evaluation spec (`eval_json`, `mtgz.az.evaldecks.eval_spec`) keeps it (no
+  (`fish::supported_library`). The shared list holds at most `fish::MAX_LIBRARY` = 128 cards (the shared graveyard's
+  `GRAVEYARD` ids, both ranges) in place of a deck's 64 (`constructed::MAX_DECK`, 58.3): no Fish card lists the
+  library, and a hand is back to seven at each cleanup; the evaluation spec (`eval_json`, `mtgz.az.evaldecks.eval_spec`) keeps it (no
   evaluation decks). Refused with `constructed`, `sealed`, `pools`,
   `metagame`, `hidden_decklists`, `start`, `build`, `forced_find`. `az::fish::LIST` is the 80-card list;
   `fish::spec_json(max_turns)` a self-play spec.
 * `FUZZ_POOL=fish`: random games of the list's supported cards with shared zones and the free mulligan, every check of
-  `play` (invariants, rules checks, the information-set walks, determinize). 500 games: wins 268 / 232, mean 27.1 turns,
-  no rules check violated, 8,810 information-set walks.
+  `play` (invariants, rules checks, the information-set walks, determinize). 500 games (the 76-card list of 281.5): wins
+  217 / 227, 56 draws, mean 43.3 turns, no rules check violated, 14,630 information-set walks. The walks found Vision
+  Charm's basic land type asked again as its land type (a world dealt while it was pending re-runs the frame: a
+  stage past the first asks its own question).
 
 ### 281.7 Tests
 
@@ -50544,7 +50599,10 @@ Mystic Retrieval returns the other player's card from the shared graveyard to th
 returner's; a viewer's worlds deal the other hand from the whole pool (the pool's cards kept); the free and the
 regular mulligan; the spec, its default list and its refusals; the identity registry; each ported card (Dandan's attack
 restriction and state trigger, Accumulated Knowledge's count, Unsubstantiate on a spell and on a creature, Izzet
-Boilerworks' return, Diminishing Returns' refill). `tests/test_fish.py`: the presets, and random games through the
+Boilerworks' return, Diminishing Returns' refill, the heuristic's Fish rules (its draws, Dandan first and card draw held, Boilerworks'
+return, the race), Predict's two draws on a hit and one on a miss, Dance of the Skywise's 4/4 flying Dragon Illusion until end of turn,
+Metamorphose's tuck and the put from hand, Vision Charm's Islands made Mountains until end of turn, Supplant Form's
+bounce and token copy, Ray of Command's control until end of turn and its tap as control is lost). `tests/test_fish.py`: the presets, and random games through the
 bindings (finite rows, a world's row the real game's).
 
 ### 281.8 The encoding gates

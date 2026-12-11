@@ -265,12 +265,13 @@ fn when_name(w: DelayedWhen) -> &'static str {
         DelayedWhen::YourNextTurnEndStep => "your_next_turn_end_step",
         DelayedWhen::EndOfCombat => "end_of_combat",
         DelayedWhen::YourNextUpkeep => "your_next_upkeep",
+        DelayedWhen::ControlLost => "control_lost",
     }
 }
 
 fn when_of(s: &str) -> Result<DelayedWhen, String> {
     use DelayedWhen::*;
-    [NextEndStep, NextCleanup, NextUpkeep, YourNextMainPhase, YourNextTurnEndStep, EndOfCombat, YourNextUpkeep].into_iter().find(|&w| when_name(w) == s).ok_or_else(|| format!("build: unknown delayed moment {s:?}"))
+    [NextEndStep, NextCleanup, NextUpkeep, YourNextMainPhase, YourNextTurnEndStep, EndOfCombat, YourNextUpkeep, ControlLost].into_iter().find(|&w| when_name(w) == s).ok_or_else(|| format!("build: unknown delayed moment {s:?}"))
 }
 
 fn slot_json(s: AbilitySlot) -> (&'static str, u8) {

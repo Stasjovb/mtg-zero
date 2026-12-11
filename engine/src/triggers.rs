@@ -268,7 +268,7 @@ impl Game {
         // emblems (their abilities function in the command zone, 114.4).
         for &c in &self.battlefield {
             let o = &self.objs[c.i()];
-            if self.db.def(o.def).trig_mask & bit != 0 && !self.lost_abilities(c) && !(self.moon_game && self.moon_on(c)) {
+            if self.db.def(o.def).trig_mask & bit != 0 && !self.lost_abilities(c) && !(self.moon_game && self.moon_on(c)) && self.land_type_set(c).is_none() {
                 obs.push(Observer { r: ObjRef { idx: c, inc: o.inc }, def: o.def, controller: o.controller, spell: false, gy: false });
             }
         }
@@ -851,8 +851,18 @@ impl Game {
             // (Checked only as a step begins: one created during its
             // controller's upkeep waits for their next one.)
             W::YourNextUpkeep => step == crate::game::Step::Upkeep && ap == d.controller,
+            // (As control changes: `control_lost`.)
+            W::ControlLost => false,
         };
-        let (now, later): (Vec<_>, Vec<_>) = self.delayed.iter().copied().partition(|d| fires(d));
+        // "When you lose control of" a permanent that has left the battlefield
+        // or isn't yours: it can't trigger any more.
+        let gone = |d: &crate::game::Delayed| {
+            d.when == W::ControlLost
+                && !d.ev.obj.is_some_and(|r| {
+                    self.live(r) && self.objs[r.idx.i()].zone == Zone::Battlefield && self.objs[r.idx.i()].controller == d.controller
+                })
+        };
+        let (now, later): (Vec<_>, Vec<_>) = self.delayed.iter().copied().filter(|d| !gone(d)).partition(|d| fires(d));
         self.delayed = later;
         for d in now {
             self.waiting.push(PendingTrigger {
@@ -862,6 +872,24 @@ impl Game {
                 slot: d.slot,
                 ev: d.ev,
             });
+        }
+    }
+
+    /// Delayed triggered abilities "when you lose control of" permanent `c`
+    /// (`DelayedWhen::ControlLost`, CR 603.7): its controller is about to
+    /// change from theirs (`Game::apply_control`). Each triggers once and is
+    /// gone.
+    pub(crate) fn control_lost(&mut self, c: CardIdx) {
+        use crate::db::DelayedWhen as W;
+        let (r, from) = (self.obj_ref(c), self.objs[c.i()].controller);
+        let fires = |d: &crate::game::Delayed| d.when == W::ControlLost && d.ev.obj == Some(r) && d.controller == from;
+        if !self.delayed.iter().any(fires) {
+            return;
+        }
+        let (now, later): (Vec<_>, Vec<_>) = self.delayed.iter().copied().partition(|d| fires(d));
+        self.delayed = later;
+        for d in now {
+            self.waiting.push(PendingTrigger { controller: d.controller, source: d.source, source_def: d.source_def, slot: d.slot, ev: d.ev });
         }
     }
 

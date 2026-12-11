@@ -2567,6 +2567,10 @@ impl Game {
             return;
         }
         let turn = self.turn.number;
+        // "When you lose control of" it (Ray of Command, CR 603.7).
+        if !self.delayed.is_empty() {
+            self.control_lost(c);
+        }
         // CR 708.5: the controller of a face-down permanent may look at it.
         if !self.face_down_ids.is_empty() && self.face_down_ids.iter().any(|x| x.0 == c) {
             self.look_face_down(c, p);
@@ -2604,6 +2608,11 @@ impl Game {
         // abilities replaced by "{T}: Add {R}"; ENGINE.md 99.12).
         if self.moon_game && self.moon_on(c) {
             return self.db.def(self.moon_def(c));
+        }
+        // A land whose land types an effect set to a basic land type (CR
+        // 305.7: Vision Charm, ENGINE.md 281): the basic land's abilities.
+        if let Some(d) = self.land_type_set(c) {
+            return self.db.def(d);
         }
         self.db.def(self.objs[c.i()].def)
     }

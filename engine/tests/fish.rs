@@ -43,6 +43,7 @@ fn the_fish_table_holds_the_list() {
     for n in [
         "Accumulated Knowledge",
         "Brainstorm",
+        "Dance of the Skywise",
         "Dand\u{e2}n",
         "Diminishing Returns",
         "Island",
@@ -50,12 +51,17 @@ fn the_fish_table_holds_the_list() {
         "Halimar Depths",
         "Izzet Boilerworks",
         "Lonely Sandbar",
+        "Metamorphose",
         "Mystic Retrieval",
         "Portent",
+        "Predict",
+        "Ray of Command",
         "Remote Isle",
+        "Supplant Form",
         "Svyelunite Temple",
         "Temple of Epiphany",
         "Unsubstantiate",
+        "Vision Charm",
     ] {
         assert!(db.id(n).is_some(), "{n} is supported");
     }
@@ -508,4 +514,388 @@ fn portent_orders_the_shared_library_and_draws_next_upkeep() {
     // The delayed draw: at the beginning of the next turn's upkeep (player 1's turn), the caster draws.
     g.drive_until(|g| g.turn().step == Step::Draw || g.player(0).hand.len() > 0);
     assert_eq!(g.player(0).hand.len(), 1, "the caster drew at the next upkeep");
+}
+
+/// Predict (ENGINE.md 281): as it resolves the caster names a card (the game's
+/// card names, `NameCard`), the target player mills one card from the shared
+/// library, and the caster draws two if the milled card has the name, one
+/// otherwise.
+#[test]
+fn predict_names_a_card_then_draws_two_on_a_hit_and_one_on_a_miss() {
+    let db = CardDb::fish();
+    for (named, draws) in [("Brainstorm", 2usize), ("Memory Lapse", 1), ("Island", 1)] {
+        let mut g = Scenario::new(db)
+            .spec(|s| {
+                s.shared_zones = true;
+                s.auto_single = false;
+            })
+            .battlefield(0, &["Island", "Island"])
+            .hand(0, &["Predict"])
+            .library(0, &["Brainstorm", "Memory Lapse", "Island", "Island"])
+            .at(Step::Main1, 0)
+            .start();
+        let top = *g.zones_of(0).library.last().unwrap();
+        assert_eq!(g.name(top), "Brainstorm", "the scenario's top card");
+        let predict = g.card(0, "Predict", Zone::Hand);
+        g.choose(Choice::Cast(predict));
+        g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+        g.choose(Choice::Target(engine::Target::Player(1)));
+        g.drive_until(|g| g.kind() == Some(DecisionKind::NameCard) || g.stack().is_empty() && at_priority(g));
+        assert_eq!(g.kind(), Some(DecisionKind::NameCard), "the caster names a card as Predict resolves");
+        for n in ["Brainstorm", "Island", "Memory Lapse", "Predict"] {
+            assert!(g.has_option(Choice::Def(db.id(n).unwrap())), "{n} can be named: {:?}", g.options_desc());
+        }
+        assert!(g.has_option(Choice::Pass), "a name no card of the game has");
+        g.choose(Choice::Def(db.id(named).unwrap()));
+        g.drive_until(|g| g.stack().is_empty() && at_priority(g));
+        assert_eq!(g.zones_of(0).graveyard.iter().filter(|&&c| c == top).count(), 1, "naming {named}: the top card was milled");
+        assert!(g.player(1).graveyard.is_empty(), "one shared graveyard: P1's own list stays empty");
+        assert_eq!(g.player(0).hand.len(), draws, "naming {named}: {draws} card(s) drawn");
+        assert_eq!(g.zones_of(0).library.len(), 4 - 1 - draws, "naming {named}");
+    }
+}
+
+/// Dance of the Skywise: "Until end of turn, target creature you control becomes a blue Dragon Illusion with base
+/// power and toughness 4/4, loses all abilities, and gains flying." Its creature types are replaced (CR 205.1b); the
+/// flying it gains comes after the ability loss and stays (CR 613.7); Dandan loses its attack restriction. At the
+/// cleanup step it is Dandan again (CR 514.2).
+#[test]
+fn dance_of_the_skywise_makes_a_4_4_flying_dragon_until_end_of_turn() {
+    let db = CardDb::fish();
+    let mut g = Scenario::new(db)
+        .spec(|s| {
+            s.shared_zones = true;
+            s.auto_single = false;
+        })
+        .battlefield(0, &[DANDAN, "Island", "Island"])
+        .hand(0, &["Dance of the Skywise"])
+        .battlefield(1, &["Halimar Depths"])
+        .library(0, &["Island"; 6])
+        .at(Step::Main1, 0)
+        .start();
+    let d = g.card(0, DANDAN, Zone::Battlefield);
+    let (fish_t, dragon, illusion) = (db.subtype_id("Fish").unwrap(), db.subtype_id("Dragon").unwrap(), db.subtype_id("Illusion").unwrap());
+    assert_eq!((g.power(d), g.toughness(d)), (4, 1));
+    let dance = g.card(0, "Dance of the Skywise", Zone::Hand);
+    g.choose(Choice::Cast(dance));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    let other = g.card(1, "Halimar Depths", Zone::Battlefield);
+    assert!(!g.has_option(g.tgt(other)), "a creature you control only");
+    g.choose(g.tgt(d));
+    g.drive_until(|g| g.stack().is_empty() && at_priority(g));
+    assert_eq!((g.power(d), g.toughness(d)), (4, 4));
+    assert!(g.has_kw(d, engine::db::Kw::Flying), "flying stays: it comes after the loss");
+    assert!(g.has_subtype(d, dragon) && g.has_subtype(d, illusion) && !g.has_subtype(d, fish_t), "creature types replaced");
+    assert!(g.types_of(d) & engine::db::types::CREATURE != 0, "still a creature");
+    assert_eq!(g.colors_of(d), 1 << engine::mana::letter_index("U").unwrap(), "blue");
+    g.drive_until(|g| g.kind() == Some(DecisionKind::DeclareAttackers) || g.turn().step == Step::Main2);
+    assert!(g.kind() == Some(DecisionKind::DeclareAttackers) && g.has_option(Choice::Card(d)), "no Island needed: {:?}", g.options_desc());
+    g.choose(Choice::Pass);
+    g.drive_until(|g| g.turn().active == 1);
+    assert_eq!(g.turn().active, 1, "{:?}: {:?}", g.kind(), g.options_desc());
+    assert_eq!((g.power(d), g.toughness(d)), (4, 1), "until end of turn");
+    assert!(g.has_subtype(d, fish_t) && !g.has_kw(d, engine::db::Kw::Flying));
+}
+
+/// Metamorphose: "Put target permanent an opponent controls on top of its owner's library. That opponent may put an
+/// artifact, creature, enchantment, or land card from their hand onto the battlefield." With shared zones the top of
+/// the one library; the card put so is no land play (CR 305.4).
+#[test]
+fn metamorphose_tucks_a_permanent_and_its_controller_may_put_one_from_hand() {
+    for put in [true, false] {
+        let mut g = Scenario::new(CardDb::fish())
+            .spec(|s| {
+                s.shared_zones = true;
+                s.auto_single = false;
+            })
+            .battlefield(0, &[DANDAN, "Island"])
+            .hand(0, &["Halimar Depths", "Memory Lapse"])
+            .battlefield(1, &["Island", "Island"])
+            .hand(1, &["Metamorphose"])
+            .library(0, &["Island"; 6])
+            .at(Step::Main1, 1)
+            .start();
+        let d = g.card(0, DANDAN, Zone::Battlefield);
+        let m = g.card(1, "Metamorphose", Zone::Hand);
+        g.choose(Choice::Cast(m));
+        g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+        let own = g.card(1, "Island", Zone::Battlefield);
+        assert!(!g.has_option(g.tgt(own)), "a permanent an opponent controls only");
+        g.choose(g.tgt(d));
+        g.drive_until(|g| g.kind() == Some(DecisionKind::ChooseHandCard) || g.stack().is_empty() && at_priority(g));
+        assert_eq!(g.kind(), Some(DecisionKind::ChooseHandCard));
+        assert_eq!(g.to_move(), Some(0), "that opponent chooses");
+        assert_eq!(g.zones_of(0).library.last(), Some(&d), "Dandan on top of the shared library");
+        let depths = g.card(0, "Halimar Depths", Zone::Hand);
+        let lapse = g.card(0, "Memory Lapse", Zone::Hand);
+        assert!(g.has_option(Choice::Card(depths)) && !g.has_option(Choice::Card(lapse)) && g.has_option(Choice::Pass));
+        g.choose(if put { Choice::Card(depths) } else { Choice::Pass });
+        g.drive_until(|g| g.stack().is_empty() && at_priority(g));
+        assert_eq!(g.obj(depths).zone, if put { Zone::Battlefield } else { Zone::Hand });
+        if put {
+            assert_eq!(g.obj(depths).controller, 0);
+            assert_eq!(g.player(0).lands_played, 0, "no land play");
+        }
+    }
+}
+
+/// Vision Charm: "Choose one - Target player mills four cards; or choose a land type and a basic land type. Each land
+/// of the first chosen type becomes the second chosen type until end of turn; or target artifact phases out." Islands
+/// made Mountains (CR 305.7): no longer Islands, so Dandan is sacrificed (its controller controls no Islands) and
+/// can't attack; they have a Mountain's abilities ({T}: Add {R}); at the cleanup step they are Islands again. The
+/// land type offered is one a land has (or `PASS`). No artifact in the Fish list: the third mode has no target.
+#[test]
+fn vision_charm_makes_islands_mountains_until_end_of_turn() {
+    let db = CardDb::fish();
+    let mut g = Scenario::new(db)
+        .spec(|s| {
+            s.shared_zones = true;
+            s.auto_single = false;
+        })
+        .battlefield(0, &["Island", "Halimar Depths"])
+        .hand(0, &["Vision Charm"])
+        .battlefield(1, &[DANDAN, "Island", "Island"])
+        .library(0, &["Island"; 6])
+        .at(Step::Main1, 0)
+        .start();
+    let (island, mountain) = (db.subtype_id("Island").unwrap(), db.subtype_id("Mountain").unwrap());
+    let d = g.card(1, DANDAN, Zone::Battlefield);
+    let theirs: Vec<_> = g.battlefield().iter().copied().filter(|&c| g.name(c) == "Island" && g.obj(c).controller == 1).collect();
+    let vc = g.card(0, "Vision Charm", Zone::Hand);
+    g.choose(Choice::Cast(vc));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::ChooseMode));
+    assert!(g.has_option(Choice::Number(0)) && g.has_option(Choice::Number(1)), "{:?}", g.options_desc());
+    assert!(!g.has_option(Choice::Number(2)), "no artifact to phase out: {:?}", g.options_desc());
+    g.choose(Choice::Number(1));
+    // (Its {U}: the Island, not Halimar Depths.)
+    g.drive_until(|g| g.kind() == Some(DecisionKind::PayMana));
+    assert!(g.options_desc()[0].contains("activate Island"), "{:?}", g.options_desc());
+    let island_mana = g.offered()[0];
+    g.choose(island_mana);
+    g.drive_until(|g| g.kind() == Some(DecisionKind::ChooseMode) || g.stack().is_empty() && at_priority(g));
+    assert_eq!(g.kind(), Some(DecisionKind::ChooseMode), "the land type, as it resolves");
+    // (LAND_TYPES: "Island" is index 5; Halimar Depths has no land type.)
+    assert_eq!(g.offered(), vec![Choice::Pass, Choice::Number(5)], "{:?}", g.options_desc());
+    g.choose(Choice::Number(5));
+    assert_eq!(g.kind(), Some(DecisionKind::ChooseColor), "the basic land type");
+    g.choose(Choice::Number(3));
+    g.drive_until(|g| g.obj(d).zone != Zone::Battlefield || g.stack().is_empty() && at_priority(g));
+    for &c in &theirs {
+        assert!(g.has_subtype(c, mountain) && !g.has_subtype(c, island), "an Island is a Mountain");
+        assert_eq!(db.def(g.activated_home_pub(c, engine::db::AbilitySlot::Activated(0))).name, "Mountain", "{{T}}: Add {{R}}");
+    }
+    g.drive_until(|g| g.obj(d).zone != Zone::Battlefield || g.turn().step == Step::End);
+    assert_eq!(g.obj(d).zone, Zone::Graveyard, "Dandan: its controller controls no Islands");
+    g.drive_until(|g| g.turn().active == 1);
+    assert_eq!(g.turn().active, 1, "{:?}: {:?}", g.kind(), g.options_desc());
+    for &c in &theirs {
+        assert!(g.has_subtype(c, island) && !g.has_subtype(c, mountain), "until end of turn");
+        assert_eq!(db.def(g.activated_home_pub(c, engine::db::AbilitySlot::Activated(0))).name, "Island");
+    }
+}
+
+/// Drive until `stop`, paying mana with the first source offered.
+fn drive_paying(g: &mut Game, stop: impl Fn(&Game) -> bool) {
+    loop {
+        g.drive_until(|g| stop(g) || g.kind() == Some(DecisionKind::PayMana));
+        if stop(g) || g.kind() != Some(DecisionKind::PayMana) {
+            return;
+        }
+        let o = g.offered().into_iter().find(|&c| c != Choice::Pass).expect("a mana source");
+        g.choose(o);
+    }
+}
+
+/// Supplant Form: "Return target creature to its owner's hand. You create a token that's a copy of that creature."
+/// The token copies the creature as it last existed on the battlefield (CR 608.2h, 707.2).
+#[test]
+fn supplant_form_returns_a_creature_and_makes_a_token_copy_of_it() {
+    let db = CardDb::fish();
+    let mut g = Scenario::new(db)
+        .spec(|s| {
+            s.shared_zones = true;
+            s.auto_single = false;
+        })
+        .battlefield(0, &[DANDAN, "Island"])
+        .battlefield(1, &["Island"; 6])
+        .hand(1, &["Supplant Form"])
+        .library(0, &["Island"; 6])
+        .at(Step::Main1, 1)
+        .start();
+    let d = g.card(0, DANDAN, Zone::Battlefield);
+    let s = g.card(1, "Supplant Form", Zone::Hand);
+    g.choose(Choice::Cast(s));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    g.choose(g.tgt(d));
+    drive_paying(&mut g, |g| g.stack().is_empty() && at_priority(g));
+    assert_eq!(g.obj(d).zone, Zone::Hand, "back to its owner's hand");
+    assert!(g.player(0).hand.contains(&d));
+    let copies: Vec<_> = g.permanents_of(1).filter(|&c| g.name(c) == DANDAN && g.is_token(c)).collect();
+    assert_eq!(copies.len(), 1, "one token copy, the caster's");
+    assert_eq!((g.power(copies[0]), g.toughness(copies[0])), (4, 1));
+}
+
+/// Ray of Command: "Untap target creature an opponent controls and gain control of it until end of turn. That
+/// creature gains haste until end of turn. When you lose control of the creature, tap it." Cast in its owner's
+/// turn: control ends in the cleanup step (CR 514.2), the delayed trigger taps it (603.7, 514.3a), and it stays
+/// tapped through the caster's turn (it untaps in its controller's untap step only).
+#[test]
+fn ray_of_command_steals_a_creature_until_end_of_turn_and_taps_it_when_control_is_lost() {
+    let db = CardDb::fish();
+    let mut g = Scenario::new(db)
+        .spec(|s| {
+            s.shared_zones = true;
+            s.auto_single = false;
+        })
+        .battlefield(0, &[DANDAN, "Island"])
+        .battlefield(1, &["Island"; 4])
+        .hand(1, &["Ray of Command"])
+        .library(0, &["Island"; 8])
+        .at(Step::Main1, 0)
+        .start();
+    let d = g.card(0, DANDAN, Zone::Battlefield);
+    g.set_tapped(d, true);
+    let ray = g.card(1, "Ray of Command", Zone::Hand);
+    g.pass_until(|g| g.has_option(Choice::Cast(ray)));
+    g.choose(Choice::Cast(ray));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    let own = g.card(1, "Island", Zone::Battlefield);
+    assert!(!g.has_option(g.tgt(own)), "a creature an opponent controls only");
+    g.choose(g.tgt(d));
+    drive_paying(&mut g, |g| g.stack().is_empty() && at_priority(g));
+    assert_eq!(g.obj(d).controller, 1, "control gained");
+    assert!(!g.obj(d).tapped, "untapped");
+    assert!(g.has_kw(d, engine::db::Kw::Haste));
+    g.drive_until(|g| g.turn().active == 1);
+    assert_eq!(g.turn().active, 1, "{:?}: {:?}", g.kind(), g.options_desc());
+    assert_eq!(g.obj(d).controller, 0, "until end of turn");
+    assert!(g.obj(d).tapped, "tapped as control was lost: it stays tapped in the caster's turn");
+    assert!(!g.has_kw(d, engine::db::Kw::Haste));
+}
+
+/// The heuristic's "draw up to seven" (Diminishing Returns): seven, not the first option (0, which it took before);
+/// fewer when the shared library would run out, a card kept in it (CR 704.5b).
+#[test]
+fn the_heuristic_draws_up_to_seven_while_a_card_stays_in_the_library() {
+    use engine::decision::act;
+    for (library, want) in [(20usize, 7u16), (13, 2)] {
+        let mut g = Scenario::new(CardDb::fish())
+            .spec(|s| {
+                s.shared_zones = true;
+                s.auto_single = false;
+            })
+            .battlefield(0, &["Island"; 4])
+            .hand(0, &["Diminishing Returns"])
+            .library(0, &vec!["Island"; library])
+            .at(Step::Main1, 0)
+            .start();
+        let dr = g.card(0, "Diminishing Returns", Zone::Hand);
+        g.choose(Choice::Cast(dr));
+        g.drive_until(|g| g.kind() == Some(DecisionKind::ChooseMode));
+        let left = g.zones_of(0).library.len();
+        let legal: Vec<u16> = g.pending_decision().unwrap().options.iter().map(|o| o.action).collect();
+        let a = engine::az::bots::Heuristic::new(1).choose(&g, &legal);
+        assert_eq!(a, act::NUMBER + want, "{left} cards left in the shared library");
+    }
+}
+
+/// The heuristic's answer to the pending decision, as its choice.
+fn heuristic_choice(g: &Game) -> Choice {
+    let d = g.pending_decision().unwrap();
+    let legal: Vec<u16> = d.options.iter().map(|o| o.action).collect();
+    let a = engine::az::bots::Heuristic::new(1).choose(g, &legal);
+    d.options.iter().find(|o| o.action == a).map_or(Choice::Pass, |o| o.choice)
+}
+
+/// The heuristic in Forgetful Fish (H2 of the heuristic review): Dandan before any spell; card draw held for the
+/// opponent's end step (mana up for Memory Lapse), unless its land drop needs it now (no land played this turn and
+/// none in hand).
+#[test]
+fn the_fish_heuristic_casts_dandan_first_and_holds_card_draw_unless_it_needs_a_land() {
+    let scen = |hand: &[&str], lands_played: u8, step: Step, active: u8| {
+        Scenario::new(CardDb::fish())
+            .spec(|s| {
+                s.shared_zones = true;
+                s.auto_single = false;
+            })
+            .battlefield(0, &["Island"; 6])
+            .hand(0, hand)
+            .lands_played(0, lands_played)
+            .library(0, &["Island"; 20])
+            .at(step, active)
+            .start()
+    };
+    let g = scen(&[DANDAN, "Diminishing Returns", "Memory Lapse"], 1, Step::Main1, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Cast(g.card(0, DANDAN, Zone::Hand)), "Dandan before the costlier spell");
+    let g = scen(&["Accumulated Knowledge", "Memory Lapse"], 1, Step::Main1, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Pass, "card draw waits: land drop made, mana held up");
+    let g = scen(&["Brainstorm", "Memory Lapse"], 0, Step::Main1, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Cast(g.card(0, "Brainstorm", Zone::Hand)), "digs for the land drop");
+    let mut g = scen(&["Accumulated Knowledge", "Memory Lapse"], 0, Step::End, 1);
+    g.pass_until(|g| g.has_option(Choice::Cast(g.card(0, "Accumulated Knowledge", Zone::Hand))));
+    assert_eq!(heuristic_choice(&g), Choice::Cast(g.card(0, "Accumulated Knowledge", Zone::Hand)), "at the opponent's end step");
+}
+
+/// The heuristic's Izzet Boilerworks return in Forgetful Fish: a tapped Island first; never the last Island while it
+/// controls a Dandan (it would be sacrificed), another land instead; without a Dandan the last Island is fine.
+#[test]
+fn the_fish_heuristic_returns_a_tapped_island_to_boilerworks_but_never_dandans_last_island() {
+    let scen = |board: &[&str]| {
+        Scenario::new(CardDb::fish())
+            .spec(|s| {
+                s.shared_zones = true;
+                s.auto_single = false;
+            })
+            .battlefield(0, board)
+            .hand(0, &["Izzet Boilerworks"])
+            .library(0, &["Island"; 20])
+            .at(Step::Main1, 0)
+            .start()
+    };
+    let ask = |g: &mut Game| {
+        let b = g.card(0, "Izzet Boilerworks", Zone::Hand);
+        g.choose(Choice::Play(b));
+        g.drive_until(|g| g.kind() == Some(DecisionKind::ChoosePermanent));
+        heuristic_choice(g)
+    };
+    let mut g = scen(&["Island", "Island", DANDAN]);
+    let tapped = g.permanents_of(0).find(|&c| g.name(c) == "Island").unwrap();
+    g.set_tapped(tapped, true);
+    assert_eq!(ask(&mut g), Choice::Card(tapped), "the tapped Island");
+    let mut g = scen(&["Island", "Halimar Depths", DANDAN]);
+    let depths = g.card(0, "Halimar Depths", Zone::Battlefield);
+    assert_eq!(ask(&mut g), Choice::Card(depths), "not Dandan's last Island");
+    let mut g = scen(&["Island", "Halimar Depths"]);
+    let island = g.card(0, "Island", Zone::Battlefield);
+    assert_eq!(ask(&mut g), Choice::Card(island), "no Dandan: the Island is fine");
+}
+
+/// The heuristic attacks in Forgetful Fish only while winning the damage race - its life at least the opponent's,
+/// removal in hand, or the faster clock (it strikes first) - else holds its Dandan back to block.
+#[test]
+fn the_fish_heuristic_attacks_only_while_winning_the_race() {
+    // (Their Dandans, its life, its hand, attacks.)
+    let cases: [(usize, i64, &[&str], bool); 4] =
+        [(1, 20, &[], true), (1, 12, &[], false), (2, 20, &[], true), (2, 12, &["Unsubstantiate"], true)];
+    for (theirs, life, hand, attack) in cases {
+        let mut board1 = vec!["Island", "Island"];
+        board1.extend(std::iter::repeat(DANDAN).take(theirs));
+        let mut g = Scenario::new(CardDb::fish())
+            .spec(|s| {
+                s.shared_zones = true;
+                s.auto_single = false;
+            })
+            .battlefield(0, &[DANDAN, "Island"])
+            .hand(0, hand)
+            .battlefield(1, &board1)
+            .life(0, life)
+            .library(0, &["Island"; 20])
+            .at(Step::Main1, 0)
+            .start();
+        let d = g.card(0, DANDAN, Zone::Battlefield);
+        g.drive_until(|g| g.kind() == Some(DecisionKind::DeclareAttackers));
+        assert_eq!(g.kind(), Some(DecisionKind::DeclareAttackers));
+        let want = if attack { Choice::Card(d) } else { Choice::Pass };
+        assert_eq!(heuristic_choice(&g), want, "{theirs} Dandan(s) against its one, its life {life}, hand {hand:?}");
+    }
 }
