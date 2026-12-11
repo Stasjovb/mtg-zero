@@ -50491,8 +50491,8 @@ assumptions: each player has a library and a graveyard of their own, and a card'
 
 ### 281.5 The cards ported
 
-The table plays 15 of the list's 23 names (64 of its 80 cards): the cube's Brainstorm, Memory Lapse and Island, the five
-lands and Mystic Retrieval the Fish IR lowered as it was, and six ported here:
+The table plays 16 of the list's 23 names (66 of its 80 cards): the cube's Brainstorm, Memory Lapse and Island, the five
+lands and Mystic Retrieval the Fish IR lowered as it was, and seven ported here:
 
 * **Dandan** ({U}{U} 4/1 Fish): "can't attack unless defending player controls an Island" - `LcDef::attack_unless`
   (a filter: a land with the subtype), read by `can_attack` (CR 508.1c; two players: the defending player is the
@@ -50514,10 +50514,17 @@ lands and Mystic Retrieval the Fish IR lowered as it was, and six ported here:
   pile back on top in the controller's order (`PutOnTop`), a "may" and the target's shuffle; "draw a card at the
   beginning of the next turn's upkeep" is the delayed draw lowered already. `LookTopOf` refuses (panics) on another
   player's own library - with shared zones every library is the one (docs/shortcuts.md).
+* **Predict**: "choose a card name, then target player mills a card; if a card with the chosen name was milled this
+  way, you draw two cards, otherwise one" - `FishOp::NameMillDraw`: as it resolves the caster names a card first (CR
+  608.2c, printed order), a `NameCard` decision over `Game::nameable_defs` (the game's card names, paged past 64 as
+  ENGINE.md 100.2's, and `PASS`: a name no card of the game has - with shared zones every card of the list is in the
+  game), then the mill (revealed: `mill(.., forced)`) and the draws. The encoding lists the names as an "as this
+  enters" name's (`Game::fish_naming`); the heuristic names the name with the most unseen copies (the shared library
+  and the other hand, `likeliest_unseen`).
 
 The `Ext::Fish` group (`engine/src/fish_ops.rs`) and the lowering module `lower/fish.rs` hold what the Fish cards add.
 Not yet ported (`tests/fish.rs` prints each blocker): Crystal Spray and Mind Bend (text changes, CR 612), Dance of the
-Skywise, Metamorphose, Predict, Ray of Command, Supplant Form, Vision Charm.
+Skywise, Metamorphose, Ray of Command, Supplant Form, Vision Charm.
 
 `hidden::force_library_card` and `lands_b::dredgers` read the library / graveyard through `zp` too (two multi-line
 sites the mechanical rewrite missed; no change outside shared zones). A look's rearrangement domain (`hidden::domain`)
@@ -50528,7 +50535,9 @@ knowledge of each (the Fish fuzz's information-set walk found the other seat's B
 
 * `"fish": true` (`MtgSpec::fish`): the Fish table, `decks.p0` the shared list, `decks.p1` empty, best-of-one; the
   free mulligan `[2, 5]` unless `"free_mulligan": [lo, hi]` or `null`. Without `decks` the list's supported cards
-  (`fish::supported_library`); the evaluation spec (`eval_json`, `mtgz.az.evaldecks.eval_spec`) keeps it (no
+  (`fish::supported_library`). The shared list holds at most `fish::MAX_LIBRARY` = 128 cards (the shared graveyard's
+  `GRAVEYARD` ids, both ranges) in place of a deck's 64 (`constructed::MAX_DECK`, 58.3): no Fish card lists the
+  library, and a hand is back to seven at each cleanup; the evaluation spec (`eval_json`, `mtgz.az.evaldecks.eval_spec`) keeps it (no
   evaluation decks). Refused with `constructed`, `sealed`, `pools`,
   `metagame`, `hidden_decklists`, `start`, `build`, `forced_find`. `az::fish::LIST` is the 80-card list;
   `fish::spec_json(max_turns)` a self-play spec.
@@ -50544,7 +50553,7 @@ Mystic Retrieval returns the other player's card from the shared graveyard to th
 returner's; a viewer's worlds deal the other hand from the whole pool (the pool's cards kept); the free and the
 regular mulligan; the spec, its default list and its refusals; the identity registry; each ported card (Dandan's attack
 restriction and state trigger, Accumulated Knowledge's count, Unsubstantiate on a spell and on a creature, Izzet
-Boilerworks' return, Diminishing Returns' refill). `tests/test_fish.py`: the presets, and random games through the
+Boilerworks' return, Diminishing Returns' refill, Predict's two draws on a hit and one on a miss). `tests/test_fish.py`: the presets, and random games through the
 bindings (finite rows, a world's row the real game's).
 
 ### 281.8 The encoding gates

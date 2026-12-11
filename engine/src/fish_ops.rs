@@ -2,10 +2,10 @@
 //! need. Same rules as `Op`: named after rules actions, never cards.
 
 use crate::db::Filter;
-use crate::decision::{Choice, DecisionKind, Opt};
+use crate::decision::{act, Choice, DecisionKind, Opt, Page};
 use crate::flow::Task;
 use crate::game::{Game, Pos};
-use crate::ids::Zone;
+use crate::ids::{DefId, PlayerId, Zone};
 use crate::resolve::{Flow, Frame};
 
 /// The Forgetful Fish instructions, inside `Ext::Fish`.
@@ -32,6 +32,18 @@ pub enum FishOp {
     /// player's own library would need a cloud for its owner, refused
     /// loudly).
     LookTopOf { who: crate::program::Who, n: u8 },
+    /// "Choose a card name, then target player mills `mill` cards. If a card
+    /// with the chosen name was milled this way, you draw `hit` cards.
+    /// Otherwise, you draw `miss` cards." (Predict.) The controller names a
+    /// card as the spell resolves, before the mill (CR 608.2c: in printed
+    /// order), as a permanent's "as this enters, choose a card name" offers
+    /// names: `NameCard` over [`Game::nameable_defs`] (`LIBRARY` + k, the k-th
+    /// name, paged past the 64 ids with the page's window in the frame's `i`,
+    /// ENGINE.md 100.2) or `PASS`, a name no card of the game has. With
+    /// shared zones every card of the list is an object of the game, so the
+    /// names are the list's whatever is hidden (ENGINE.md 281). The milled
+    /// cards are revealed (`mill(.., forced)`: the effect reads them).
+    NameMillDraw { who: crate::program::Who, mill: u8, hit: u8, miss: u8 },
 }
 
 impl FishOp {
@@ -39,8 +51,30 @@ impl FishOp {
     pub fn uses_event(&self) -> bool {
         match self {
             FishOp::ReturnControlledToHand { .. } | FishOp::ExileTop { .. } | FishOp::EachDrawsUpTo { .. } => false,
-            FishOp::LookTopOf { who, .. } => *who == crate::program::Who::EventPlayer,
+            FishOp::LookTopOf { who, .. } | FishOp::NameMillDraw { who, .. } => *who == crate::program::Who::EventPlayer,
         }
+    }
+}
+
+impl Game {
+    /// Is the pending decision [`FishOp::NameMillDraw`]'s name (its options
+    /// are names by [`nameable_defs`](Self::nameable_defs), as a "choose a
+    /// card name" as a permanent enters: the encoding's names list and the
+    /// heuristic read them so, ENGINE.md 281)?
+    pub(crate) fn fish_naming(&self) -> bool {
+        matches!(self.agenda.last(), Some(Task::Run(f))
+            if matches!(self.db.ability(f.ability).program.get(f.pc as usize),
+                Some(crate::program::Op::Ext(crate::program::Ext::Fish(FishOp::NameMillDraw { .. })))))
+    }
+
+    /// Ask `p` for [`FishOp::NameMillDraw`]'s name: page `f.i` of the names
+    /// ([`nameable_defs`](Self::nameable_defs)) and `PASS`.
+    fn ask_fish_name(&mut self, f: &mut Frame, p: PlayerId) -> Flow {
+        let items: Vec<(u32, Choice)> = self.nameable_defs().into_iter().enumerate().map(|(i, d)| (i as u32, Choice::Def(d))).collect();
+        let pass = vec![Opt { action: act::PASS, choice: Choice::Pass }];
+        let page = Page { range: 0, window: f.i };
+        self.ask_paged(Task::Run(f.clone()), page, p, DecisionKind::NameCard, act::LIBRARY, act::LIBRARY_N, &items, pass);
+        Flow::Suspend
     }
 }
 
@@ -88,6 +122,28 @@ impl Game {
                     "LookTopOf: P{p} looking at P{q}'s own library is not supported (ENGINE.md 281)"
                 );
                 self.look_top(f, p, *n as usize, false);
+                Flow::Next
+            }
+            FishOp::NameMillDraw { who, mill, hit, miss } => {
+                let p = f.controller;
+                let named: Option<DefId> = match self.answer.take() {
+                    Some(Choice::Def(d)) => Some(d),
+                    Some(Choice::Pass) => None,
+                    Some(Choice::Page(next)) => {
+                        f.i = next.window;
+                        return self.ask_fish_name(f, p);
+                    }
+                    Some(other) => unreachable!("name answer {other:?}"),
+                    None => return self.ask_fish_name(f, p),
+                };
+                let name = named.map(|d| crate::sneak_show::face_name(self.db.def(d)).to_string());
+                self.note(|_| format!("P{p} names {}", name.as_deref().unwrap_or("a card no card of the game is")));
+                let Some(q) = self.who(f, *who) else { return Flow::Next };
+                let milled = self.mill(q, *mill as usize, true);
+                let hit_it = name.as_deref().is_some_and(|n| milled.iter().any(|&c| self.has_name(c, n)));
+                for _ in 0..if hit_it { *hit } else { *miss } {
+                    self.draw(p);
+                }
                 Flow::Next
             }
             FishOp::EachDrawsUpTo { n } => {

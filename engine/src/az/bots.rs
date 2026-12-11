@@ -762,6 +762,8 @@ impl Heuristic {
             // A name for a tax (Anointed Peacekeeper): the opponent's most
             // expensive card.
             K::NameCard if matches!(g.agenda.last(), Some(Task::AsEnters { .. })) => Some(Self::best_card(g, d)),
+            // A name to mill (Predict, ENGINE.md 281): the likeliest card.
+            K::NameCard if g.fish_naming() => Some(Self::likeliest_unseen(g, d, p)),
             // A free spell from among the exiled cards (Crabomination): the
             // costliest.
             K::ChooseExiled if matches!(g.agenda.last(), Some(Task::Run(f))
@@ -1896,6 +1898,25 @@ impl Heuristic {
             })
             .max()
             .map_or(d.options[0].action, |b| b.1)
+    }
+
+    /// The `NameCard` option with the most cards `p` can't see by its name:
+    /// the shared library and the other player's hand together, whose
+    /// contents (not their split or order) the open list gives away
+    /// (ENGINE.md 281). Ties: the lowest id; no name offered: the first option.
+    fn likeliest_unseen(g: &Game, d: &Decision, p: PlayerId) -> u16 {
+        let unseen: Vec<CardIdx> = g.zones_of(p).library.iter().chain(g.player(opp(p)).hand.iter()).copied().collect();
+        d.options
+            .iter()
+            .filter_map(|o| match o.choice {
+                Choice::Def(x) => {
+                    let name = crate::sneak_show::face_name(g.db.def(x));
+                    Some((unseen.iter().filter(|&&c| g.has_name(c, name)).count(), std::cmp::Reverse(o.action)))
+                }
+                _ => None,
+            })
+            .max()
+            .map_or(d.options[0].action, |b| b.1 .0)
     }
 }
 

@@ -995,6 +995,13 @@ impl MtgSpec {
             }
         }
         for (p, (d, sb)) in lists.into_iter().enumerate() {
+            if s.fish {
+                // (ENGINE.md 281: the shared list's limit is the shared graveyard's slots, `fish::MAX_LIBRARY`.)
+                if d.len() > fish::MAX_LIBRARY {
+                    return Err(format!("mtg spec: fish's shared list has {} cards: at most {} (ENGINE.md 281)", d.len(), fish::MAX_LIBRARY));
+                }
+                continue;
+            }
             constructed::check_size(db, d, sb).map_err(|e| format!("mtg spec: p{p}'s deck: {e}"))?;
             // (ENGINE.md 124.2, 123: `needs_layout_v7`'s cards make state layout v6 can't encode; the
             // `mtg` game is layout v7, which does (ENGINE.md 125), and `mtg_eoe`, layout v6, refuses a

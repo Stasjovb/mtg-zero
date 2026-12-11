@@ -509,3 +509,43 @@ fn portent_orders_the_shared_library_and_draws_next_upkeep() {
     g.drive_until(|g| g.turn().step == Step::Draw || g.player(0).hand.len() > 0);
     assert_eq!(g.player(0).hand.len(), 1, "the caster drew at the next upkeep");
 }
+
+/// Predict (ENGINE.md 281): as it resolves the caster names a card (the game's
+/// card names, `NameCard`), the target player mills one card from the shared
+/// library, and the caster draws two if the milled card has the name, one
+/// otherwise.
+#[test]
+fn predict_names_a_card_then_draws_two_on_a_hit_and_one_on_a_miss() {
+    let db = CardDb::fish();
+    for (named, draws) in [("Brainstorm", 2usize), ("Memory Lapse", 1), ("Island", 1)] {
+        let mut g = Scenario::new(db)
+            .spec(|s| {
+                s.shared_zones = true;
+                s.auto_single = false;
+            })
+            .battlefield(0, &["Island", "Island"])
+            .hand(0, &["Predict"])
+            .library(0, &["Brainstorm", "Memory Lapse", "Island", "Island"])
+            .at(Step::Main1, 0)
+            .start();
+        let top = *g.zones_of(0).library.last().unwrap();
+        assert_eq!(g.name(top), "Brainstorm", "the scenario's top card");
+        let predict = g.card(0, "Predict", Zone::Hand);
+        g.choose(Choice::Cast(predict));
+        g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+        g.choose(Choice::Target(engine::Target::Player(1)));
+        g.drive_until(|g| g.kind() == Some(DecisionKind::NameCard) || g.stack().is_empty() && at_priority(g));
+        assert_eq!(g.kind(), Some(DecisionKind::NameCard), "the caster names a card as Predict resolves");
+        for n in ["Brainstorm", "Island", "Memory Lapse", "Predict"] {
+            assert!(g.has_option(Choice::Def(db.id(n).unwrap())), "{n} can be named: {:?}", g.options_desc());
+        }
+        assert!(g.has_option(Choice::Pass), "a name no card of the game has");
+        g.choose(Choice::Def(db.id(named).unwrap()));
+        g.drive_until(|g| g.stack().is_empty() && at_priority(g));
+        assert_eq!(g.zones_of(0).graveyard.iter().filter(|&&c| c == top).count(), 1, "naming {named}: the top card was milled");
+        assert!(g.player(1).graveyard.is_empty(), "one shared graveyard: P1's own list stays empty");
+        assert_eq!(g.player(0).hand.len(), draws, "naming {named}: {draws} card(s) drawn");
+        assert_eq!(g.zones_of(0).library.len(), 4 - 1 - draws, "naming {named}");
+    }
+}
+

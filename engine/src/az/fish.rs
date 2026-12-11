@@ -37,6 +37,15 @@ pub const LIST: [(u8, &str); 23] = [
 /// The shared library's size.
 pub const LIBRARY_SIZE: usize = 80;
 
+/// The most cards a Fish spec's shared list may hold (`MtgSpec::parse`, in
+/// place of a deck's `constructed::MAX_DECK`, 64): the shared graveyard's
+/// action slots, both `GRAVEYARD` ranges (`Game::graveyard_action`). The
+/// other 64-slot lists don't grow with the library in Fish: no Fish card
+/// lists the library (no search; Predict names by the game's card names,
+/// Brainstorm and Portent look at three), and a hand goes back to seven at
+/// its owner's cleanup, far below its 64 slots between two (ENGINE.md 281).
+pub const MAX_LIBRARY: usize = 2 * crate::decision::act::GRAVEYARD_N as usize;
+
 /// The list's card names, one per copy, in list order.
 pub fn names() -> Vec<&'static str> {
     LIST.iter().flat_map(|&(k, n)| std::iter::repeat_n(n, k as usize)).collect()

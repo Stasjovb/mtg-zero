@@ -43,6 +43,16 @@ pub(crate) fn lower_effect_fish(l: &mut Lowerer, b: &mut Builder, e: &cats::Effe
                 b.patch(at);
             }
         }
+        // "Choose a card name, then target player mills n cards. If a card
+        // with the chosen name was milled this way, you draw h cards.
+        // Otherwise, you draw m cards." (Predict.)
+        E::NameThenMillDrawOnHit(nodes::NameThenMillDrawOnHit { mill, hit, miss }) => {
+            let mill = l.int("NameThenMillDrawOnHit.mill", *mill, 1, 60) as u8;
+            let hit = l.int("NameThenMillDrawOnHit.hit", *hit, 0, 20) as u8;
+            let miss = l.int("NameThenMillDrawOnHit.miss", *miss, 0, 20) as u8;
+            let t = b.target(Filter::Player, 1, 1);
+            b.op(Op::Ext(Ext::Fish(FishOp::NameMillDraw { who: Who::TargetPlayer(t), mill, hit, miss })));
+        }
         // "Each player draws up to n cards" (Diminishing Returns).
         E::EachPlayerDrawsUpTo(nodes::EachPlayerDrawsUpTo { amount }) => {
             let n = l.int("EachPlayerDrawsUpTo.amount", *amount, 1, 20) as u8;
