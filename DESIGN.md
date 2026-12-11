@@ -978,3 +978,29 @@ a fixed set of 17lands pools and the player's own deck of each pool, in the same
 checkpoint piloting every seat; A, B and A - B with standard errors. Computed and logged only - a run's opt-in extra
 evaluation (`real_decks_every`, off by default) and a command line for any checkpoint - never fed to training, the deck
 choice, the evaluator, model selection or best.pt.
+
+## 10. Side project: Forgetful Fish (Stasjovb's fork, 2026-12-10)
+
+AlphaZero self-play on **Forgetful Fish**: a two-player format played from one shared 80-card library and one shared
+graveyard (blue spells, Islands and ten Dandan, the one creature), with house rules of its own (a card is owned by the
+player who drew it; the free mulligan of a hand of fewer than 2 or more than 5 lands). The list and the rules are those
+of the mtg-bot fork's Forgetful Fish (its web bot plays it). It lives beside the Delver mirror: the `mtg` game, the same
+engine and network code, its own card table (`CardDb::fish`, IR `data/cards/fish.ir.json`) and identities (from 736),
+nothing of the cube's work seeing it.
+
+* **Engine** (ENGINE.md 281): `GameSpec::shared_zones` (player 0's library and graveyard are both players'), the
+  holder-owns rule, the free mulligan, one hidden pool per viewer (the other hand and the library dealt together), the
+  spec `"fish": true` and the fuzz pool `fish`. The format's rules and the engine's simplifications of them are listed
+  in docs/shortcuts.md ("Format rules (not CR)").
+* **Cards**: the list's 23 names. The cube's Brainstorm, Memory Lapse and Island, 6 of the 20 others as lowered, and
+  Dandan, Accumulated Knowledge, Unsubstantiate, Izzet Boilerworks and Diminishing Returns ported (62 of the 80 cards);
+  the other 9 (text changes, Ray of Command's control, Supplant Form's copy, ...) are ported one by one, each with its
+  rulings as tests. Until then the engine plays the list's supported cards (the spec's default).
+* **Presets** `fish` (the Delver mirror's settings, sized for one laptop) and `fish-smoke`. Yardsticks: the M7c
+  heuristic playing the same library (the Elo anchor), random, Elo between iterations.
+
+| # | Milestone | Status |
+|---|---|---|
+| F1 | Shared zones, the free mulligan, the Fish table and spec, the fuzz pool, five cards (Dandan first); the presets | branch `feat/forgetful-fish` (ENGINE.md 281) |
+| F2 | The other 9 cards | under way |
+| F3 | The run | after F1 |
