@@ -2,10 +2,10 @@
 //! other lowering module covers.
 
 use super::Lowerer;
-use crate::db::{types, Filter, KwSet, Mod};
+use crate::db::{types, DelayedWhen, Filter, Kw, KwSet, Mod};
 use crate::fish_ops::FishOp;
 use crate::layers::Until;
-use crate::program::{Builder, Ext, On, Op, PileDest, Who};
+use crate::program::{Amount, Builder, CopyOf, EoeD, Ext, On, Op, PileDest, Who};
 use card_ir::{cats, nodes};
 
 /// Lower an effect class of the Fish cards; `false` if the class is not one
@@ -132,6 +132,33 @@ pub(crate) fn lower_effect_fish(l: &mut Lowerer, b: &mut Builder, e: &cats::Effe
         E::EachPlayerDrawsUpTo(nodes::EachPlayerDrawsUpTo { amount }) => {
             let n = l.int("EachPlayerDrawsUpTo.amount", *amount, 1, 20) as u8;
             b.op(Op::Ext(Ext::Fish(FishOp::EachDrawsUpTo { n })));
+        }
+        // "Return target creature to its owner's hand. You create a token that's a copy of that
+        // creature" (Supplant Form): a copy of it as it last existed on the battlefield (CR 608.2h,
+        // 707.2).
+        E::BounceTargetThenTokenCopy(nodes::BounceTargetThenTokenCopy {}) => {
+            let t = b.target(Filter::Type(types::CREATURE), 1, 1);
+            b.op(Op::ReturnToHand { tgt: t });
+            let (of, exc) = (CopyOf::Target { i: t, lki: true }, crate::copies::Except::default());
+            b.op(Op::Ext(Ext::CreateTokenCopy { of, who: Who::You, n: Amount::Fixed(1), exc }));
+            b.op(Op::Ext(Ext::TokensCreated));
+        }
+        // "Untap target creature an opponent controls and gain control of it until end of turn.
+        // That creature gains haste until end of turn. When you lose control of the creature, tap
+        // it" (Ray of Command): a delayed triggered ability (CR 603.7) that triggers as its
+        // controller changes (`DelayedWhen::ControlLost`).
+        E::UntapGainControlHasteTapWhenLost(nodes::UntapGainControlHasteTapWhenLost {}) => {
+            let theirs = Filter::And(Box::new(Filter::Type(types::CREATURE)), Box::new(Filter::Controller(false)));
+            let t = b.target(theirs, 1, 1);
+            b.op(Op::Untap { tgt: t });
+            b.op(Op::Ext(Ext::EoeD(EoeD::GainControlUntilEndOfTurn { on: On::Target(t) })));
+            let mut haste = KwSet::default();
+            haste.insert(Kw::Haste);
+            b.op(Op::Ext(Ext::Apply { on: On::Target(t), mods: vec![Mod::Keywords(haste)], until: Until::EndOfTurn }));
+            let mut d = Builder::default();
+            d.op(Op::Ext(Ext::Tap { on: On::EventObj }));
+            let k = l.delayed_ability(d.finish());
+            b.op(Op::Ext(Ext::EoeD(EoeD::DelayAboutTarget { k, when: DelayedWhen::ControlLost, tgt: t })));
         }
         _ => return false,
     }

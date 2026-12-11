@@ -50491,8 +50491,8 @@ assumptions: each player has a library and a graveyard of their own, and a card'
 
 ### 281.5 The cards ported
 
-The table plays 19 of the list's 23 names (72 of its 80 cards): the cube's Brainstorm, Memory Lapse and Island, the five
-lands and Mystic Retrieval the Fish IR lowered as it was, and ten ported here:
+The table plays 21 of the list's 23 names (76 of its 80 cards): the cube's Brainstorm, Memory Lapse and Island, the five
+lands and Mystic Retrieval the Fish IR lowered as it was, and twelve ported here:
 
 * **Dandan** ({U}{U} 4/1 Fish): "can't attack unless defending player controls an Island" - `LcDef::attack_unless`
   (a filter: a land with the subtype), read by `can_attack` (CR 508.1c; two players: the defending player is the
@@ -50544,10 +50544,22 @@ lands and Mystic Retrieval the Fish IR lowered as it was, and ten ported here:
   Mountain (99.12) - `abilities`, `source_def`, `own_ability_slots`, `activated_home`, `keywords_of`, the trigger
   scans, `statics_on`. An Island made a Mountain taps for {R}, and its controller's Dandan is sacrificed. "Target
   artifact phases out" - `W3::PhaseOut` on the target (the list has no artifact: the mode is never chosen).
+* **Supplant Form**: "return target creature to its owner's hand; you create a token that's a copy of that creature" -
+  `Op::ReturnToHand`, then `Ext::CreateTokenCopy` of the target as it last existed on the battlefield (`CopyOf::Target`
+  with `lki`: the copiable values recorded as it left, CR 608.2h, 707.2).
+* **Ray of Command**: "untap target creature an opponent controls and gain control of it until end of turn; that
+  creature gains haste until end of turn; when you lose control of the creature, tap it" - `Op::Untap`,
+  `EoeD::GainControlUntilEndOfTurn` (`Mod::ControlFrom`, ended in the cleanup step, CR 514.2), haste until end of turn,
+  and a delayed triggered ability (CR 603.7, `EoeD::DelayAboutTarget`) with the new `DelayedWhen::ControlLost`: it
+  triggers as the permanent's controller changes from the ability's controller (`Game::control_lost`, from
+  `apply_control`), not as a step begins; in the cleanup step that gives priority and another cleanup (514.3a). As a
+  step begins one whose permanent has left the battlefield or isn't its controller's is gone untriggered
+  (`fire_delayed`). Its resolution taps the event object (`Ext::Tap` on `On::EventObj`): cast in its owner's turn, the
+  creature stays tapped through the caster's turn. The delayed-ability token has no `WHEN` slot left: it shows as the
+  next cleanup's (docs/shortcuts.md).
 
 The `Ext::Fish` group (`engine/src/fish_ops.rs`) and the lowering module `lower/fish.rs` hold what the Fish cards add.
-Not yet ported (`tests/fish.rs` prints each blocker): Crystal Spray and Mind Bend (text changes, CR 612), Ray of
-Command, Supplant Form.
+Not yet ported (`tests/fish.rs` prints each blocker): Crystal Spray and Mind Bend (text changes, CR 612).
 
 `hidden::force_library_card` and `lands_b::dredgers` read the library / graveyard through `zp` too (two multi-line
 sites the mechanical rewrite missed; no change outside shared zones). A look's rearrangement domain (`hidden::domain`)
@@ -50565,8 +50577,8 @@ knowledge of each (the Fish fuzz's information-set walk found the other seat's B
   `metagame`, `hidden_decklists`, `start`, `build`, `forced_find`. `az::fish::LIST` is the 80-card list;
   `fish::spec_json(max_turns)` a self-play spec.
 * `FUZZ_POOL=fish`: random games of the list's supported cards with shared zones and the free mulligan, every check of
-  `play` (invariants, rules checks, the information-set walks, determinize). 500 games (the 72-card list of 281.5): wins
-  228 / 244, 28 draws, mean 41.9 turns, no rules check violated, 14,446 information-set walks. The walks found Vision
+  `play` (invariants, rules checks, the information-set walks, determinize). 500 games (the 76-card list of 281.5): wins
+  217 / 227, 56 draws, mean 43.3 turns, no rules check violated, 14,630 information-set walks. The walks found Vision
   Charm's basic land type asked again as its land type (a world dealt while it was pending re-runs the frame: a
   stage past the first asks its own question).
 
@@ -50579,7 +50591,8 @@ returner's; a viewer's worlds deal the other hand from the whole pool (the pool'
 regular mulligan; the spec, its default list and its refusals; the identity registry; each ported card (Dandan's attack
 restriction and state trigger, Accumulated Knowledge's count, Unsubstantiate on a spell and on a creature, Izzet
 Boilerworks' return, Diminishing Returns' refill, Predict's two draws on a hit and one on a miss, Dance of the Skywise's 4/4 flying Dragon Illusion until end of turn,
-Metamorphose's tuck and the put from hand, Vision Charm's Islands made Mountains until end of turn). `tests/test_fish.py`: the presets, and random games through the
+Metamorphose's tuck and the put from hand, Vision Charm's Islands made Mountains until end of turn, Supplant Form's
+bounce and token copy, Ray of Command's control until end of turn and its tap as control is lost). `tests/test_fish.py`: the presets, and random games through the
 bindings (finite rows, a world's row the real game's).
 
 ### 281.8 The encoding gates

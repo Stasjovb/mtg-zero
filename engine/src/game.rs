@@ -2567,6 +2567,10 @@ impl Game {
             return;
         }
         let turn = self.turn.number;
+        // "When you lose control of" it (Ray of Command, CR 603.7).
+        if !self.delayed.is_empty() {
+            self.control_lost(c);
+        }
         // CR 708.5: the controller of a face-down permanent may look at it.
         if !self.face_down_ids.is_empty() && self.face_down_ids.iter().any(|x| x.0 == c) {
             self.look_face_down(c, p);

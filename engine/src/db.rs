@@ -764,6 +764,13 @@ pub enum DelayedWhen {
     /// ENGINE.md 124.1): an upkeep of theirs that begins after it was
     /// created (one in progress has begun already, CR 603.7a, 503.1a).
     YourNextUpkeep,
+    /// When its controller loses control of the permanent it is about (Ray of
+    /// Command's "when you lose control of the creature", CR 603.7, 613.1b):
+    /// as that permanent's controller changes from theirs
+    /// (`Game::control_lost`), not as a step begins. Gone untriggered once,
+    /// as a step begins, the permanent has left the battlefield or isn't
+    /// theirs (ENGINE.md 281.5).
+    ControlLost,
 }
 
 impl EventKind {

@@ -55,7 +55,9 @@ fn the_fish_table_holds_the_list() {
         "Mystic Retrieval",
         "Portent",
         "Predict",
+        "Ray of Command",
         "Remote Isle",
+        "Supplant Form",
         "Svyelunite Temple",
         "Temple of Epiphany",
         "Unsubstantiate",
@@ -690,4 +692,83 @@ fn vision_charm_makes_islands_mountains_until_end_of_turn() {
         assert!(g.has_subtype(c, island) && !g.has_subtype(c, mountain), "until end of turn");
         assert_eq!(db.def(g.activated_home_pub(c, engine::db::AbilitySlot::Activated(0))).name, "Island");
     }
+}
+
+/// Drive until `stop`, paying mana with the first source offered.
+fn drive_paying(g: &mut Game, stop: impl Fn(&Game) -> bool) {
+    loop {
+        g.drive_until(|g| stop(g) || g.kind() == Some(DecisionKind::PayMana));
+        if stop(g) || g.kind() != Some(DecisionKind::PayMana) {
+            return;
+        }
+        let o = g.offered().into_iter().find(|&c| c != Choice::Pass).expect("a mana source");
+        g.choose(o);
+    }
+}
+
+/// Supplant Form: "Return target creature to its owner's hand. You create a token that's a copy of that creature."
+/// The token copies the creature as it last existed on the battlefield (CR 608.2h, 707.2).
+#[test]
+fn supplant_form_returns_a_creature_and_makes_a_token_copy_of_it() {
+    let db = CardDb::fish();
+    let mut g = Scenario::new(db)
+        .spec(|s| {
+            s.shared_zones = true;
+            s.auto_single = false;
+        })
+        .battlefield(0, &[DANDAN, "Island"])
+        .battlefield(1, &["Island"; 6])
+        .hand(1, &["Supplant Form"])
+        .library(0, &["Island"; 6])
+        .at(Step::Main1, 1)
+        .start();
+    let d = g.card(0, DANDAN, Zone::Battlefield);
+    let s = g.card(1, "Supplant Form", Zone::Hand);
+    g.choose(Choice::Cast(s));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    g.choose(g.tgt(d));
+    drive_paying(&mut g, |g| g.stack().is_empty() && at_priority(g));
+    assert_eq!(g.obj(d).zone, Zone::Hand, "back to its owner's hand");
+    assert!(g.player(0).hand.contains(&d));
+    let copies: Vec<_> = g.permanents_of(1).filter(|&c| g.name(c) == DANDAN && g.is_token(c)).collect();
+    assert_eq!(copies.len(), 1, "one token copy, the caster's");
+    assert_eq!((g.power(copies[0]), g.toughness(copies[0])), (4, 1));
+}
+
+/// Ray of Command: "Untap target creature an opponent controls and gain control of it until end of turn. That
+/// creature gains haste until end of turn. When you lose control of the creature, tap it." Cast in its owner's
+/// turn: control ends in the cleanup step (CR 514.2), the delayed trigger taps it (603.7, 514.3a), and it stays
+/// tapped through the caster's turn (it untaps in its controller's untap step only).
+#[test]
+fn ray_of_command_steals_a_creature_until_end_of_turn_and_taps_it_when_control_is_lost() {
+    let db = CardDb::fish();
+    let mut g = Scenario::new(db)
+        .spec(|s| {
+            s.shared_zones = true;
+            s.auto_single = false;
+        })
+        .battlefield(0, &[DANDAN, "Island"])
+        .battlefield(1, &["Island"; 4])
+        .hand(1, &["Ray of Command"])
+        .library(0, &["Island"; 8])
+        .at(Step::Main1, 0)
+        .start();
+    let d = g.card(0, DANDAN, Zone::Battlefield);
+    g.set_tapped(d, true);
+    let ray = g.card(1, "Ray of Command", Zone::Hand);
+    g.pass_until(|g| g.has_option(Choice::Cast(ray)));
+    g.choose(Choice::Cast(ray));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    let own = g.card(1, "Island", Zone::Battlefield);
+    assert!(!g.has_option(g.tgt(own)), "a creature an opponent controls only");
+    g.choose(g.tgt(d));
+    drive_paying(&mut g, |g| g.stack().is_empty() && at_priority(g));
+    assert_eq!(g.obj(d).controller, 1, "control gained");
+    assert!(!g.obj(d).tapped, "untapped");
+    assert!(g.has_kw(d, engine::db::Kw::Haste));
+    g.drive_until(|g| g.turn().active == 1);
+    assert_eq!(g.turn().active, 1, "{:?}: {:?}", g.kind(), g.options_desc());
+    assert_eq!(g.obj(d).controller, 0, "until end of turn");
+    assert!(g.obj(d).tapped, "tapped as control was lost: it stays tapped in the caster's turn");
+    assert!(!g.has_kw(d, engine::db::Kw::Haste));
 }

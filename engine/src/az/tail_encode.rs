@@ -1089,6 +1089,10 @@ pub(crate) fn write_tail_segments(cx: &Cx, list: &[Option<CardIdx>], tail: &mut 
             W::YourNextTurnEndStep => 4,
             W::EndOfCombat => 5,
             W::YourNextUpkeep => 6,
+            // (No slot of its own, `dl::WHENS`: shown as the next cleanup's, the moment it
+            // comes in the Fish games that make it, where control taken "until end of turn"
+            // ends; docs/shortcuts.md.)
+            W::ControlLost => 1,
         };
         s[dl::WHEN + w] = 1.0;
         s[if d.controller == cx.me { dl::MINE } else { dl::THEIRS }] = 1.0;
