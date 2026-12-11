@@ -2,9 +2,10 @@
 //! other lowering module covers.
 
 use super::Lowerer;
-use crate::db::{types, Filter};
+use crate::db::{types, Filter, KwSet, Mod};
 use crate::fish_ops::FishOp;
-use crate::program::{Builder, Ext, Op, PileDest, Who};
+use crate::layers::Until;
+use crate::program::{Builder, Ext, On, Op, PileDest, Who};
 use card_ir::{cats, nodes};
 
 /// Lower an effect class of the Fish cards; `false` if the class is not one
@@ -52,6 +53,80 @@ pub(crate) fn lower_effect_fish(l: &mut Lowerer, b: &mut Builder, e: &cats::Effe
             let miss = l.int("NameThenMillDrawOnHit.miss", *miss, 0, 20) as u8;
             let t = b.target(Filter::Player, 1, 1);
             b.op(Op::Ext(Ext::Fish(FishOp::NameMillDraw { who: Who::TargetPlayer(t), mill, hit, miss })));
+        }
+        // "Until end of turn, target creature you control becomes a <colour>
+        // <subtypes> with base power and toughness p/t, loses all abilities,
+        // and gains <keywords>." (Dance of the Skywise.) CR 205.1b: its
+        // creature types become exactly these; its card types stay. One
+        // modifier after the other, each with the next timestamp
+        // (`Game::add_effect`): the keywords come after the ability loss and
+        // stay (CR 613.7).
+        E::TargetYouControlBecomesUEOT(nodes::TargetYouControlBecomesUEOT { colors, creature_subtypes, base_pt, lose_all_abilities, keywords }) => {
+            const W: &str = "TargetYouControlBecomesUEOT";
+            let t = b.target(Filter::And(Box::new(Filter::Type(types::CREATURE)), Box::new(Filter::Controller(true))), 1, 1);
+            let subtypes = creature_subtypes.iter().filter_map(|s| l.set_subtype("TargetYouControlBecomesUEOT.creature_subtypes", s)).collect();
+            let mut mods = vec![Mod::Types { add: 0, subtypes, replace: true }];
+            if !colors.is_empty() {
+                let mut m = 0;
+                for c in colors {
+                    match crate::mana::letter_index(c) {
+                        Some(i) if i < 5 => m |= 1 << i,
+                        _ => l.unsupported(format!("{W}.colors({c})")),
+                    }
+                }
+                mods.push(Mod::Colors(m));
+            }
+            if *lose_all_abilities {
+                mods.push(Mod::LoseAllAbilities);
+            }
+            let mut kws = KwSet::default();
+            for k in keywords {
+                match super::effect_ext::kw_by_name(k) {
+                    Some(k) => kws.insert(k),
+                    None => l.unsupported(format!("{W}.keywords({k})")),
+                }
+            }
+            if !kws.is_empty() {
+                mods.push(Mod::Keywords(kws));
+            }
+            match base_pt[..] {
+                [p, q] => mods.push(Mod::set_pt(l.int("TargetYouControlBecomesUEOT.base_pt", p, 0, 99), l.int("TargetYouControlBecomesUEOT.base_pt", q, 0, 99))),
+                _ => l.unsupported(format!("{W}.base_pt(shape)")),
+            }
+            b.op(Op::Ext(Ext::Apply { on: On::Target(t), mods, until: Until::EndOfTurn }));
+        }
+        // "Put target permanent an opponent controls on top of its owner's
+        // library. That opponent may put <an artifact, creature, enchantment,
+        // or land> card from their hand onto the battlefield." (Metamorphose.)
+        // Two players: "that opponent" is the caster's opponent, who
+        // controlled the target.
+        E::TuckOpponentsPermanentTheyMayPutOne(nodes::TuckOpponentsPermanentTheyMayPutOne { card_types }) => {
+            let mut bits = 0;
+            for n in card_types {
+                match types::from_name(n) {
+                    Some(x) if x & types::PERMANENT == x => bits |= x,
+                    _ => l.unsupported(format!("TuckOpponentsPermanentTheyMayPutOne.card_types({n})")),
+                }
+            }
+            if bits == 0 {
+                l.unsupported("TuckOpponentsPermanentTheyMayPutOne.card_types(none)");
+                return true;
+            }
+            let t = b.target(Filter::And(Box::new(Filter::Type(types::PERMANENT)), Box::new(Filter::Controller(false))), 1, 1);
+            b.op(Op::PutInLibrary { tgt: t, depth: 0 });
+            b.op(Op::Ext(Ext::Fish(FishOp::MayPutFromHand { who: Who::Opponent, filter: Filter::Type(bits) })));
+        }
+        // "Choose a land type and a basic land type. Each land of the first
+        // chosen type becomes the second chosen type until end of turn."
+        // (Vision Charm.)
+        E::LandsOfChosenTypeBecomeBasicTypeUEOT(nodes::LandsOfChosenTypeBecomeBasicTypeUEOT {}) => {
+            b.op(Op::Ext(Ext::Fish(FishOp::LandTypeBecomesBasic)));
+        }
+        // "Target artifact phases out." (Vision Charm; CR 702.26b: and what
+        // is attached to it, 702.26e.)
+        E::TargetArtifactPhasesOut(nodes::TargetArtifactPhasesOut {}) => {
+            let t = b.target(Filter::Type(types::ARTIFACT), 1, 1);
+            b.op(Op::Ext(Ext::EoeW3(crate::eoe_w3::W3::PhaseOut { on: On::Target(t) })));
         }
         // "Each player draws up to n cards" (Diminishing Returns).
         E::EachPlayerDrawsUpTo(nodes::EachPlayerDrawsUpTo { amount }) => {

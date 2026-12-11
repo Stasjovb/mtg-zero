@@ -2274,6 +2274,12 @@ pub struct CardDb {
     /// ability), when a card of the table gives a basic land type
     /// (`CardDef::gives_basic_land_type`; `Game::granted_activated`).
     pub(crate) basic_abilities: Vec<(u16, DefId)>,
+    /// When a card of the table sets lands' land types to a basic land type
+    /// (`FishOp::LandTypeBecomesBasic`: Vision Charm, ENGINE.md 281): each
+    /// basic land type (W U B R G order) and the table's basic land card of
+    /// that name, whose abilities such a land has (CR 305.7: its rules
+    /// text's are gone, it has the type's mana ability; `Game::land_type_set`).
+    pub(crate) land_type_defs: Vec<(u16, DefId)>,
     /// A card of the table reads a creature's controller as it last existed
     /// (`EoeW2::EventObjControllerGainsSource`): the game keeps it
     /// (`Game::lki_toughness`; ENGINE.md 99.12).
@@ -2552,6 +2558,15 @@ impl CardDb {
         }
         db.land_subtypes = crate::eoe_w2::LAND_TYPES.iter().filter_map(|n| db.subtype_id(n)).collect();
         db.mountain = db.subtype_id("Mountain");
+        if db.defs.iter().any(|d| d.spell.as_ref().is_some_and(crate::fish_ops::sets_land_types)) {
+            for name in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+                // (Loud: the choice offers all five, ENGINE.md 281.)
+                let (Some(sub), Some(id)) = (db.subtype_id(name), db.id(name)) else {
+                    panic!("a card of the table sets land types, but the table has no {name} card or subtype (ENGINE.md 281)")
+                };
+                db.land_type_defs.push((sub, id));
+            }
+        }
         db.watch_lands_entered = db.defs.iter().any(|d| d.etb_counter_per_land_entered);
         db.dredge = db.defs.iter().any(|d| d.lands_b.dredge > 0);
         db.watch_lki_controller = db.defs.iter().any(crate::eoe_w2::reads_lki_controller);

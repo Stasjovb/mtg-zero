@@ -43,7 +43,7 @@ impl Game {
             let d = self.db.def(def);
             // (A permanent's abilities only: not one that lost all of them,
             // CR 613.1f, nor a nonbasic land that is a Mountain, 305.7.)
-            if d.trig_mask & bit == 0 || self.lost_abilities(c) || (self.moon_game && self.moon_on(c)) {
+            if d.trig_mask & bit == 0 || self.lost_abilities(c) || (self.moon_game && self.moon_on(c)) || self.land_type_set(c).is_some() {
                 continue;
             }
             let (controller, r) = (o.controller, ObjRef { idx: c, inc: o.inc });
@@ -71,7 +71,7 @@ impl Game {
         self.battlefield.iter().any(|&c| {
             let o = &self.objs[c.i()];
             let d = self.db.def(o.def);
-            if d.trig_mask & bit == 0 || self.lost_abilities(c) || (self.moon_game && self.moon_on(c)) {
+            if d.trig_mask & bit == 0 || self.lost_abilities(c) || (self.moon_game && self.moon_on(c)) || self.land_type_set(c).is_some() {
                 return false;
             }
             let r = ObjRef { idx: c, inc: o.inc };

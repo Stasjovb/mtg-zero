@@ -240,6 +240,9 @@ with them.
 * **Portent on another player's own library** (class B): `FishOp::LookTopOf` handles a library that is the
   controller's own zone (shared zones, or targeting themselves) and panics otherwise (its owner's cloud is not
   modelled); Portent is only in the Fish table, whose games always share zones.
+* **A land set to a basic land type keeps copy effects** (Vision Charm; class B): CR 305.7 also ends copy effects on
+  the land; `Game::land_type_set` gives it the basic land's abilities and land type only. The Fish list copies no
+  land (Supplant Form copies a creature).
 * **More than 64 cards in the shared graveyard** (class B): a graveyard choice's list is the whole graveyard up to its
   64 slots, past them the offered cards only (`graveyard_list_of`); the intermediate `GRAVEYARD` ids of the shared
   graveyard run over both ranges (128 cards, `graveyard_action`).

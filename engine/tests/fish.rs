@@ -43,6 +43,7 @@ fn the_fish_table_holds_the_list() {
     for n in [
         "Accumulated Knowledge",
         "Brainstorm",
+        "Dance of the Skywise",
         "Dand\u{e2}n",
         "Diminishing Returns",
         "Island",
@@ -50,12 +51,15 @@ fn the_fish_table_holds_the_list() {
         "Halimar Depths",
         "Izzet Boilerworks",
         "Lonely Sandbar",
+        "Metamorphose",
         "Mystic Retrieval",
         "Portent",
+        "Predict",
         "Remote Isle",
         "Svyelunite Temple",
         "Temple of Epiphany",
         "Unsubstantiate",
+        "Vision Charm",
     ] {
         assert!(db.id(n).is_some(), "{n} is supported");
     }
@@ -549,3 +553,141 @@ fn predict_names_a_card_then_draws_two_on_a_hit_and_one_on_a_miss() {
     }
 }
 
+/// Dance of the Skywise: "Until end of turn, target creature you control becomes a blue Dragon Illusion with base
+/// power and toughness 4/4, loses all abilities, and gains flying." Its creature types are replaced (CR 205.1b); the
+/// flying it gains comes after the ability loss and stays (CR 613.7); Dandan loses its attack restriction. At the
+/// cleanup step it is Dandan again (CR 514.2).
+#[test]
+fn dance_of_the_skywise_makes_a_4_4_flying_dragon_until_end_of_turn() {
+    let db = CardDb::fish();
+    let mut g = Scenario::new(db)
+        .spec(|s| {
+            s.shared_zones = true;
+            s.auto_single = false;
+        })
+        .battlefield(0, &[DANDAN, "Island", "Island"])
+        .hand(0, &["Dance of the Skywise"])
+        .battlefield(1, &["Halimar Depths"])
+        .library(0, &["Island"; 6])
+        .at(Step::Main1, 0)
+        .start();
+    let d = g.card(0, DANDAN, Zone::Battlefield);
+    let (fish_t, dragon, illusion) = (db.subtype_id("Fish").unwrap(), db.subtype_id("Dragon").unwrap(), db.subtype_id("Illusion").unwrap());
+    assert_eq!((g.power(d), g.toughness(d)), (4, 1));
+    let dance = g.card(0, "Dance of the Skywise", Zone::Hand);
+    g.choose(Choice::Cast(dance));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    let other = g.card(1, "Halimar Depths", Zone::Battlefield);
+    assert!(!g.has_option(g.tgt(other)), "a creature you control only");
+    g.choose(g.tgt(d));
+    g.drive_until(|g| g.stack().is_empty() && at_priority(g));
+    assert_eq!((g.power(d), g.toughness(d)), (4, 4));
+    assert!(g.has_kw(d, engine::db::Kw::Flying), "flying stays: it comes after the loss");
+    assert!(g.has_subtype(d, dragon) && g.has_subtype(d, illusion) && !g.has_subtype(d, fish_t), "creature types replaced");
+    assert!(g.types_of(d) & engine::db::types::CREATURE != 0, "still a creature");
+    assert_eq!(g.colors_of(d), 1 << engine::mana::letter_index("U").unwrap(), "blue");
+    g.drive_until(|g| g.kind() == Some(DecisionKind::DeclareAttackers) || g.turn().step == Step::Main2);
+    assert!(g.kind() == Some(DecisionKind::DeclareAttackers) && g.has_option(Choice::Card(d)), "no Island needed: {:?}", g.options_desc());
+    g.choose(Choice::Pass);
+    g.drive_until(|g| g.turn().active == 1);
+    assert_eq!(g.turn().active, 1, "{:?}: {:?}", g.kind(), g.options_desc());
+    assert_eq!((g.power(d), g.toughness(d)), (4, 1), "until end of turn");
+    assert!(g.has_subtype(d, fish_t) && !g.has_kw(d, engine::db::Kw::Flying));
+}
+
+/// Metamorphose: "Put target permanent an opponent controls on top of its owner's library. That opponent may put an
+/// artifact, creature, enchantment, or land card from their hand onto the battlefield." With shared zones the top of
+/// the one library; the card put so is no land play (CR 305.4).
+#[test]
+fn metamorphose_tucks_a_permanent_and_its_controller_may_put_one_from_hand() {
+    for put in [true, false] {
+        let mut g = Scenario::new(CardDb::fish())
+            .spec(|s| {
+                s.shared_zones = true;
+                s.auto_single = false;
+            })
+            .battlefield(0, &[DANDAN, "Island"])
+            .hand(0, &["Halimar Depths", "Memory Lapse"])
+            .battlefield(1, &["Island", "Island"])
+            .hand(1, &["Metamorphose"])
+            .library(0, &["Island"; 6])
+            .at(Step::Main1, 1)
+            .start();
+        let d = g.card(0, DANDAN, Zone::Battlefield);
+        let m = g.card(1, "Metamorphose", Zone::Hand);
+        g.choose(Choice::Cast(m));
+        g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+        let own = g.card(1, "Island", Zone::Battlefield);
+        assert!(!g.has_option(g.tgt(own)), "a permanent an opponent controls only");
+        g.choose(g.tgt(d));
+        g.drive_until(|g| g.kind() == Some(DecisionKind::ChooseHandCard) || g.stack().is_empty() && at_priority(g));
+        assert_eq!(g.kind(), Some(DecisionKind::ChooseHandCard));
+        assert_eq!(g.to_move(), Some(0), "that opponent chooses");
+        assert_eq!(g.zones_of(0).library.last(), Some(&d), "Dandan on top of the shared library");
+        let depths = g.card(0, "Halimar Depths", Zone::Hand);
+        let lapse = g.card(0, "Memory Lapse", Zone::Hand);
+        assert!(g.has_option(Choice::Card(depths)) && !g.has_option(Choice::Card(lapse)) && g.has_option(Choice::Pass));
+        g.choose(if put { Choice::Card(depths) } else { Choice::Pass });
+        g.drive_until(|g| g.stack().is_empty() && at_priority(g));
+        assert_eq!(g.obj(depths).zone, if put { Zone::Battlefield } else { Zone::Hand });
+        if put {
+            assert_eq!(g.obj(depths).controller, 0);
+            assert_eq!(g.player(0).lands_played, 0, "no land play");
+        }
+    }
+}
+
+/// Vision Charm: "Choose one - Target player mills four cards; or choose a land type and a basic land type. Each land
+/// of the first chosen type becomes the second chosen type until end of turn; or target artifact phases out." Islands
+/// made Mountains (CR 305.7): no longer Islands, so Dandan is sacrificed (its controller controls no Islands) and
+/// can't attack; they have a Mountain's abilities ({T}: Add {R}); at the cleanup step they are Islands again. The
+/// land type offered is one a land has (or `PASS`). No artifact in the Fish list: the third mode has no target.
+#[test]
+fn vision_charm_makes_islands_mountains_until_end_of_turn() {
+    let db = CardDb::fish();
+    let mut g = Scenario::new(db)
+        .spec(|s| {
+            s.shared_zones = true;
+            s.auto_single = false;
+        })
+        .battlefield(0, &["Island", "Halimar Depths"])
+        .hand(0, &["Vision Charm"])
+        .battlefield(1, &[DANDAN, "Island", "Island"])
+        .library(0, &["Island"; 6])
+        .at(Step::Main1, 0)
+        .start();
+    let (island, mountain) = (db.subtype_id("Island").unwrap(), db.subtype_id("Mountain").unwrap());
+    let d = g.card(1, DANDAN, Zone::Battlefield);
+    let theirs: Vec<_> = g.battlefield().iter().copied().filter(|&c| g.name(c) == "Island" && g.obj(c).controller == 1).collect();
+    let vc = g.card(0, "Vision Charm", Zone::Hand);
+    g.choose(Choice::Cast(vc));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::ChooseMode));
+    assert!(g.has_option(Choice::Number(0)) && g.has_option(Choice::Number(1)), "{:?}", g.options_desc());
+    assert!(!g.has_option(Choice::Number(2)), "no artifact to phase out: {:?}", g.options_desc());
+    g.choose(Choice::Number(1));
+    // (Its {U}: the Island, not Halimar Depths.)
+    g.drive_until(|g| g.kind() == Some(DecisionKind::PayMana));
+    assert!(g.options_desc()[0].contains("activate Island"), "{:?}", g.options_desc());
+    let island_mana = g.offered()[0];
+    g.choose(island_mana);
+    g.drive_until(|g| g.kind() == Some(DecisionKind::ChooseMode) || g.stack().is_empty() && at_priority(g));
+    assert_eq!(g.kind(), Some(DecisionKind::ChooseMode), "the land type, as it resolves");
+    // (LAND_TYPES: "Island" is index 5; Halimar Depths has no land type.)
+    assert_eq!(g.offered(), vec![Choice::Pass, Choice::Number(5)], "{:?}", g.options_desc());
+    g.choose(Choice::Number(5));
+    assert_eq!(g.kind(), Some(DecisionKind::ChooseColor), "the basic land type");
+    g.choose(Choice::Number(3));
+    g.drive_until(|g| g.obj(d).zone != Zone::Battlefield || g.stack().is_empty() && at_priority(g));
+    for &c in &theirs {
+        assert!(g.has_subtype(c, mountain) && !g.has_subtype(c, island), "an Island is a Mountain");
+        assert_eq!(db.def(g.activated_home_pub(c, engine::db::AbilitySlot::Activated(0))).name, "Mountain", "{{T}}: Add {{R}}");
+    }
+    g.drive_until(|g| g.obj(d).zone != Zone::Battlefield || g.turn().step == Step::End);
+    assert_eq!(g.obj(d).zone, Zone::Graveyard, "Dandan: its controller controls no Islands");
+    g.drive_until(|g| g.turn().active == 1);
+    assert_eq!(g.turn().active, 1, "{:?}: {:?}", g.kind(), g.options_desc());
+    for &c in &theirs {
+        assert!(g.has_subtype(c, island) && !g.has_subtype(c, mountain), "until end of turn");
+        assert_eq!(db.def(g.activated_home_pub(c, engine::db::AbilitySlot::Activated(0))).name, "Island");
+    }
+}

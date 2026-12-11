@@ -645,6 +645,11 @@ impl Game {
         if self.moon_game && self.moon_on(c) {
             return (self.moon_def(c), slot, None);
         }
+        // (A land set to a basic land type: the basic land's, CR 305.7,
+        // ENGINE.md 281.)
+        if let Some(d) = self.land_type_set(c) {
+            return (d, slot, None);
+        }
         (def, slot, None)
     }
 
@@ -674,7 +679,7 @@ impl Game {
         let mut out = Vec::new();
         for &g in &self.battlefield {
             let d = self.db.def(self.objs[g.i()].def);
-            if d.w3.grants_subtype.is_empty() || self.moon_game && self.moon_on(g) {
+            if d.w3.grants_subtype.is_empty() || self.moon_game && self.moon_on(g) || self.land_type_set(g).is_some() {
                 continue;
             }
             for (f, k) in &d.w3.grants_subtype {

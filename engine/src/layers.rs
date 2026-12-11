@@ -102,7 +102,7 @@ impl Game {
         let (bf, cmd) = if active { (self.battlefield.len(), self.command.len()) } else { (0, 0) };
         // (Indices over both lists and the loss flag read once: this is the
         // hottest loop of the engine.)
-        let loss = self.any_loss || (self.moon_game && self.moon_source());
+        let loss = self.any_loss || (self.moon_game && self.moon_source()) || (!self.db.land_type_defs.is_empty() && !self.effects.is_empty());
         (0..bf + cmd)
             .map(move |i| if i < bf { self.battlefield[i] } else { self.command[i - bf] })
             .flat_map(move |s| {
@@ -343,6 +343,16 @@ impl Game {
         let mut has = printed;
         for e in self.effects.iter().filter(|e| e.on == Affected::Obj(r)) {
             match &e.m {
+                // CR 305.7: a land's land types set to a basic land type
+                // (`Game::land_type_set`, ENGINE.md 281): its other subtypes
+                // stay.
+                Mod::Types { subtypes, replace: true, .. }
+                    if !self.db.land_type_defs.is_empty() && subtypes.iter().any(|t| self.db.land_type_defs.iter().any(|x| x.0 == *t)) =>
+                {
+                    if self.db.land_subtypes.contains(&s) {
+                        has = subtypes.contains(&s);
+                    }
+                }
                 Mod::Types { subtypes, replace, .. } => {
                     if *replace {
                         has = subtypes.contains(&s);
@@ -443,8 +453,9 @@ impl Game {
         if let Some(e) = self.exc(c) {
             k.0 |= e.kws.0;
         }
-        // (A nonbasic land that is a Mountain has none of its own, CR 305.7.)
-        if self.moon_game && self.moon_on(c) {
+        // (A nonbasic land that is a Mountain has none of its own, CR 305.7;
+        // nor has a land set to a basic land type, ENGINE.md 281.)
+        if self.moon_game && self.moon_on(c) || self.land_type_set(c).is_some() {
             k = KwSet::default();
         }
         if self.printed_only(c) {

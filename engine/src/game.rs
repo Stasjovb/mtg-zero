@@ -2605,6 +2605,11 @@ impl Game {
         if self.moon_game && self.moon_on(c) {
             return self.db.def(self.moon_def(c));
         }
+        // A land whose land types an effect set to a basic land type (CR
+        // 305.7: Vision Charm, ENGINE.md 281): the basic land's abilities.
+        if let Some(d) = self.land_type_set(c) {
+            return self.db.def(d);
+        }
         self.db.def(self.objs[c.i()].def)
     }
 

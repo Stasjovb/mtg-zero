@@ -50491,8 +50491,8 @@ assumptions: each player has a library and a graveyard of their own, and a card'
 
 ### 281.5 The cards ported
 
-The table plays 16 of the list's 23 names (66 of its 80 cards): the cube's Brainstorm, Memory Lapse and Island, the five
-lands and Mystic Retrieval the Fish IR lowered as it was, and seven ported here:
+The table plays 19 of the list's 23 names (72 of its 80 cards): the cube's Brainstorm, Memory Lapse and Island, the five
+lands and Mystic Retrieval the Fish IR lowered as it was, and ten ported here:
 
 * **Dandan** ({U}{U} 4/1 Fish): "can't attack unless defending player controls an Island" - `LcDef::attack_unless`
   (a filter: a land with the subtype), read by `can_attack` (CR 508.1c; two players: the defending player is the
@@ -50521,10 +50521,33 @@ lands and Mystic Retrieval the Fish IR lowered as it was, and seven ported here:
   game), then the mill (revealed: `mill(.., forced)`) and the draws. The encoding lists the names as an "as this
   enters" name's (`Game::fish_naming`); the heuristic names the name with the most unseen copies (the shared library
   and the other hand, `likeliest_unseen`).
+* **Dance of the Skywise**: "until end of turn, target creature you control becomes a blue Dragon Illusion with base
+  power and toughness 4/4, loses all abilities, and gains flying" - one `Ext::Apply` until end of turn: its creature
+  types replaced (`Mod::Types { replace }`, CR 205.1b, as `SourceBecomesIfSubtype`), blue, the ability loss, flying,
+  base 4/4; each modifier gets the next timestamp (`add_effect`), so the flying comes after the loss and stays (CR
+  613.7). Dandan so made loses its attack restriction and its state trigger.
+* **Metamorphose**: "put target permanent an opponent controls on top of its owner's library; that opponent may put an
+  artifact, creature, enchantment, or land card from their hand onto the battlefield" - `Op::PutInLibrary` (depth 0:
+  the shared library's top), then `FishOp::MayPutFromHand` for the caster's opponent (two players: the target's
+  controller): `ChooseHandCard`, a card of the kind or `PASS`, asked whenever the hand holds a card (as Show and Tell,
+  123: an empty hand is public); not cast, and a land put so is no land play (CR 305.4).
+* **Vision Charm**: its first mode ("target player mills four cards") was lowered already. "Choose a land type and a
+  basic land type; each land of the first chosen type becomes the second chosen type until end of turn" -
+  `FishOp::LandTypeBecomesBasic`: as it resolves the land type (`ChooseMode`, `NUMBER` + its index in
+  `eoe_w2::LAND_TYPES`), offered only among the types a land on the battlefield has, and `PASS` for one no land has
+  (nothing changes: the lands are those of the type now, CR 611.2c); then the basic land type (`ChooseColor`, `NUMBER`
+  + W U B R G, as "as this land enters, choose a basic land type"). Each such land gets an until-end-of-turn
+  `Mod::Types { subtypes: [the basic type], replace: true }`, which no other lowering makes with a basic land type
+  (`Lowerer::set_subtype` refuses one). CR 305.7 (`Game::land_type_set`): its land types become that type and only
+  its land types (`has_subtype`), and its abilities are the table's basic land card of that type
+  (`CardDb::land_type_defs`, built when a card of the table has the op): the hooks of a nonbasic land that is a
+  Mountain (99.12) - `abilities`, `source_def`, `own_ability_slots`, `activated_home`, `keywords_of`, the trigger
+  scans, `statics_on`. An Island made a Mountain taps for {R}, and its controller's Dandan is sacrificed. "Target
+  artifact phases out" - `W3::PhaseOut` on the target (the list has no artifact: the mode is never chosen).
 
 The `Ext::Fish` group (`engine/src/fish_ops.rs`) and the lowering module `lower/fish.rs` hold what the Fish cards add.
-Not yet ported (`tests/fish.rs` prints each blocker): Crystal Spray and Mind Bend (text changes, CR 612), Dance of the
-Skywise, Metamorphose, Ray of Command, Supplant Form, Vision Charm.
+Not yet ported (`tests/fish.rs` prints each blocker): Crystal Spray and Mind Bend (text changes, CR 612), Ray of
+Command, Supplant Form.
 
 `hidden::force_library_card` and `lands_b::dredgers` read the library / graveyard through `zp` too (two multi-line
 sites the mechanical rewrite missed; no change outside shared zones). A look's rearrangement domain (`hidden::domain`)
@@ -50542,8 +50565,10 @@ knowledge of each (the Fish fuzz's information-set walk found the other seat's B
   `metagame`, `hidden_decklists`, `start`, `build`, `forced_find`. `az::fish::LIST` is the 80-card list;
   `fish::spec_json(max_turns)` a self-play spec.
 * `FUZZ_POOL=fish`: random games of the list's supported cards with shared zones and the free mulligan, every check of
-  `play` (invariants, rules checks, the information-set walks, determinize). 500 games: wins 268 / 232, mean 27.1 turns,
-  no rules check violated, 8,810 information-set walks.
+  `play` (invariants, rules checks, the information-set walks, determinize). 500 games (the 72-card list of 281.5): wins
+  228 / 244, 28 draws, mean 41.9 turns, no rules check violated, 14,446 information-set walks. The walks found Vision
+  Charm's basic land type asked again as its land type (a world dealt while it was pending re-runs the frame: a
+  stage past the first asks its own question).
 
 ### 281.7 Tests
 
@@ -50553,7 +50578,8 @@ Mystic Retrieval returns the other player's card from the shared graveyard to th
 returner's; a viewer's worlds deal the other hand from the whole pool (the pool's cards kept); the free and the
 regular mulligan; the spec, its default list and its refusals; the identity registry; each ported card (Dandan's attack
 restriction and state trigger, Accumulated Knowledge's count, Unsubstantiate on a spell and on a creature, Izzet
-Boilerworks' return, Diminishing Returns' refill, Predict's two draws on a hit and one on a miss). `tests/test_fish.py`: the presets, and random games through the
+Boilerworks' return, Diminishing Returns' refill, Predict's two draws on a hit and one on a miss, Dance of the Skywise's 4/4 flying Dragon Illusion until end of turn,
+Metamorphose's tuck and the put from hand, Vision Charm's Islands made Mountains until end of turn). `tests/test_fish.py`: the presets, and random games through the
 bindings (finite rows, a world's row the real game's).
 
 ### 281.8 The encoding gates
