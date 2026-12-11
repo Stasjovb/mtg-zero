@@ -801,7 +801,7 @@ impl Game {
         let place = |c: CardIdx| -> (u8, u32) {
             let o = &self.objs[c.i()];
             if o.zone == Zone::Library {
-                let lib = &self.players[o.owner as usize].library;
+                let lib = &self.players[self.zp(o.owner as usize)].library;
                 let i = lib.iter().position(|&x| x == c).expect("a library card is in its owner's library");
                 (0, (lib.len() - 1 - i) as u32)
             } else {
@@ -815,7 +815,7 @@ impl Game {
 
     /// `p`'s library in canonical order: by definition, then card index.
     pub fn library_sorted(&self, p: PlayerId) -> Vec<CardIdx> {
-        let mut l = self.players[p as usize].library.clone();
+        let mut l = self.players[self.zp(p as usize)].library.clone();
         l.sort_by_key(|c| (self.objs[c.i()].def, c.get()));
         l
     }
@@ -867,7 +867,13 @@ impl Game {
     /// `GRAVEYARD` + 0, then a `ChooseGraveyardCard` (ENGINE.md 100.5).
     pub fn graveyard_action(&self, viewer: PlayerId, idx: CardIdx) -> u16 {
         let owner = self.objs[idx.i()].owner;
-        let pos = self.players[owner as usize].graveyard.iter().position(|&c| c == idx).expect("card in a graveyard");
+        let pos = self.players[self.zp(owner as usize)].graveyard.iter().position(|&c| c == idx).expect("card in a graveyard");
+        if self.spec.shared_zones {
+            // (Shared zones, ENGINE.md 281: one graveyard, its slots both
+            // ranges' - renamed to its list slot before it is asked.)
+            assert!(pos < 2 * act::GRAVEYARD_N as usize, "shared graveyard slot {pos} out of range");
+            return act::GRAVEYARD + pos as u16;
+        }
         assert!(pos < act::GRAVEYARD_N as usize, "graveyard slot {pos} out of range");
         act::GRAVEYARD + if owner == viewer { 0 } else { act::GRAVEYARD_N } + pos as u16
     }
@@ -918,7 +924,19 @@ impl Game {
     fn graveyard_list_of(&self, p: PlayerId, offered: &[CardIdx]) -> Vec<CardIdx> {
         let mine = offered.iter().any(|&c| self.objs[c.i()].owner == p);
         let theirs = offered.iter().any(|&c| self.objs[c.i()].owner != p);
-        let gy = |q: PlayerId| &self.players[q as usize].graveyard;
+        let gy = |q: PlayerId| &self.players[self.zp(q as usize)].graveyard;
+        if self.spec.shared_zones {
+            // (Shared zones, ENGINE.md 281: the one graveyard whole, or past
+            // the list's slots the offered cards only, in order.)
+            let g = gy(p);
+            return if offered.is_empty() {
+                Vec::new()
+            } else if g.len() <= act::LIBRARY_N as usize {
+                g.clone()
+            } else {
+                g.iter().copied().filter(|c| offered.contains(c)).collect()
+            };
+        }
         match (mine, theirs) {
             (false, false) => Vec::new(),
             (true, false) => gy(p).clone(),
@@ -952,8 +970,8 @@ impl Game {
                 "{kind:?} for P{p}: {} graveyard cards offered from both graveyards (they hold {} and {}): more than the list's {} slots \
                  (docs/shortcuts.md 65.10)",
                 list.len(),
-                self.players[p as usize].graveyard.len(),
-                self.players[crate::ids::opp(p) as usize].graveyard.len(),
+                self.players[self.zp(p as usize)].graveyard.len(),
+                self.players[self.zp(crate::ids::opp(p) as usize)].graveyard.len(),
                 act::LIBRARY_N
             );
             for o in options.iter_mut() {

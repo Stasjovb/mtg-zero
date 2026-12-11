@@ -96,8 +96,8 @@ pub(crate) fn searches_a_pile(def: &crate::db::CardDef) -> bool {
 /// How many cards a search of `p`'s library and graveyard for `n` cards
 /// finds (CR 701.23d), and the bounds on how many come from the graveyard.
 fn pile_bounds(g: &Game, p: PlayerId, n: u8) -> (usize, usize, usize) {
-    let lib = g.player(p).library.len();
-    let gy = g.player(p).graveyard.len();
+    let lib = g.zones_of(p).library.len();
+    let gy = g.zones_of(p).graveyard.len();
     let t = (n as usize).min(lib + gy);
     (t, t.saturating_sub(lib), t.min(gy))
 }
@@ -141,7 +141,7 @@ impl Game {
                         None => self.ff.forced_now = false,
                     }
                 }
-                let gy = self.player(p).graveyard.clone();
+                let gy = self.zones_of(p).graveyard.clone();
                 let start = match f.picked.last() {
                     Some(&c) => gy.iter().position(|&x| x == c).expect("a picked graveyard card stays there") + 1,
                     None => 0,
@@ -260,7 +260,7 @@ impl Game {
             DdA::JumpUnlessInstantAndSorceryInGraveyard { to } => {
                 let p = f.controller;
                 let ctx = crate::cast::Ctx { controller: p, source: Some(f.source) };
-                let has = |bits: u16| self.player(p).graveyard.iter().any(|&c| self.card_matches(&Filter::Type(bits), c, &ctx));
+                let has = |bits: u16| self.zones_of(p).graveyard.iter().any(|&c| self.card_matches(&Filter::Type(bits), c, &ctx));
                 if has(types::INSTANT) && has(types::SORCERY) {
                     Flow::Next
                 } else {
@@ -288,7 +288,7 @@ impl Game {
         // definition order (its order was hidden and stays so), then the
         // graveyard's in their order.
         let lib_rest: Vec<CardIdx> = self.library_sorted(p).into_iter().filter(|c| !lib_found.contains(c)).collect();
-        let gy_rest: Vec<CardIdx> = self.player(p).graveyard.iter().copied().filter(|c| !gy_found.contains(c)).collect();
+        let gy_rest: Vec<CardIdx> = self.zones_of(p).graveyard.iter().copied().filter(|c| !gy_found.contains(c)).collect();
         for c in lib_rest {
             if self.objs[c.i()].zone == Zone::Library {
                 self.move_card(c, Zone::Exile, Pos::Top);

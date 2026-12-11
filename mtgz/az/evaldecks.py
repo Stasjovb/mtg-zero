@@ -18,7 +18,7 @@ def eval_spec(spec):
     (docs/ENGINE.md 168.3; a seat's or a metagame deck's own, 223) and the forced find (docs/ENGINE.md 180: a self-play
     training aid, `mtgz.az.forced_find`); the same rule as the engine's `MtgSpec::eval_json`. A spec with explicit
     decklists keeps them, and so does a metagame (its 75s, docs/ENGINE.md 176: evaluation plays every pairing as
-    self-play does)."""
+    self-play does), and so does Forgetful Fish (its one list)."""
     s = json.loads(undealt(spec)) if spec and spec.strip() else {}
     if not isinstance(s, dict):
         raise ValueError(f'mtg spec is not a JSON object: {spec!r}')
@@ -33,7 +33,8 @@ def eval_spec(spec):
     for e in (s.get('metagame') or {}).get('decks', []):
         if isinstance(e, dict):
             e.pop('table', None)
-    if s.get('decks', 'random') == 'random' and 'metagame' not in s:
+    # (nor Forgetful Fish's, docs/ENGINE.md 281: its one list is fixed, the spec's or the format's)
+    if s.get('decks', 'random') == 'random' and 'metagame' not in s and s.get('fish') is not True:
         s['decks'] = 'eval'
     return json.dumps(s, separators=(',', ':'))
 

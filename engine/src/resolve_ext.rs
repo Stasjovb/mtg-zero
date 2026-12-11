@@ -378,7 +378,7 @@ impl Game {
                 }
                 let Some(&c) = self.objs_on(f, on).first() else { return Flow::Next };
                 let p = self.objs[c.i()].controller;
-                let Some(&top) = self.players[p as usize].library.last() else {
+                let Some(&top) = self.players[self.zp(p as usize)].library.last() else {
                     // CR 701.44c: nothing revealed is not a land.
                     self.add_counters(c, crate::db::Counter::P1P1, 1);
                     return Flow::Next;
@@ -420,6 +420,11 @@ impl Game {
                             f.made = Some(o.idx);
                         }
                     } else {
+                        // ("Your hand": with shared zones, ENGINE.md 281, the
+                        // card may be the other player's - it becomes yours.)
+                        if *yours && self.spec.shared_zones {
+                            self.objs[o.idx.i()].owner = f.controller;
+                        }
                         self.move_card(o.idx, Zone::Hand, Pos::Top);
                     }
                 }
@@ -467,7 +472,7 @@ impl Game {
             }
             Ext::ExileGraveyard { who } => {
                 if let Some(p) = self.who(f, *who) {
-                    for c in self.players[p as usize].graveyard.clone() {
+                    for c in self.players[self.zp(p as usize)].graveyard.clone() {
                         self.move_card(c, Zone::Exile, Pos::Top);
                     }
                 }
@@ -775,7 +780,7 @@ impl Game {
             }
             Ext::GraveyardToBottomRandom { who } => {
                 if let Some(p) = self.who(f, *who) {
-                    let cards = self.players[p as usize].graveyard.clone();
+                    let cards = self.players[self.zp(p as usize)].graveyard.clone();
                     self.put_on_bottom_randomly(p, cards);
                 }
                 Flow::Next
@@ -913,7 +918,7 @@ impl Game {
             Ext::ExileTopWithPermission { who, n, kind, this_turn } => {
                 let Some(q) = self.who(f, *who) else { return Flow::Next };
                 for _ in 0..*n {
-                    let Some(&top) = self.players[q as usize].library.last() else { break };
+                    let Some(&top) = self.players[self.zp(q as usize)].library.last() else { break };
                     self.force_library_card(top, crate::hidden::KEY_REVEAL, q);
                     self.reveal(top);
                     let card = self.move_card(top, Zone::Exile, Pos::Top);
@@ -1053,7 +1058,7 @@ impl Game {
                     // slots, `Op::PileTo`).
                     let n = self.amount(f, *n);
                     if n > 0 {
-                        let lib = self.players[p as usize].library.len();
+                        let lib = self.players[self.zp(p as usize)].library.len();
                         let n = if n >= lib as crate::num::Wide { lib } else { n as usize };
                         self.look_top(f, p, n, false);
                     }
@@ -1177,7 +1182,7 @@ impl Game {
                 // Reveal from the top until a card of the types (CR
                 // 701.20a); the revealed cards stay in the library until
                 // then.
-                let lib: Vec<CardIdx> = self.players[p as usize].library.iter().rev().copied().collect();
+                let lib: Vec<CardIdx> = self.players[self.zp(p as usize)].library.iter().rev().copied().collect();
                 let mut revealed = Vec::new();
                 let mut found = None;
                 for c in lib {
@@ -1270,7 +1275,7 @@ impl Game {
             Ext::LookAtTopOf { who } => {
                 let Some(q) = self.who(f, *who) else { return Flow::Next };
                 let p = f.controller;
-                if let Some(&top) = self.players[q as usize].library.last() {
+                if let Some(&top) = self.players[self.zp(q as usize)].library.last() {
                     self.force_library_card(top, crate::hidden::KEY_LOOK, p);
                     // The looker knows that card where it is (until it moves,
                     // or the library is shuffled or searched), also when its
@@ -1556,7 +1561,7 @@ impl Game {
             Ext::RevealUntilCreatureAttacking => {
                 use crate::game::Step;
                 let p = f.controller;
-                let lib: Vec<CardIdx> = self.players[p as usize].library.iter().rev().copied().collect();
+                let lib: Vec<CardIdx> = self.players[self.zp(p as usize)].library.iter().rev().copied().collect();
                 let mut rest = Vec::new();
                 let mut found = None;
                 for c in lib {
@@ -1701,6 +1706,7 @@ impl Game {
             Ext::EoeC(x) => self.exec_eoe_c(f, x),
             Ext::EoeA(x) => self.exec_eoe_a(f, x),
             Ext::EoeD(x) => self.exec_eoe_d(f, x),
+            Ext::Fish(x) => self.exec_fish(f, x),
             Ext::EoeX(x) => self.exec_eoe_x(f, x),
             Ext::EoeW3(x) => self.exec_eoe_w3(f, x),
             Ext::EoeW4(x) => self.exec_eoe_w4(f, x),
@@ -1722,7 +1728,7 @@ impl Game {
             Ext::RevealTopToHand { who } => {
                 f.x = 0;
                 if let Some(p) = self.who(f, *who) {
-                    if let Some(&top) = self.players[p as usize].library.last() {
+                    if let Some(&top) = self.players[self.zp(p as usize)].library.last() {
                         self.force_library_card(top, crate::hidden::KEY_REVEAL, p);
                         self.reveal(top);
                         f.x = self.def_of(top).mana_value() as i64;

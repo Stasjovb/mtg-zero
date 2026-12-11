@@ -1,0 +1,12 @@
+{
+  "source": "name_list",
+  "name_list_path": "data/decks/forgetful_fish.json",
+  "cube_name": "Forgetful Fish (shared library)",
+  "list_entry_count": 20,
+  "scryfall_card_count": 20,
+  "custom_cards_without_scryfall": [],
+  "fetched_at": "2026-11-02T00:00:00+00:00",
+  "pool_card_count": 20,
+  "includes_basic_lands": [],
+  "cubecobra_comparison": null
+}

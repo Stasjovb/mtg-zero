@@ -370,7 +370,7 @@ fn describe_as(g: &Game, viewer: PlayerId, key: bool) -> Result<Value, String> {
     // creatures" (ENGINE.md 233); references by that place.)
     let unordered = key && !positional_reader_in(g);
     let gys: [Vec<CardIdx>; 2] = std::array::from_fn(|p| {
-        let mut v = g.players[p].graveyard.clone();
+        let mut v = g.players[g.zp(p)].graveyard.clone();
         if unordered {
             let creature = |c: &CardIdx| g.db.def(g.objs[c.i()].def).types & crate::db::types::CREATURE != 0;
             let (mut cr, mut rest): (Vec<CardIdx>, Vec<CardIdx>) = v.into_iter().partition(creature);
@@ -932,7 +932,7 @@ impl Describer<'_> {
         let g = self.g;
         let me = self.me;
         let crate::game::Player {
-            life, library, hand, graveyard, pool, lands_played, drew_from_empty, lost, mulligans, kept, mulligan_declared, last_turn, turns,
+            life, library, hand, graveyard, pool, lands_played, drew_from_empty, lost, mulligans, free_mulligans: _, kept, mulligan_declared, last_turn, turns,
             left_battlefield, drawn, spells_cast, noncreature_cast, gained_life, cant_gain_life, attacked_with, draw_step_draws, spells_game,
             energy, lost_life, flash_sorceries, poison, experience, gy_play_turn, gy_exile_turn, city_blessing, prot_until, sideboard,
             companion, companion_def, companion_used, artifact_entered, life_gained, uncounterable_next,
@@ -1884,7 +1884,7 @@ impl Builder<'_> {
                     keys(eo, &["name", "ref"], "a graveyard card")?;
                 }
                 let c = self.card(p, e, Zone::Graveyard)?;
-                self.g.players[p as usize].graveyard.push(c);
+                self.g.players[self.g.zp(p as usize)].graveyard.push(c);
                 self.place_ref(format!("g{p}.{i}"), c);
                 self.alias(e, c)?;
             }
@@ -2032,7 +2032,7 @@ impl Builder<'_> {
                 let c = self.g.add_card(s.card.unwrap(), p, Zone::Library);
                 self.g.objs[c.i()].inc = 1;
                 self.g.objs[c.i()].known = s.known;
-                self.g.players[p as usize].library.push(c);
+                self.g.players[self.g.zp(p as usize)].library.push(c);
             }
         }
 
@@ -2287,7 +2287,7 @@ impl Builder<'_> {
             let _ = (r, uint(eo, "ability", 0)?, uint(eo, "count", 1)?);
         }
         for (owner, hand, library, positions, cards) in clouds {
-            let lib = &self.g.players[owner as usize].library;
+            let lib = &self.g.players[self.g.zp(owner as usize)].library;
             let n = lib.len();
             let slots: Vec<CardIdx> = positions.iter().map(|&pp| lib[n - 1 - pp]).collect();
             self.g.clouds.push(crate::hidden::Cloud { viewer: me, owner, hand, library, slots, defs: cards });

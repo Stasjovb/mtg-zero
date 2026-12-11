@@ -560,7 +560,7 @@ impl Game {
                 self.players[crate::ids::opp(f.controller) as usize].lost_life as W
             }
             Amount::Remembered => f.x as W,
-            Amount::HalfLibraryUp => (self.players[f.controller as usize].library.len() as W + 1) / 2,
+            Amount::HalfLibraryUp => (self.players[self.zp(f.controller as usize)].library.len() as W + 1) / 2,
             Amount::EventTimes => self.entered_counts(f.ev.amount, f.ev.obj).0 as W,
             Amount::EventSpellTimes => self.event_spell_times(f) as W,
             Amount::Attacking => self.battlefield.iter().filter(|&&c| self.objs[c.i()].attacking).count() as W,
@@ -587,6 +587,10 @@ impl Game {
                 names.sort_unstable();
                 names.dedup();
                 names.len() as W
+            }
+            Amount::GraveyardCardsNamedAsSource => {
+                let name = self.name(f.source.idx);
+                self.zone_players().flat_map(|p| self.players[p].graveyard.iter()).filter(|&&c| self.name(c) == name).count() as W
             }
         }
     }
@@ -1072,13 +1076,12 @@ impl Game {
             }
             Op::ShuffleIntoLibrary { who, hand, graveyard } => {
                 if let Some(p) = self.who(f, who) {
-                    let pl = &self.players[p as usize];
                     let mut cards: Vec<CardIdx> = Vec::new();
                     if hand {
                         cards.extend(self.hand_sorted(p));
                     }
                     if graveyard {
-                        cards.extend(pl.graveyard.iter().copied());
+                        cards.extend(self.zones_of(p).graveyard.iter().copied());
                     }
                     for c in cards {
                         self.move_card(c, Zone::Library, Pos::Top);
@@ -1207,7 +1210,7 @@ impl Game {
     /// (ENGINE.md 10). They become the frame's pile. (Any `n`: the whole
     /// library when it holds fewer.)
     pub(crate) fn look_top(&mut self, f: &mut Frame, p: PlayerId, n: usize, reveal: bool) {
-        let lib = &self.players[p as usize].library;
+        let lib = &self.players[self.zp(p as usize)].library;
         let pile: Vec<CardIdx> = lib.iter().rev().take(n).copied().collect();
         for &c in &pile {
             // A forced outcome (zero-core chance_k) swaps the identity in
@@ -1293,7 +1296,8 @@ impl Game {
         // player would see the revealed card at its depth in the pile: the
         // order of the cards still to be placed (ENGINE.md 208).
         if dest == PileDest::Graveyard && self.objs[c.i()].zone == Zone::Library {
-            let lib = &mut self.players[self.objs[c.i()].owner as usize].library;
+            let z = self.zp(self.objs[c.i()].owner as usize);
+            let lib = &mut self.players[z].library;
             let i = lib.iter().position(|&x| x == c).expect("a library card is in its owner's library");
             lib.remove(i);
             lib.insert(0, c);

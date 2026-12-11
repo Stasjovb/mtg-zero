@@ -23,6 +23,9 @@
 //!   card name per line, appended, never inserted or reordered: 546.. in the cube's free range
 //!   below [`CUBE_CAP`], so layout v4 is unchanged); `cargo test -p engine --test az
 //!   legacy_registry` fails while a card of `data/cards/legacy.ir.json` has no line;
+//! * a Forgetful Fish card outside the cube (`CardDb::fish`, ENGINE.md 281): [`FISH_BASE`] (736) +
+//!   its line in the Fish registry `fish_cards.txt` (the Fish IR's cards, appended, never inserted
+//!   or reordered), above the legacy registry's room (546..735) and below [`CUBE_CAP`];
 //! * [`UNKNOWN`] for anything else (a card outside the cube list, an unregistered token).
 //!
 //! Capacity [`D`] = 1024 identities: the code's digits are one-hots of 16, 8 and 8 (index =
@@ -66,6 +69,13 @@ pub const LEGACY_BASE: usize = 546;
 /// `LEGACY_BASE + k`; append-only).
 pub const LEGACY_CARDS: &str = include_str!("legacy_cards.txt");
 
+/// Forgetful Fish's cards outside the cube take the identities from this one
+/// (ENGINE.md 281): the cube space's free range below `CUBE_CAP`, above the
+/// legacy registry's room.
+pub const FISH_BASE: usize = 736;
+/// The Fish card registry (one card name per line; line k is identity
+/// `FISH_BASE + k`; append-only).
+pub const FISH_CARDS: &str = include_str!("fish_cards.txt");
 /// EoE cards take the identities below this (their line in [`EOE_CARDS`]), EoE tokens the ones
 /// from it (ENGINE.md 105).
 pub const EOE_CAP: usize = 384;
@@ -85,6 +95,10 @@ pub fn legacy_registry() -> Vec<&'static str> {
     lines(LEGACY_CARDS)
 }
 
+/// The Fish registry's names in order.
+pub fn fish_registry() -> Vec<&'static str> {
+    lines(FISH_CARDS)
+}
 /// The EoE card registry's names in order (their identities).
 pub fn eoe_registry() -> Vec<&'static str> {
     lines(EOE_CARDS)
@@ -197,8 +211,14 @@ fn compute_cube(db: &CardDb) -> Vec<u16> {
         names.len()
     );
     assert!(LEGACY_BASE + legacy.len() <= CUBE_CAP, "the legacy registry ({}) exceeds the free identities", legacy.len());
+    assert!(LEGACY_BASE + legacy.len() <= FISH_BASE, "the legacy registry ({}) reaches the Fish identities ({FISH_BASE})", legacy.len());
     for (k, n) in legacy.into_iter().enumerate() {
         assert!(pos.insert(n, (LEGACY_BASE + k) as u16).is_none(), "legacy registry: {n} is a cube card or listed twice");
+    }
+    let fish = fish_registry();
+    assert!(FISH_BASE + fish.len() <= CUBE_CAP, "the Fish registry ({}) exceeds the free identities", fish.len());
+    for (k, n) in fish.into_iter().enumerate() {
+        assert!(pos.insert(n, (FISH_BASE + k) as u16).is_none(), "Fish registry: {n} is a cube or legacy card or listed twice");
     }
     let reg: HashMap<&str, u16> = registry().into_iter().enumerate().map(|(i, k)| (k, i as u16)).collect();
     assert!(CUBE_CAP + reg.len() < D, "the token registry ({}) exceeds the identity capacity", reg.len());

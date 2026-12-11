@@ -13,7 +13,8 @@ presets (mtg-smoke, mtg-1, mtg-2, mtg-2-mlp, mtg-3, mtg-4, mtg-4-mac; the co-tra
 team_draft-smoke, team_draft-gpu-smoke, team_draft-4v4, team_draft-4v4-mac; the constructed Delver
 mirror delver-mirror and delver-smoke, docs/ENGINE.md 54, and its best-of-three delver-mirror-bo3 and
 delver-bo3-smoke, ENGINE.md 120; the three-deck Legacy metagame legacy-meta3 and legacy-meta3-smoke, ENGINE.md
-176, and its Doomsday warm-up legacy-meta3-ddwheel and legacy-meta3-ddwheel-smoke, ENGINE.md 180; Edge of Eternities sealed eoe-smoke and eoe-1, the game
+176, and its Doomsday warm-up legacy-meta3-ddwheel and legacy-meta3-ddwheel-smoke, ENGINE.md 180; Forgetful Fish fish and
+fish-smoke, ENGINE.md 281; Edge of Eternities sealed eoe-smoke and eoe-1, the game
 `mtg_eoe`: `mtg` on the EoE card table in its own identity space, layout `layout_eoe.json`, docs/ENGINE.md 105), the default
 spec, the
 evaluation spec, the dashboard's title / port, the remote 'mac' (run setting eval_remote: the
@@ -241,6 +242,16 @@ PRESETS['delver-mirror'] = dict(PRESETS['mtg-3'], spec=SPEC_DELVER, eval_spec=SP
                                 yardsticks=dict(DELVER_YARDSTICKS))
 # the end-to-end check of the mirror on CPU (mtg-smoke's tiny network and sims)
 PRESETS['delver-smoke'] = dict(PRESETS['mtg-smoke'], spec=SPEC_DELVER, eval_spec=SPEC_DELVER)
+# Forgetful Fish (docs/ENGINE.md 281, DESIGN.md 10): one shared 80-card library and one shared graveyard (the list of
+# the mtg-bot fork's Forgetful Fish), best-of-one, the London mulligan and the format's free mulligan; the engine plays
+# the list's supported cards (all of them once the port is done). The decks are fixed, so the evaluation spec is the
+# spec; the yardstick is the M7c heuristic playing the same library. Otherwise the Delver mirror's settings (mtg-3's:
+# the token network 128 x 4 on layout v8, 64 / 16 simulations, 600 games an iteration), which run on one laptop with an
+# 8 GB GPU (~1,000 Delver games an hour there).
+SPEC_FISH = decklists.fish_spec(max_turns=60)
+PRESETS['fish'] = dict(PRESETS['mtg-3'], spec=SPEC_FISH, eval_spec=SPEC_FISH)
+# the end-to-end check of Fish on CPU (mtg-smoke's tiny network and sims)
+PRESETS['fish-smoke'] = dict(PRESETS['mtg-smoke'], spec=SPEC_FISH, eval_spec=SPEC_FISH)
 # The mirror's best-of-three (docs/ENGINE.md 120, DESIGN.md 8 D3): constructed best-of-three with sideboarding, both
 # seats the pinned 75 (each pool exactly the 75, every deck after sideboarding exactly 60 of it); game 1 plays the mains
 # with open decklists, each later game's 60 is hidden from the other player, whose search deals it from the constructed

@@ -50,6 +50,10 @@ pub struct LcDef {
     /// own but every creature's: "All creatures have '<triggered ability>'"
     /// (The Tabernacle at Pendrell Vale).
     pub granted_to_creatures: Vec<u8>,
+    /// "This creature can't attack unless defending player controls <a
+    /// permanent matching it>" (CR 508.1c; Dandan: an Island; Forgetful Fish,
+    /// ENGINE.md 281).
+    pub attack_unless: Option<Filter>,
 }
 
 /// Which of lane C's rules some definition of the table has (`CardDb::lc`):
@@ -61,6 +65,7 @@ pub struct LcDb {
     pub damp_lands: bool,
     pub tax_per_other_spell: bool,
     pub granted_to_creatures: bool,
+    pub attack_unless: bool,
 }
 
 impl LcDb {
@@ -71,6 +76,7 @@ impl LcDb {
             damp_lands: defs.iter().any(|d| d.lc.damp_lands),
             tax_per_other_spell: defs.iter().any(|d| d.lc.tax_per_other_spell > 0),
             granted_to_creatures: defs.iter().any(|d| !d.lc.granted_to_creatures.is_empty()),
+            attack_unless: defs.iter().any(|d| d.lc.attack_unless.is_some()),
         }
     }
 }

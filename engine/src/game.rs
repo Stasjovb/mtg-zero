@@ -53,6 +53,21 @@ pub struct GameSpec {
     /// The forced find (ENGINE.md 180, `forced_find.rs`): a self-play training aid that makes a share of a spell's
     /// pile searches hold a card. None in every game but a self-play spec's with `"forced_find"`.
     pub forced_find: Option<crate::forced_find::ForcedFind>,
+    /// Forgetful Fish (ENGINE.md 281): the players share one library and one
+    /// graveyard - player 0's (`Game::zp`); the decks are one list, player 0's
+    /// (player 1's empty). A card put into a player's hand is owned by that
+    /// player from then on (the format's house rule: "a card is owned by the
+    /// player who drew it"), so a spell or permanent is its caster's; in the
+    /// shared library or graveyard it keeps its owner (every owner's library
+    /// or graveyard is the shared one). Not a Magic rule (CR 103, 108.3): a
+    /// format's.
+    pub shared_zones: bool,
+    /// Forgetful Fish's free mulligan (ENGINE.md 281): `Some((lo, hi))` - a
+    /// mulligan of an opening hand with fewer than `lo` or more than `hi`
+    /// lands puts no card on the bottom, until the player has taken a
+    /// mulligan of a hand within the bounds (a regular London mulligan,
+    /// CR 103.5). `None`: the London mulligan.
+    pub free_mulligan: Option<(u8, u8)>,
 }
 
 impl Default for GameSpec {
@@ -70,6 +85,8 @@ impl Default for GameSpec {
             hidden_decklists: false,
             deck_clouds: false,
             forced_find: None,
+            shared_zones: false,
+            free_mulligan: None,
         }
     }
 }
@@ -314,6 +331,10 @@ pub struct Player {
     pub drew_from_empty: bool,
     pub lost: bool,
     pub mulligans: u8,
+    /// Free mulligans taken (Forgetful Fish, `GameSpec::free_mulligan`,
+    /// ENGINE.md 281): not counted in `mulligans` (no card goes to the bottom
+    /// for them).
+    pub free_mulligans: u8,
     pub kept: bool,
     /// Declared a mulligan in the current round.
     pub mulligan_declared: bool,
@@ -1252,6 +1273,13 @@ impl Game {
         seed: u64,
     ) -> Result<Game, String> {
         for (p, d) in decks.iter().enumerate() {
+            // (Shared zones, ENGINE.md 281: the one library is player 0's deck.)
+            if spec.shared_zones && p == 1 {
+                if !d.is_empty() || !sideboards[1].is_empty() {
+                    return Err("shared zones: player 1's deck and sideboard must be empty (the one library is player 0's)".into());
+                }
+                continue;
+            }
             if d.is_empty() {
                 return Err(format!("player {p} has an empty deck"));
             }
@@ -1277,7 +1305,7 @@ impl Game {
         for p in 0..2u8 {
             for &def in decks[p as usize] {
                 let idx = g.add_card(def, p, Zone::Library);
-                g.players[p as usize].library.push(idx);
+                g.players[g.zp(p as usize)].library.push(idx);
             }
             // CR 103.2a: the sideboard is set aside; what is left is the
             // starting deck.
@@ -1312,6 +1340,7 @@ impl Game {
             drew_from_empty: false,
             lost: false,
             mulligans: 0,
+            free_mulligans: 0,
             kept: false,
             mulligan_declared: false,
             last_turn: 0,
@@ -1604,6 +1633,41 @@ impl Game {
     pub fn player(&self, p: PlayerId) -> &Player {
         &self.players[p as usize]
     }
+    /// The player whose library and graveyard are player `p`'s (`p` a player
+    /// index): `p`, or player 0 when the zones are shared (Forgetful Fish,
+    /// `GameSpec::shared_zones`, ENGINE.md 281). Every rule that reads or
+    /// changes "p's library" or "p's graveyard" goes through it.
+    #[inline]
+    pub(crate) fn zp(&self, p: usize) -> usize {
+        if self.spec.shared_zones {
+            0
+        } else {
+            p
+        }
+    }
+    /// The player whose library and graveyard are `p`'s ([`zp`](Self::zp)):
+    /// read `.library` / `.graveyard` of it, never another field.
+    pub fn zones_of(&self, p: PlayerId) -> &Player {
+        &self.players[self.zp(p as usize)]
+    }
+    /// The players whose library and graveyard are distinct zones: both, or
+    /// player 0 alone when they are shared (a rule visiting every library or
+    /// graveyard visits the shared one once).
+    #[inline]
+    pub(crate) fn zone_players(&self) -> std::ops::Range<usize> {
+        0..if self.spec.shared_zones { 1 } else { 2 }
+    }
+    /// `a` and its opponent, the players a rule visits "each player's
+    /// graveyard / library" for: `a` alone when the zones are shared (its are
+    /// the one shared zone; ENGINE.md 281).
+    #[inline]
+    pub(crate) fn zone_seats(&self, a: PlayerId) -> impl Iterator<Item = PlayerId> {
+        [a, opp(a)].into_iter().take(if self.spec.shared_zones { 1 } else { 2 })
+    }
+    /// Are the library and graveyard shared (Forgetful Fish, ENGINE.md 281)?
+    pub fn shared_zones(&self) -> bool {
+        self.spec.shared_zones
+    }
     pub fn life(&self, p: PlayerId) -> i64 {
         self.players[p as usize].life
     }
@@ -1755,7 +1819,7 @@ impl Game {
     /// 704.5d) is not a card (CR 108.2, 111.1), so it is never counted
     /// (threshold, delirium, the Lhurgoyfs), chosen or exiled as one.
     pub fn graveyard_cards(&self, p: PlayerId) -> impl Iterator<Item = CardIdx> + '_ {
-        let gy = &self.players[p as usize].graveyard;
+        let gy = &self.players[self.zp(p as usize)].graveyard;
         let any_token = self.tokens > 0;
         gy.iter().copied().filter(move |&c| !any_token || !self.is_token(c))
     }
@@ -1778,9 +1842,9 @@ impl Game {
     fn zone_list(&mut self, idx: CardIdx, zone: Zone) -> Option<&mut Vec<CardIdx>> {
         let owner = self.objs[idx.i()].owner as usize;
         match zone {
-            Zone::Library => Some(&mut self.players[owner].library),
+            Zone::Library => Some(&mut self.players[self.zp(owner)].library),
             Zone::Hand => Some(&mut self.players[owner].hand),
-            Zone::Graveyard => Some(&mut self.players[owner].graveyard),
+            Zone::Graveyard => Some(&mut self.players[self.zp(owner)].graveyard),
             Zone::Battlefield => Some(&mut self.battlefield),
             Zone::Exile => Some(&mut self.exile),
             Zone::FaceDown => Some(&mut self.face_down),
@@ -1805,6 +1869,11 @@ impl Game {
     }
 
     pub(crate) fn move_card_to_stack(&mut self, idx: CardIdx, controller: PlayerId) -> ObjRef {
+        // (Shared zones, ENGINE.md 281: a spell is its caster's - from the
+        // shared graveyard too.)
+        if self.spec.shared_zones {
+            self.objs[idx.i()].owner = controller;
+        }
         self.move_card_ctl(idx, Zone::Stack, Pos::Top, Some(controller))
     }
 
@@ -2122,7 +2191,7 @@ impl Game {
         if !self.def_of(aura).reanimates {
             return self.battlefield.iter().copied().filter(|&h| self.aura_enchants(aura, p, h)).collect();
         }
-        (0..2u8).flat_map(|p| self.graveyard_cards(p)).filter(|&c| c != aura && self.def_of(c).is(types::CREATURE)).collect()
+        self.zone_players().flat_map(|p| self.graveyard_cards(p as PlayerId)).filter(|&c| c != aura && self.def_of(c).is(types::CREATURE)).collect()
     }
 
     /// `Task::EnterAura`: the Aura's controller chooses what it enchants;
@@ -3182,7 +3251,7 @@ impl Game {
     /// the milled cards). Returns the cards milled, top first, wherever they
     /// went (`Zone::Graveyard`: put there).
     pub(crate) fn mill(&mut self, p: PlayerId, n: usize, forced: bool) -> Vec<CardIdx> {
-        let cards: Vec<CardIdx> = self.players[p as usize].library.iter().rev().take(n).copied().collect();
+        let cards: Vec<CardIdx> = self.players[self.zp(p as usize)].library.iter().rev().take(n).copied().collect();
         let outer = std::mem::replace(&mut self.pile_moving, true);
         for &c in &cards {
             if forced {
@@ -3453,7 +3522,7 @@ impl Game {
         }
         // "If you would draw a card while your library has no cards in it,
         // you win the game instead" (CR 614.1a, 104.2b).
-        if self.players[p as usize].library.is_empty()
+        if self.players[self.zp(p as usize)].library.is_empty()
             && self.outcome.is_none()
             && self.permanents_of(p).any(|c| self.abilities(c).wins_on_empty_draw)
         {
@@ -3466,14 +3535,18 @@ impl Game {
             let n = self.players[p as usize].draw_step_draws;
             self.players[p as usize].draw_step_draws = self.exact_inc(n, "cards drawn in the draw step");
         }
-        if let Some(&top) = self.players[p as usize].library.last() {
+        if let Some(&top) = self.players[self.zp(p as usize)].library.last() {
             self.force_library_card(top, crate::hidden::KEY_DRAW, p);
         }
-        let Some(&top) = self.players[p as usize].library.last() else {
+        let Some(&top) = self.players[self.zp(p as usize)].library.last() else {
             self.players[p as usize].drew_from_empty = true;
             self.note(|_| format!("P{p} draws from an empty library"));
             return None;
         };
+        // (Shared zones, ENGINE.md 281: the drawer owns the card from now on.)
+        if self.spec.shared_zones {
+            self.objs[top.i()].owner = p;
+        }
         self.move_card(top, Zone::Hand, Pos::Top);
         self.objs[top.i()].known |= 1 << p;
         let def = self.objs[top.i()].def;
@@ -3514,14 +3587,14 @@ impl Game {
     /// library" (ENGINE.md 10).
     pub(crate) fn shuffle_library(&mut self, p: PlayerId) {
         self.scramble(p, &[], false, true);
-        let mut lib = std::mem::take(&mut self.players[p as usize].library);
+        let mut lib = std::mem::take(&mut self.players[self.zp(p as usize)].library);
         self.rng.shuffle(&mut lib);
         for &c in &lib {
             self.objs[c.i()].known = 0;
         }
         // (Nobody, its owner included, can tell its cards apart by where they are now: ENGINE.md 235.)
         self.lose_track(&lib, 0b11);
-        self.players[p as usize].library = lib;
+        self.players[self.zp(p as usize)].library = lib;
     }
 
     /// Put cards on the bottom of `p`'s library in a random order. Nobody
@@ -3551,7 +3624,7 @@ impl Game {
         }
         // (A card a replacement sent elsewhere, or whose replacement choice is pending, keeps no place here; the
         // others' places are wherever the moves put them.)
-        let lib = &mut self.players[p as usize].library;
+        let lib = &mut self.players[self.zp(p as usize)].library;
         let places: Vec<usize> = (0..lib.len()).filter(|&i| cards.contains(&lib[i])).collect();
         let landed: Vec<CardIdx> = random.iter().rev().copied().filter(|c| lib.contains(c)).collect();
         assert_eq!(places.len(), landed.len(), "put_on_bottom_randomly: the cards in P{p}'s library");

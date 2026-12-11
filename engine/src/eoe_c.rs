@@ -148,8 +148,8 @@ impl Game {
         match op {
             EoeC::ExileAllGraveyards => {
                 let mut cards = Vec::new();
-                for p in [self.turn.active, crate::ids::opp(self.turn.active)] {
-                    cards.extend(self.players[p as usize].graveyard.iter().copied());
+                for p in self.zone_seats(self.turn.active) {
+                    cards.extend(self.players[self.zp(p as usize)].graveyard.iter().copied());
                 }
                 for c in cards {
                     if self.objs[c.i()].zone == Zone::Graveyard {
@@ -172,7 +172,7 @@ impl Game {
                 let q = f.controller;
                 let n = self.amount(f, *n).max(0);
                 for _ in 0..n {
-                    let Some(&top) = self.players[q as usize].library.last() else { break };
+                    let Some(&top) = self.players[self.zp(q as usize)].library.last() else { break };
                     self.force_library_card(top, crate::hidden::KEY_REVEAL, q);
                     self.reveal(top);
                     let card = self.move_card(top, Zone::Exile, Pos::Top);

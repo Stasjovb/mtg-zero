@@ -394,7 +394,7 @@ impl Game {
             }
             M7d::RevealTopLandElseHand => {
                 let p = f.controller;
-                if let Some(&top) = self.players[p as usize].library.last() {
+                if let Some(&top) = self.players[self.zp(p as usize)].library.last() {
                     self.force_library_card(top, crate::hidden::KEY_REVEAL, p);
                     self.reveal(top);
                     if self.def_of(top).is(crate::db::types::LAND) {
@@ -408,7 +408,7 @@ impl Game {
             M7d::ShuffleExileTopPlayFree => {
                 let p = f.controller;
                 self.shuffle_library(p);
-                if let Some(&top) = self.players[p as usize].library.last() {
+                if let Some(&top) = self.players[self.zp(p as usize)].library.last() {
                     self.force_library_card(top, crate::hidden::KEY_REVEAL, p);
                     let r = self.move_card(top, Zone::Exile, Pos::Top);
                     if self.objs[top.i()].zone == Zone::Exile {
@@ -447,7 +447,7 @@ impl Game {
                     let Some(q) = self.who(f, crate::program::Who::TargetPlayer(*tgt)) else { return Flow::Next };
                     let mut exiled = Vec::new();
                     // The top card of their library (revealed as it moves).
-                    if let Some(&top) = self.players[q as usize].library.last() {
+                    if let Some(&top) = self.players[self.zp(q as usize)].library.last() {
                         self.force_library_card(top, crate::hidden::KEY_REVEAL, q);
                         exiled.push(top);
                     }
@@ -756,7 +756,7 @@ impl Game {
     pub(crate) fn look_tops(&mut self) -> bool {
         let mut forced = false;
         for p in 0..2u8 {
-            let Some(&top) = self.players[p as usize].library.last() else { continue };
+            let Some(&top) = self.players[self.zp(p as usize)].library.last() else { continue };
             if self.objs[top.i()].known & (1 << p) != 0 || !self.permanents_of(p).any(|c| self.abilities(c).look_top) {
                 continue;
             }
@@ -784,7 +784,7 @@ impl Game {
     pub(crate) fn top_play_ok(&self, p: PlayerId, card: CardIdx) -> bool {
         self.seen & crate::game::SEEN_TOP != 0
             && self.objs[card.i()].owner == p
-            && self.players[p as usize].library.last() == Some(&card)
+            && self.players[self.zp(p as usize)].library.last() == Some(&card)
             && self.permanents_of(p).any(|c| self.abilities(c).play_top_life)
     }
 
@@ -794,7 +794,7 @@ impl Game {
     /// can).
     pub(crate) fn top_options(&self, p: PlayerId, classes: &[crate::pay::Class], sorcery_ok: bool, land_ok: bool, opts: &mut Vec<crate::decision::Opt>) {
         use crate::decision::{act, Opt, FACE_CAST, FACE_PLAY};
-        let Some(&top) = self.players[p as usize].library.last() else { return };
+        let Some(&top) = self.players[self.zp(p as usize)].library.last() else { return };
         // (Or "you may cast artifact spells from the top of your library":
         // casts only, of the faces that are artifact spells; EoE W6.)
         let citadel = self.top_play_ok(p, top);

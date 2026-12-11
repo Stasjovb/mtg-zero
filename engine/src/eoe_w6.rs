@@ -739,7 +739,7 @@ impl Game {
     /// top of your library" permission (CR 601.3, 601.3e: whether it is an
     /// artifact spell is the face's question)? Lands are played, not cast.
     pub(crate) fn w6_top_cast_ok(&self, p: crate::ids::PlayerId, card: crate::ids::CardIdx, face: Option<crate::ids::DefId>) -> bool {
-        if self.objs[card.i()].owner != p || self.players[p as usize].library.last() != Some(&card) || !self.w6_top_cast_source(p) {
+        if self.objs[card.i()].owner != p || self.players[self.zp(p as usize)].library.last() != Some(&card) || !self.w6_top_cast_source(p) {
             return false;
         }
         let d = self.db.def(face.unwrap_or(self.objs[card.i()].def));

@@ -267,6 +267,14 @@ def pairing_spec(a, b, fmt='bo3', max_turns=60, mulligans=True, game_episodes=Tr
                          game_episodes=game_episodes, start_game=start_game, dealt_decks=dealt_decks)
 
 
+def fish_spec(max_turns=60, mulligans=True):
+    """The `mtg` spec of Forgetful Fish (docs/ENGINE.md 281): one shared library and graveyard, the 80-card list
+    (`engine/src/az/fish.rs`; the engine plays the cards of it it supports, the list's default when the spec names no
+    decks), best-of-one, the London mulligan with the free mulligan of a hand of fewer than 2 or more than 5 lands
+    (JSON)."""
+    return json.dumps({'fish': True, 'max_turns': max_turns, 'mulligans': mulligans}, separators=(',', ':'))
+
+
 def mirror_spec(name=IZZET_DELVER, max_turns=60, mulligans=True):
     """The `mtg` spec of a mirror: both seats the decklist's maindeck, no sideboards, best-of-one,
     constructed (JSON)."""

@@ -35,6 +35,10 @@ name = "bo3_game_log"
 path = "tests/bo3_game_log.rs"
 
 [[test]]
+name = "fish"
+path = "tests/fish.rs"
+
+[[test]]
 name = "dealt_decks"
 path = "tests/dealt_decks.rs"
 

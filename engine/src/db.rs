@@ -461,6 +461,10 @@ pub enum Filter {
     /// Mana value at most the number of lands the controller controls (EoE
     /// lane D).
     MvAtMostLandsYouControl,
+    /// Its controller (the context's) controls no permanent matching the
+    /// filter (Dandan's state trigger "When you control no Islands", CR
+    /// 603.8; Forgetful Fish, ENGINE.md 281).
+    ControllerControlsNone(Box<Filter>),
     /// A permanent that entered as a spell cast for its warp cost (CR
     /// 702.185a; `Mark::WarpCast`; ENGINE.md 99.8).
     CastForWarp,
@@ -2647,6 +2651,24 @@ impl CardDb {
         })
     }
 
+    /// The card table of Forgetful Fish (ENGINE.md 281): the list's cube
+    /// cards ([`FISH_CUBE_CARDS`], the cube's definitions) and the cards of
+    /// `data/cards/fish.ir.json`, then their tokens and faces. A separate
+    /// table, like [`constructed`](Self::constructed): nothing of the cube
+    /// ever sees it. Its identities are the cube's space (the Fish registry
+    /// `az/fish_cards.txt`, `az::identity::FISH_BASE`). Unsupported cards are
+    /// allowed while the port is under way (they stay out of `by_name`, as
+    /// in [`eoe`](Self::eoe)); a Fish game needs every card of its list.
+    pub fn fish() -> &'static CardDb {
+        static FISH: OnceLock<&'static CardDb> = OnceLock::new();
+        FISH.get_or_init(|| {
+            let mut cards: Vec<_> = load_cube_document().cards.into_iter().filter(|c| FISH_CUBE_CARDS.contains(&c.name.as_str())).collect();
+            assert_eq!(cards.len(), FISH_CUBE_CARDS.len(), "the Fish list's cube cards");
+            cards.extend(load_fish_document().cards);
+            CardDb::from_cards(&cards).leak()
+        })
+    }
+
     /// The card table of Edge of Eternities sealed (ENGINE.md 99): the cards
     /// an EoE play booster can hold (Edge of Eternities, Stellar Sights, the
     /// EoE Special Guests) and the five basic lands, from
@@ -2831,6 +2853,20 @@ pub const LEGACY_IR: &str = include_str!("../../data/cards/legacy.ir.json");
 pub fn load_legacy_document() -> card_ir::Document {
     card_ir::load_document(LEGACY_IR).unwrap_or_else(|e| panic!("{e}"))
 }
+
+/// The checked-in Forgetful Fish IR (ENGINE.md 281: the shared 80-card
+/// library's cards outside the cube), compiled in; encoded with the cube's
+/// schema (`tools/card_ir.py export`, pool `fish`).
+pub const FISH_IR: &str = include_str!("../../data/cards/fish.ir.json");
+
+pub fn load_fish_document() -> card_ir::Document {
+    card_ir::load_document(FISH_IR).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// The cube cards of the Forgetful Fish table (ENGINE.md 281), from the
+/// cube's IR: the list's (Brainstorm, Island, Memory Lapse) and the other
+/// basic lands (the match's pools count the five, `pools::basic_ids`).
+pub const FISH_CUBE_CARDS: [&str; 7] = ["Brainstorm", "Forest", "Island", "Memory Lapse", "Mountain", "Plains", "Swamp"];
 
 /// The checked-in Edge of Eternities IR (ENGINE.md 99; the set's cards and
 /// the basic lands), compiled in; encoded with the cube's schema (mtg-bot

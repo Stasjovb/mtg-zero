@@ -24,7 +24,7 @@ use crate::db::{types, KwSet};
 use crate::decision::{act, Choice, DecisionKind, Opt};
 use crate::flow::Task;
 use crate::game::{Game, StackItem, StackKind};
-use crate::ids::{opp, CardIdx, DefId, ObjRef, PlayerId, Target, Zone};
+use crate::ids::{CardIdx, DefId, ObjRef, PlayerId, Target, Zone};
 use crate::layers::Until;
 use crate::program::{CopyOf, SpellOf};
 use crate::resolve::Frame;
@@ -717,7 +717,7 @@ impl Game {
                 let ctx = crate::cast::Ctx { controller: p, source: Some(self.obj_ref(card)) };
                 let mut opts = vec![Opt { action: act::PASS, choice: Choice::Pass }];
                 if eac.from_graveyard {
-                    for q in [p, opp(p)] {
+                    for q in self.zone_seats(p) {
                         for x in self.graveyard_cards(q) {
                             if self.card_matches(&eac.filter, x, &ctx) {
                                 opts.push(Opt { action: self.graveyard_action(p, x), choice: Choice::Card(x) });

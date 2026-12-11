@@ -130,7 +130,7 @@ impl Game {
             EoeD::MillHalfLibrary { tgt } => {
                 for t in self.targets_of(f, *tgt) {
                     if let Target::Player(p) = t {
-                        let n = self.players[p as usize].library.len() / 2;
+                        let n = self.players[self.zp(p as usize)].library.len() / 2;
                         self.mill(p, n, false);
                     }
                 }

@@ -13,6 +13,7 @@ pub mod effect;
 pub mod effect_copies;
 pub mod effect_ext;
 pub mod effect_faces;
+pub mod fish;
 pub mod effect_stack;
 pub mod effect_tail;
 pub mod effect_tail2;

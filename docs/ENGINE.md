@@ -50427,3 +50427,129 @@ section 273 fixed for the matchup model. This section is 273's design for EoE's 
 * **The gate** on 08082f98 (this section's code and text; the next commit adds this line only): `python tools/gate.py
   python` - **GATE PASSED WITH SKIPS python 08082f981a91 in 255s** (skipped: one live-run-hazard test fenced by the
   live `eoe2e` run on the desktop).
+
+## 281. Forgetful Fish: one shared library and graveyard, the Fish card table, `"fish": true` (branch `feat/forgetful-fish`, 2026-12-10)
+
+### 281.1 Why
+
+Forgetful Fish is a two-player format played from **one shared 80-card library and one shared graveyard**: blue
+spells, Islands and ten Dandan, the one creature. The list and the house rules are those of mtg-bot's fork
+(Stasjovb/mtg-bot, `formats/forgetful_fish.py`, `data/forgetful_fish/decklist.txt`, 2026-11-02), whose web bot plays
+it; this section brings it to this engine so the AlphaZero loop can learn it. The format breaks two of the engine's
+assumptions: each player has a library and a graveyard of their own, and a card's owner never changes (CR 108.3).
+
+### 281.2 The rules (the format's, not the CR's)
+
+* One library and one graveyard: whoever draws, mills, scries or puts a card into "their" library or graveyard uses
+  the shared one.
+* A card is owned by the player who drew it (or returned it to their hand, or cast it): a spell or permanent is its
+  caster's; "its owner's hand" is that player's. In the shared library and graveyard no rule reads the owner.
+* The free mulligan: a hand of fewer than 2 or more than 5 lands may be mulliganed with no card to the bottom, until
+  the player takes a regular (London) mulligan (Wizards' Dandan rule as the fork plays it, 2026-11-03).
+
+### 281.3 The engine
+
+* `GameSpec::shared_zones` (default off: every other game is byte-identical, the behaviour digests unchanged,
+  `5a09242cf4f2cbab`). The shared zones are player 0's lists. Every read or change of "player p's library /
+  graveyard" goes through `Game::zp(p)` (0 when shared) - 112 sites rewritten mechanically, plus `zones_of(p)` for
+  the `&Player` reads; a rule that visits each player's library or graveyard visits the shared one once
+  (`zone_players()`, `zone_seats(a)`: the target candidates, graveyard triggers, the Tabernacle-style scans, the
+  reanimation candidates, EoE's exile-all-graveyards). `Game::with_sideboards` takes player 0's deck as the library
+  and refuses a deck or sideboard for player 1.
+* Ownership: `draw` gives the card to the drawer, `Ext::FromGraveyard` ("your hand") to the returner,
+  `move_card_to_stack` to the caster; `Filter::Owner` of a card in the shared library or graveyard matches either
+  way ("your graveyard" and "an opponent's" are both the shared one); flashback from the shared graveyard is anyone's.
+* `GameSpec::free_mulligan: Option<(lo, hi)>` and `Player::free_mulligans` (public; classified and perturbed in
+  `public_state`): `flow::free_mulligan` decides before the hand goes back; at most 8 free ones
+  (`FREE_MULLIGANS_MAX`, docs/shortcuts.md).
+* **Hidden information.** To a viewer the other player's hand and the shared library are one pool: which unseen
+  cards are in the hand and which in the library is hidden. `determinize` deals them together (`deal_shared`, uniform
+  over the viewer's unknown cards of both hands' and the library's, exactly known and pinned cards kept); a per-owner
+  deal would have kept the other hand's identities in the hand - the viewer would see it. No clouds are made with
+  shared zones (`scramble`, `forget_order` forget instead: docs/shortcuts.md), so nothing else constrains the deal.
+  `determinize_weighted` deals the same pool.
+* **The encoding**: from either seat the shared library is in the hidden pool (`OPP_HIDDEN` / `OPP_LIBRARY_KNOWN`),
+  never `MY_LIBRARY`; the graveyard is encoded once (`MY_GRAVEYARD`); both sides' library and graveyard counts are the
+  shared zones'. The two seats' encodings of a position are symmetric.
+* **Graveyard choices**: the list is the whole shared graveyard up to its 64 slots, past them the offered cards only;
+  the intermediate `GRAVEYARD` ids span both ranges (`graveyard_action`).
+* The checks: `check_invariants` lets the shared lists hold either player's cards (and requires player 1's empty);
+  `rules_check`'s 108.3 compares the game's cards together; the fuzz's both-graveyards list check is skipped.
+
+### 281.4 The card table, identities and the IR
+
+* `data/cards/fish.ir.json` (pool `fish`, `tools/card_ir.py`): the list's 20 cards outside the cube, exported by the
+  same parser - its Fish grammar ported from the fork (`ir/mtgz_ir/cards/parser/fish_cards.py`,
+  `ir/mtgz_ir/effects/generic/fish_cards.py`, the last fallback of `_parse_effect`; roto_stack's "return target spell
+  or creature"). 17 new IR classes.
+* `CardDb::fish()`: the cube's Brainstorm, Memory Lapse and five basic lands (the match's pools count the five) and
+  the Fish IR's cards. A separate table, like `constructed`: nothing of the cube sees it. Unsupported cards are allowed
+  while the port is under way (they stay out of `by_name`; `tests/fish.rs` prints their blockers).
+* Identities (`az::identity`): the Fish registry `az/fish_cards.txt` from `FISH_BASE` = 736, in the cube space's free
+  range above the legacy registry's room (546..735), so layout v4 is unchanged and the cube's and Delver's identities
+  are the same.
+
+### 281.5 The cards ported
+
+The table plays 15 of the list's 23 names (64 of its 80 cards): the cube's Brainstorm, Memory Lapse and Island, the five
+lands and Mystic Retrieval the Fish IR lowered as it was, and six ported here:
+
+* **Dandan** ({U}{U} 4/1 Fish): "can't attack unless defending player controls an Island" - `LcDef::attack_unless`
+  (a filter: a land with the subtype), read by `can_attack` (CR 508.1c; two players: the defending player is the
+  controller's opponent) and by `rules_check`'s `may_attack`; "When you control no Islands, sacrifice Dandan" - a
+  state trigger (CR 603.8, `lands_a::lower_board_rules`) whose condition is the new
+  `Filter::ControllerControlsNone(land)`.
+* **Accumulated Knowledge**: "draw cards equal to the number of cards named Accumulated Knowledge in all graveyards" -
+  `Amount::GraveyardCardsNamedAsSource` (the source's own name; another card's name is refused), counted as it
+  resolves.
+* **Unsubstantiate**: "return target spell or creature to its owner's hand" - one target requirement
+  `Or(Spell(Any), creature)`, `Op::ReturnToHand` (the spell leaves the stack uncountered).
+* **Izzet Boilerworks**: "When it enters, return a land you control to its owner's hand" (not targeted) -
+  `FishOp::ReturnControlledToHand` (`ChoosePermanent`, as it resolves; itself a choice).
+* **Diminishing Returns**: the shuffle was lowered already; "exile the top ten cards of your library" -
+  `FishOp::ExileTop`; "each player draws up to seven cards" - `FishOp::EachDrawsUpTo`: in APNAP order each player
+  chooses 0..7 (`ChooseMode`, `NUMBER` ids) and draws (the active player's draws come first: docs/shortcuts.md).
+* **Portent**: "look at the top three cards of target player's library, then put them back in any order; you may have
+  that player shuffle" - `FishOp::LookTopOf` (the controller looks, as `Op::LookTop` of their own library), then the
+  pile back on top in the controller's order (`PutOnTop`), a "may" and the target's shuffle; "draw a card at the
+  beginning of the next turn's upkeep" is the delayed draw lowered already. `LookTopOf` refuses (panics) on another
+  player's own library - with shared zones every library is the one (docs/shortcuts.md).
+
+The `Ext::Fish` group (`engine/src/fish_ops.rs`) and the lowering module `lower/fish.rs` hold what the Fish cards add.
+Not yet ported (`tests/fish.rs` prints each blocker): Crystal Spray and Mind Bend (text changes, CR 612), Dance of the
+Skywise, Metamorphose, Predict, Ray of Command, Supplant Form, Vision Charm.
+
+`hidden::force_library_card` and `lands_b::dredgers` read the library / graveyard through `zp` too (two multi-line
+sites the mechanical rewrite missed; no change outside shared zones). A look's rearrangement domain (`hidden::domain`)
+takes every card of the one library, whoever owns it: Portent's look at the top three forgets the other player's
+knowledge of each (the Fish fuzz's information-set walk found the other seat's Brainstormed card still placed).
+
+### 281.6 The spec and the fuzz
+
+* `"fish": true` (`MtgSpec::fish`): the Fish table, `decks.p0` the shared list, `decks.p1` empty, best-of-one; the
+  free mulligan `[2, 5]` unless `"free_mulligan": [lo, hi]` or `null`. Without `decks` the list's supported cards
+  (`fish::supported_library`); the evaluation spec (`eval_json`, `mtgz.az.evaldecks.eval_spec`) keeps it (no
+  evaluation decks). Refused with `constructed`, `sealed`, `pools`,
+  `metagame`, `hidden_decklists`, `start`, `build`, `forced_find`. `az::fish::LIST` is the 80-card list;
+  `fish::spec_json(max_turns)` a self-play spec.
+* `FUZZ_POOL=fish`: random games of the list's supported cards with shared zones and the free mulligan, every check of
+  `play` (invariants, rules checks, the information-set walks, determinize). 500 games: wins 268 / 232, mean 27.1 turns,
+  no rules check violated, 8,810 information-set walks.
+
+### 281.7 Tests
+
+`engine/tests/fish.rs`: the table holds the list; both players draw from the one library and own what they draw;
+Brainstorm draws from and puts back on the shared library and goes to the shared graveyard, the put-back private;
+Mystic Retrieval returns the other player's card from the shared graveyard to the returner's hand, now the
+returner's; a viewer's worlds deal the other hand from the whole pool (the pool's cards kept); the free and the
+regular mulligan; the spec, its default list and its refusals; the identity registry; each ported card (Dandan's attack
+restriction and state trigger, Accumulated Knowledge's count, Unsubstantiate on a spell and on a creature, Izzet
+Boilerworks' return, Diminishing Returns' refill). `tests/test_fish.py`: the presets, and random games through the
+bindings (finite rows, a world's row the real game's).
+
+### 281.8 The encoding gates
+
+`Player::free_mulligans` is public: the view shows it when nonzero, and the encoding adds it to the mulligans float
+(`mulligans / 4 + free_mulligans / 64`: 8 / 64 < 1 / 4, so no two counts encode alike; 0 in every other game, whose rows
+are unchanged). Its perturbation ("a free mulligan taken") draws its partners from its own stream
+(`OWN_STREAM_PERTURBATIONS`), so every other pair of the collision gate is main's.

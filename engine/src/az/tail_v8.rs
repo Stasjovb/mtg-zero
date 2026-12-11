@@ -618,7 +618,7 @@ pub(crate) fn option_item(d: &crate::decision::Decision, a: u16) -> Option<u32> 
 /// A group's members' places as contiguous runs: (zone index, top place, size), sorted; and
 /// whether the members are their owner's whole library.
 pub(crate) fn group_runs(g: &Game, grp: &crate::hidden::FindGroup) -> (Vec<(usize, usize, usize)>, bool) {
-    let lib = &g.players[grp.owner as usize].library;
+    let lib = &g.players[g.zp(grp.owner as usize)].library;
     let mut places: Vec<(usize, usize)> = grp
         .members
         .iter()

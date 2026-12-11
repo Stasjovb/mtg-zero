@@ -38,6 +38,20 @@ pub(crate) fn lower_effect_faces(l: &mut Lowerer, b: &mut Builder, e: &cats::Eff
             let t = b.target(f, 1, 1);
             b.op(Op::ReturnToHand { tgt: t });
         }
+        // "Return target spell or <permanent> to its owner's hand"
+        // (Unsubstantiate: creature; Forgetful Fish, ENGINE.md 281): a spell
+        // leaves the stack without being countered (CR 701.5a does not apply).
+        E::ReturnTargetSpellOrPermanentToHand(nodes::ReturnTargetSpellOrPermanentToHand { permanent_filter, noun: _ }) => {
+            let perm = match permanent_filter.as_deref() {
+                None => Filter::Type(types::PERMANENT),
+                Some(p) => match super::filter::lower_pred(l, p) {
+                    Some(f) => Filter::And(Box::new(Filter::Type(types::PERMANENT)), Box::new(f)),
+                    None => return true,
+                },
+            };
+            let t = b.target(Filter::Or(vec![Filter::Spell(Box::new(Filter::Any)), perm]), 1, 1);
+            b.op(Op::ReturnToHand { tgt: t });
+        }
         // "Up to one target creature gets -2/-0 until your next turn"
         // (CR 611.2b).
         E::PumpTargetUntilYourNextTurn(nodes::PumpTargetUntilYourNextTurn { power, toughness, targets }) => {

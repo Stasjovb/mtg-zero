@@ -90,6 +90,17 @@ impl Game {
             && !self.objs[c.i()].tapped
             && (!self.is_sick(c) || self.has_kw(c, Kw::Haste))
             && (!self.has_kw(c, Kw::Defender) || self.flags_of(c).attack_despite_defender)
+            && (!self.db.lc.attack_unless || self.attack_condition_met(c))
+    }
+
+    /// "This creature can't attack unless defending player controls <...>"
+    /// (CR 508.1c; Dandan's Island, ENGINE.md 281). Two players: the
+    /// defending player is the controller's opponent.
+    fn attack_condition_met(&self, c: CardIdx) -> bool {
+        match &self.abilities(c).lc.attack_unless {
+            None => true,
+            Some(f) => self.count_controlled(opp(self.objs[c.i()].controller), f) > 0,
+        }
     }
 
     /// Can `b` block `a` (CR 509.1b restrictions)? Flying attackers need

@@ -57,7 +57,7 @@ impl Game {
                 let p = f.controller;
                 // Until a nonland card (CR 701.20a), each revealed as it is
                 // exiled, one card at a time (each its own event, CR 603.2c).
-                while let Some(&top) = self.players[p as usize].library.last() {
+                while let Some(&top) = self.players[self.zp(p as usize)].library.last() {
                     self.force_library_card(top, crate::hidden::KEY_REVEAL, p);
                     self.new_event();
                     let card = self.move_card(top, Zone::Exile, Pos::Top);

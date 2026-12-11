@@ -7,6 +7,7 @@ files mtg-zero checks in, all from the current inputs:
     data/cards/powerlsv.ir.json     the PowerLSV cube (pool ``cube``)
     data/cards/legacy.ir.json       constructed play's legacy cards (pool ``legacy``)
     data/cards/eoe.ir.json          the Edge of Eternities sealed cards (pool ``eoe``, filtered)
+    data/cards/fish.ir.json         the Forgetful Fish cards outside the cube (pool ``fish``, ENGINE.md 281)
     data/cards/powerlsv.schema.json the schema the three were encoded with
     card_ir/src/generated.rs        the Rust types generated from that schema
 
@@ -35,9 +36,9 @@ IR_DIR = ROOT / "ir"
 DATA = IR_DIR / "data"
 CARDS = ROOT / "data" / "cards"
 GENERATED = ROOT / "card_ir" / "src" / "generated.rs"
-POOLS = ("cube", "legacy", "eoe")
+POOLS = ("cube", "legacy", "eoe", "fish")
 SCHEMA_NAME = "powerlsv.schema.json"
-IR_NAMES = ("powerlsv.ir.json", "legacy.ir.json", "eoe.ir.json")
+IR_NAMES = ("powerlsv.ir.json", "legacy.ir.json", "eoe.ir.json", "fish.ir.json")
 
 for p in (IR_DIR, ROOT / "tools" / "codegen"):
     if str(p) not in sys.path:
@@ -45,7 +46,7 @@ for p in (IR_DIR, ROOT / "tools" / "codegen"):
 
 
 def build(out: Path) -> dict[str, bytes]:
-    """Export the three pools into ``out`` and return every output file's bytes, keyed by its
+    """Export the pools into ``out`` and return every output file's bytes, keyed by its
     path relative to the repo root (``data/cards/...``, ``card_ir/src/generated.rs``)."""
     from mtgz_ir import export
     import filter_eoe_ir

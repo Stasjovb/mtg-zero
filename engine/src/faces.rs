@@ -277,7 +277,7 @@ impl Game {
         if f.i == 0 {
             f.i = 1;
             for q in [self.turn.active, crate::ids::opp(self.turn.active)] {
-                while let Some(&top) = self.players[q as usize].library.last() {
+                while let Some(&top) = self.players[self.zp(q as usize)].library.last() {
                     self.force_library_card(top, crate::hidden::KEY_REVEAL, q);
                     self.reveal(top);
                     // "Until": one card at a time, each its own event (a

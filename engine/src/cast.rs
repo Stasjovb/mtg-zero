@@ -599,7 +599,8 @@ impl Game {
         para: &mut Option<u8>,
     ) -> SVec<Route, 8> {
         let mut out: SVec<Route, 8> = SVec::new();
-        if self.objs[card.i()].owner != p || self.objs[card.i()].zone != Zone::Graveyard {
+        // (Shared zones, ENGINE.md 281: the shared graveyard is every player's.)
+        if (self.objs[card.i()].owner != p && !self.spec.shared_zones) || self.objs[card.i()].zone != Zone::Graveyard {
             return out;
         }
         let def = self.def_of(card);
@@ -1408,7 +1409,7 @@ impl Game {
             // {3}{U}{U} had no payment; ENGINE.md 51). It stays where it is
             // until then (`Mark::DelveExile`; `exile_delved`).
             Some(Choice::Card(c)) => {
-                let at = self.players[p as usize].graveyard.iter().position(|&x| x == c).unwrap_or(0);
+                let at = self.players[self.zp(p as usize)].graveyard.iter().position(|&x| x == c).unwrap_or(0);
                 let r = self.obj_ref(c);
                 self.marks.push((r, crate::game::Mark::DelveExile));
                 let item = &mut self.stack[pos];
@@ -1442,7 +1443,7 @@ impl Game {
         let need = (0..=cost.generic.min(gy_cards)).find(|&d| self.delve_rest_payable_using(p, card, &cost.less_generic(d), allow, &committed)).unwrap_or(cost.generic) as usize;
         let floor = item.delve_floor as usize;
         let keep = self.escape_exiles(card, item.from) as usize;
-        let gy = &self.players[p as usize].graveyard;
+        let gy = &self.players[self.zp(p as usize)].graveyard;
         // (Hand cards promised: not graveyard picks, ENGINE.md 100.4.9.)
         let promised = self.delve_promised(p);
         // Picks go up the graveyard (each set once), leaving enough cards
@@ -2408,7 +2409,7 @@ impl Game {
         let graves = [ctx.controller, crate::ids::opp(ctx.controller)]
             .into_iter()
             .filter(move |_| gy)
-            .flat_map(|q| self.players[q as usize].graveyard.iter().map(|&c| Target::Obj(self.obj_ref(c))))
+            .flat_map(|q| self.players[self.zp(q as usize)].graveyard.iter().map(|&c| Target::Obj(self.obj_ref(c))))
             // (A card cast from a graveyard is on the stack when it targets.)
             .filter(|&t| Some(t) != ctx.source.map(Target::Obj));
         let ex = wants_exile(&tr.filter);
@@ -3334,8 +3335,8 @@ impl Game {
             }
         }
         if wants_graveyard(&tr.filter) {
-            for q in [ctx.controller, crate::ids::opp(ctx.controller)] {
-                for &c in &self.players[q as usize].graveyard {
+            for q in self.zone_seats(ctx.controller) {
+                for &c in &self.players[self.zp(q as usize)].graveyard {
                     let r = self.obj_ref(c);
                     if Some(r) != ctx.source {
                         consider(Target::Obj(r), &mut out);
@@ -3574,7 +3575,12 @@ impl Game {
                 let r = self.obj_ref(c);
                 self.marks.iter().any(|&(o, m)| o == r && m == crate::game::Mark::Harnessed)
             }
-            Filter::Owner(you) => (self.objs[c.i()].owner == ctx.controller) == *you,
+            // (Shared zones, ENGINE.md 281: the shared library and graveyard
+            // are every player's - "your graveyard" and "an opponent's".)
+            Filter::Owner(you) => {
+                (self.spec.shared_zones && matches!(self.objs[c.i()].zone, Zone::Library | Zone::Graveyard))
+                    || (self.objs[c.i()].owner == ctx.controller) == *you
+            }
             Filter::FirstDrawInDrawStep | Filter::OathTarget => false,
             Filter::NoCounters(k) => self.counters_on(c, *k) == 0,
             Filter::HasCounter(k) => self.counters_on(c, *k) > 0,
@@ -3642,6 +3648,7 @@ impl Game {
             Filter::MvAtMostLandsYouControl => {
                 self.mana_value_of(c) <= self.count_controlled(ctx.controller, &Filter::Type(crate::db::types::LAND)) as u64
             }
+            Filter::ControllerControlsNone(f) => self.count_controlled(ctx.controller, f) == 0,
             Filter::MvIsSourceCounters(k) => ctx.source.is_some_and(|s| self.mana_value_of(c) as crate::num::Wide == self.source_counters(s, *k)),
         }
     }

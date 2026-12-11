@@ -18,6 +18,9 @@
   "BeginGameOnBattlefield": [
    "BeginGameOnBattlefield"
   ],
+  "CantAttack": [
+   "CantAttackUnless"
+  ],
   "CardFilter": [
    "CardFilter",
    "RotoCardFilter"
@@ -98,6 +101,9 @@
    "EachCardInStartingDeck",
    "StartingDeckDifferentNames"
   ],
+  "DefendingPlayerControlsNoLandType": [
+   "DefendingPlayerControlsNoLandType"
+  ],
   "DoesntUntap": [
    "DoesntUntap"
   ],
@@ -146,8 +152,10 @@
    "BiosynthicBurstEffect",
    "BoilerbilgesRipperETBEffect",
    "Bounce",
+   "BounceTargetThenTokenCopy",
    "Cascade",
    "ChangeControllerToCombatDamageSource",
+   "ChangeTextOfTarget",
    "ChangeTheTargetOfTargetWithASingleTarget",
    "ChooseModes",
    "ChooseNameExileThenRevealUntilNamed",
@@ -277,6 +285,7 @@
    "EachOpponentSacsOrDiscardsOrTakesSourcePowerDamage",
    "EachPlayerDiscardsHand",
    "EachPlayerDraws",
+   "EachPlayerDrawsUpTo",
    "EachPlayerExilesHandDrawsNReturnsLater",
    "EachPlayerExilesUntilNonlandMayCastFree",
    "EachPlayerMayPutFromHand",
@@ -315,6 +324,7 @@
    "ExileThatCreature",
    "ExileThisSpell",
    "ExileTopCardMayCastOtherwise",
+   "ExileTopCardsOfYourLibrary",
    "ExileTopCardsWithPlayPermission",
    "ExileTopOfLibraryMayPlayThisTurn",
    "ExileTopXOfLibraryMayPlayThisTurn",
@@ -359,6 +369,7 @@
    "IfSourceHasNoCounters",
    "IfYouDo",
    "ImprintCardFromHand",
+   "LandsOfChosenTypeBecomeBasicTypeUEOT",
    "LinkExiledCardsToSource",
    "LinkedCreatureControllerSacrifices",
    "LockOrUnlockDoorOfTargetRoomYouControl",
@@ -407,6 +418,7 @@
    "MoveEachExiledWithSourceToOwnersGraveyard",
    "MoveSelfCountersToTargetCreatureYouControl",
    "MutinousMassacreEffect",
+   "NameThenMillDrawOnHit",
    "NextSpellThisTurnCantBeCountered",
    "OathRevealUntilCreature",
    "OpponentGainsControlOfSource",
@@ -493,6 +505,7 @@
    "RemoveCountersFromSource",
    "RemoveNamedCounterFromSelfOrSacrifice",
    "RemoveTargetPermanents",
+   "ReorderTargetPlayersTopCards",
    "ReorderTopCards",
    "ReturnAllCreaturesFromYourGraveyardToBattlefield",
    "ReturnAllPermanentsToOwnersHands",
@@ -504,6 +517,7 @@
    "ReturnCreatureFromYourGraveyardToHand",
    "ReturnExiledWithSourceToGraveyardThenToken",
    "ReturnFromGraveyard",
+   "ReturnPermanentYouControlToHand",
    "ReturnTargetArtifactCardFromYourGraveyardToHand",
    "ReturnTargetCardFromYourGraveyardToBattlefieldAs",
    "ReturnTargetCardFromYourGraveyardToHand",
@@ -513,6 +527,7 @@
    "ReturnTargetLandFromGraveyardToHand",
    "ReturnTargetPermanentYouControlToOwnersHand",
    "ReturnTargetSpellOrNonlandPermanentToHand",
+   "ReturnTargetSpellOrPermanentToHand",
    "ReturnTargetSpellToOwnersHand",
    "ReturnThisCardFromGraveyardThenAttachToThatCreature",
    "ReturnThisCardFromGraveyardToBattlefield",
@@ -588,6 +603,7 @@
    "TapTargetPutStunCounters",
    "TapUpToOneTargetCreature",
    "TargetArtifactBecomesCreatureUEOT",
+   "TargetArtifactPhasesOut",
    "TargetBecomesCopyOfAnotherTargetUEOT",
    "TargetBecomesCreatureIndefinitely",
    "TargetConnives",
@@ -611,6 +627,7 @@
    "TargetPlayerPutsGraveyardOnBottomRandom",
    "TargetPlayerRevealsHandYouChooseDiscard",
    "TargetPlayerTakesExtraTurn",
+   "TargetYouControlBecomesUEOT",
    "TerminalVelocityEffect",
    "TerrapactIntimidatorETBEffect",
    "TerritorialBruntarLandfallEffect",
@@ -622,9 +639,11 @@
    "ThenTargetLosesAbilitiesWhileSourceRemains",
    "ThreatenTargetCreatureUEOT",
    "TransformSource",
+   "TuckOpponentsPermanentTheyMayPutOne",
    "Untap",
    "UntapAllMatching",
    "UntapChosenPermanents",
+   "UntapGainControlHasteTapWhenLost",
    "UntapSelf",
    "UntapTargetArtifactOrCreatureConditionalCounter",
    "UntapTargetLand",
@@ -656,6 +675,7 @@
    "ExternalCostReduction"
   ],
   "Formula": [
+   "CardsNamedInAllGraveyards",
    "CountAttackingCreatures",
    "CountControlledMatching",
    "CountPermanentsOfPlayer",
@@ -847,6 +867,9 @@
   ],
   "TriggeredAbility": [
    "TriggeredAbility"
+  ],
+  "YouControlNoLandType": [
+   "YouControlNoLandType"
   ]
  },
  "classes": {
@@ -2793,12 +2816,53 @@
    "module": "mtg_bot.effects.generic.bounce",
    "qualname": "Bounce"
   },
+  "BounceTargetThenTokenCopy": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.fish_cards",
+   "qualname": "BounceTargetThenTokenCopy"
+  },
   "CanAttackAsThoughNoDefender": {
    "category": "LayerPayload",
    "fields": [],
    "kind": "dataclass",
    "module": "mtg_bot.effects.modifiers",
    "qualname": "CanAttackAsThoughNoDefender"
+  },
+  "CantAttackUnless": {
+   "category": "CantAttack",
+   "fields": [
+    {
+     "annotation": "object",
+     "default": null,
+     "name": "condition",
+     "required": false,
+     "type": {
+      "of": {
+       "categories": [
+        "DefendingPlayerControlsNoLandType"
+       ],
+       "t": "ref"
+      },
+      "t": "opt"
+     },
+     "type_source": "observed"
+    },
+    {
+     "annotation": "bool",
+     "default": false,
+     "name": "self_only",
+     "required": false,
+     "type": {
+      "t": "bool"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.fish_cards",
+   "qualname": "CantAttackUnless"
   },
   "CantBeBlocked": {
    "category": "LayerPayload",
@@ -5898,6 +5962,7 @@
      "type": {
       "of": {
        "categories": [
+        "CantAttack",
         "DoesntUntap",
         "EnteringDoesntCauseTriggers",
         "GrantsTriggerToCreatures",
@@ -6137,6 +6202,23 @@
    "module": "mtg_bot.effects.generic.layout_face_effects",
    "qualname": "CardsInYourGraveyardAtLeast"
   },
+  "CardsNamedInAllGraveyards": {
+   "category": "Formula",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "name",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.roto_mana",
+   "qualname": "CardsNamedInAllGraveyards"
+  },
   "CardsYouOwnInExilePT": {
    "category": "PTFormula",
    "fields": [
@@ -6182,6 +6264,34 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.control",
    "qualname": "ChangeControllerToCombatDamageSource"
+  },
+  "ChangeTextOfTarget": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "bool",
+     "default": false,
+     "name": "spells",
+     "required": false,
+     "type": {
+      "t": "bool"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "bool",
+     "default": false,
+     "name": "until_end_of_turn",
+     "required": false,
+     "type": {
+      "t": "bool"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.fish_cards",
+   "qualname": "ChangeTextOfTarget"
   },
   "ChangeTheTargetOfTargetWithASingleTarget": {
    "category": "Effect",
@@ -9198,6 +9308,23 @@
    "module": "mtg_bot.effects.generic.spell_damage",
    "qualname": "DealXDamage"
   },
+  "DefendingPlayerControlsNoLandType": {
+   "category": "DefendingPlayerControlsNoLandType",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "land_type",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.fish_cards",
+   "qualname": "DefendingPlayerControlsNoLandType"
+  },
   "DefendingPlayerLosesHalfLifeRoundedUp": {
    "category": "Effect",
    "fields": [],
@@ -10374,6 +10501,24 @@
    "module": "mtg_bot.effects.generic.draw_mill",
    "qualname": "EachPlayerDraws"
   },
+  "EachPlayerDrawsUpTo": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "default": 7,
+     "name": "amount",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.fish_cards",
+   "qualname": "EachPlayerDrawsUpTo"
+  },
   "EachPlayerExilesHandDrawsNReturnsLater": {
    "category": "Effect",
    "fields": [
@@ -11203,6 +11348,24 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_glue",
    "qualname": "ExileTopCardMayCastOtherwise"
+  },
+  "ExileTopCardsOfYourLibrary": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "default": 1,
+     "name": "count",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.roto_mana",
+   "qualname": "ExileTopCardsOfYourLibrary"
   },
   "ExileTopCardsWithPlayPermission": {
    "category": "Effect",
@@ -13142,6 +13305,13 @@
    "module": "mtg_bot.keyword_vocab",
    "qualname": "Keyword"
   },
+  "LandsOfChosenTypeBecomeBasicTypeUEOT": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.fish_cards",
+   "qualname": "LandsOfChosenTypeBecomeBasicTypeUEOT"
+  },
   "LandsPlayedThisTurnAtLeast": {
    "category": "StatePredicate",
    "fields": [
@@ -14430,6 +14600,44 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_creatures_rmc",
    "qualname": "NameStickerGate"
+  },
+  "NameThenMillDrawOnHit": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "default": 1,
+     "name": "mill",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "int",
+     "default": 2,
+     "name": "hit",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "int",
+     "default": 1,
+     "name": "miss",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.fish_cards",
+   "qualname": "NameThenMillDrawOnHit"
   },
   "NextSpellThisTurnCantBeCountered": {
    "category": "Effect",
@@ -17279,6 +17487,34 @@
    "module": "mtg_bot.effects.generic.targeted_removal",
    "qualname": "RemoveTargetPermanents"
   },
+  "ReorderTargetPlayersTopCards": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "int",
+     "default": 3,
+     "name": "count",
+     "required": false,
+     "type": {
+      "t": "int"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "bool",
+     "default": false,
+     "name": "may_shuffle",
+     "required": false,
+     "type": {
+      "t": "bool"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.fish_cards",
+   "qualname": "ReorderTargetPlayersTopCards"
+  },
   "ReorderTopCards": {
    "category": "Effect",
    "fields": [
@@ -18263,6 +18499,40 @@
    "module": "mtg_bot.effects.generic.graveyard",
    "qualname": "ReturnFromGraveyard"
   },
+  "ReturnPermanentYouControlToHand": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "'ObjectPredicate | None'",
+     "default": null,
+     "name": "permanent_filter",
+     "required": false,
+     "type": {
+      "of": {
+       "categories": [
+        "ObjectPredicate"
+       ],
+       "t": "ref"
+      },
+      "t": "opt"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "str",
+     "default": "permanent",
+     "name": "label",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.roto_mana",
+   "qualname": "ReturnPermanentYouControlToHand"
+  },
   "ReturnTargetArtifactCardFromYourGraveyardToHand": {
    "category": "Effect",
    "fields": [
@@ -18879,6 +19149,40 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.card_flow",
    "qualname": "ReturnTargetSpellOrNonlandPermanentToHand"
+  },
+  "ReturnTargetSpellOrPermanentToHand": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "'ObjectPredicate | None'",
+     "default": null,
+     "name": "permanent_filter",
+     "required": false,
+     "type": {
+      "of": {
+       "categories": [
+        "ObjectPredicate"
+       ],
+       "t": "ref"
+      },
+      "t": "opt"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "str",
+     "default": "permanent",
+     "name": "noun",
+     "required": false,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.roto_stack",
+   "qualname": "ReturnTargetSpellOrPermanentToHand"
   },
   "ReturnTargetSpellToOwnersHand": {
    "category": "Effect",
@@ -20746,7 +21050,8 @@
      "required": true,
      "type": {
       "categories": [
-       "HasNoCountersOfKind"
+       "HasNoCountersOfKind",
+       "YouControlNoLandType"
       ],
       "t": "ref"
      },
@@ -21429,6 +21734,13 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.become_type",
    "qualname": "TargetArtifactBecomesCreatureUEOT"
+  },
+  "TargetArtifactPhasesOut": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.fish_cards",
+   "qualname": "TargetArtifactPhasesOut"
   },
   "TargetBecomesCopyOfAnotherTargetUEOT": {
    "category": "Effect",
@@ -22125,6 +22437,79 @@
    "module": "mtg_bot.effects.targets",
    "qualname": "TargetSpec"
   },
+  "TargetYouControlBecomesUEOT": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "frozenset",
+     "default": [],
+     "name": "colors",
+     "required": false,
+     "type": {
+      "of": {
+       "t": "str"
+      },
+      "t": "set"
+     },
+     "type_source": "annotation+observed"
+    },
+    {
+     "annotation": "tuple",
+     "default": [],
+     "name": "creature_subtypes",
+     "required": false,
+     "type": {
+      "of": {
+       "t": "str"
+      },
+      "t": "list"
+     },
+     "type_source": "annotation+observed"
+    },
+    {
+     "annotation": "tuple",
+     "default": [
+      0,
+      0
+     ],
+     "name": "base_pt",
+     "required": false,
+     "type": {
+      "of": {
+       "t": "int"
+      },
+      "t": "list"
+     },
+     "type_source": "annotation+observed"
+    },
+    {
+     "annotation": "bool",
+     "default": true,
+     "name": "lose_all_abilities",
+     "required": false,
+     "type": {
+      "t": "bool"
+     },
+     "type_source": "annotation"
+    },
+    {
+     "annotation": "tuple",
+     "default": [],
+     "name": "keywords",
+     "required": false,
+     "type": {
+      "of": {
+       "t": "str"
+      },
+      "t": "list"
+     },
+     "type_source": "annotation+observed"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.fish_cards",
+   "qualname": "TargetYouControlBecomesUEOT"
+  },
   "TerminalVelocityEffect": {
    "category": "Effect",
    "fields": [],
@@ -22446,6 +22831,32 @@
    "module": "mtg_bot.effects.base",
    "qualname": "TriggeredAbility"
   },
+  "TuckOpponentsPermanentTheyMayPutOne": {
+   "category": "Effect",
+   "fields": [
+    {
+     "annotation": "tuple[str, ...]",
+     "default": [
+      "Artifact",
+      "Creature",
+      "Enchantment",
+      "Land"
+     ],
+     "name": "card_types",
+     "required": false,
+     "type": {
+      "of": {
+       "t": "str"
+      },
+      "t": "list"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.fish_cards",
+   "qualname": "TuckOpponentsPermanentTheyMayPutOne"
+  },
   "UnlockedDoorsAmongRoomsAtLeast": {
    "category": "Condition",
    "fields": [
@@ -22544,6 +22955,13 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.cube_creatures_wg",
    "qualname": "UntapChosenPermanents"
+  },
+  "UntapGainControlHasteTapWhenLost": {
+   "category": "Effect",
+   "fields": [],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.fish_cards",
+   "qualname": "UntapGainControlHasteTapWhenLost"
   },
   "UntapSelf": {
    "category": "Effect",
@@ -22746,6 +23164,23 @@
    "kind": "dataclass",
    "module": "mtg_bot.effects.generic.layout_face_effects",
    "qualname": "YouControlAtLeast"
+  },
+  "YouControlNoLandType": {
+   "category": "YouControlNoLandType",
+   "fields": [
+    {
+     "annotation": "str",
+     "name": "land_type",
+     "required": true,
+     "type": {
+      "t": "str"
+     },
+     "type_source": "annotation"
+    }
+   ],
+   "kind": "dataclass",
+   "module": "mtg_bot.effects.generic.fish_cards",
+   "qualname": "YouControlNoLandType"
   },
   "YourLibraryHasNoCards": {
    "category": "Condition",

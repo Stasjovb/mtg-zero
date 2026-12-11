@@ -23,25 +23,36 @@ use card_ir::{cats, nodes};
 /// condition (`TrigPred::Source`), checked by `Game::check_state_triggers`.
 /// (The category's other rules are static abilities, lowered by
 /// `lands_c::printing_board_rules`, ENGINE.md 270.3, 270.4.)
-pub(crate) fn lower_board_rules(l: &mut Lowerer, rules: &[cats::DoesntUntapOrEnteringDoesntCauseTriggersOrGrantsTriggerToCreaturesOrMultiManaLandsProduceColorlessOrSpellTaxPerOtherSpellThisTurnOrStateTrigger]) -> Vec<TriggerDef> {
-    use cats::DoesntUntapOrEnteringDoesntCauseTriggersOrGrantsTriggerToCreaturesOrMultiManaLandsProduceColorlessOrSpellTaxPerOtherSpellThisTurnOrStateTrigger as R;
+pub(crate) fn lower_board_rules(l: &mut Lowerer, rules: &[cats::CantAttackOrDoesntUntapOrEnteringDoesntCauseTriggersOrGrantsTriggerToCreaturesOrMultiManaLandsProduceColorlessOrSpellTaxPerOtherSpellThisTurnOrStateTrigger]) -> Vec<TriggerDef> {
+    use cats::CantAttackOrDoesntUntapOrEnteringDoesntCauseTriggersOrGrantsTriggerToCreaturesOrMultiManaLandsProduceColorlessOrSpellTaxPerOtherSpellThisTurnOrStateTrigger as R;
     let mut out = Vec::new();
     for r in rules {
         let st = match r {
             R::StateTrigger(st) => st,
-            R::DoesntUntap(_)
+            R::CantAttackUnless(_)
+            | R::DoesntUntap(_)
             | R::EnteringDoesntCauseTriggers(_)
             | R::GrantsTriggerToCreatures(_)
             | R::MultiManaLandsProduceColorless(_)
             | R::SpellTaxPerOtherSpellThisTurn(_) => continue,
         };
         let nodes::StateTrigger { condition, ability } = st;
-        let cats::HasNoCountersOfKind::HasNoCountersOfKind(nodes::HasNoCountersOfKind { kind }) = &**condition;
-        if kind.is_empty() {
-            l.unsupported("HasNoCountersOfKind.kind(empty)");
-            continue;
-        }
-        let counter = super::effect_ext::counter_by_name(l, kind);
+        let pred = match &**condition {
+            cats::HasNoCountersOfKindOrYouControlNoLandType::HasNoCountersOfKind(nodes::HasNoCountersOfKind { kind }) => {
+                if kind.is_empty() {
+                    l.unsupported("HasNoCountersOfKind.kind(empty)");
+                    continue;
+                }
+                Filter::NoCounters(super::effect_ext::counter_by_name(l, kind))
+            }
+            // "When you control no <land type>s" (Dandan's "Islands";
+            // Forgetful Fish, ENGINE.md 281): its controller controls no land
+            // of the type.
+            cats::HasNoCountersOfKindOrYouControlNoLandType::YouControlNoLandType(nodes::YouControlNoLandType { land_type }) => {
+                let land = Filter::And(Box::new(Filter::Type(crate::db::types::LAND)), Box::new(Filter::Subtype(l.subtype(land_type))));
+                Filter::ControllerControlsNone(Box::new(land))
+            }
+        };
         let cats::TriggeredAbility::TriggeredAbility(nodes::TriggeredAbility {
             effect,
             requires_void,
@@ -68,7 +79,7 @@ pub(crate) fn lower_board_rules(l: &mut Lowerer, rules: &[cats::DoesntUntapOrEnt
         if ability.uses_event() {
             l.unsupported("StateTrigger.ability.effect(reads an event)");
         }
-        out.push(TriggerDef { event: EventKind::State, pred: TrigPred::Source(Filter::NoCounters(counter)), ability, uses_event: false });
+        out.push(TriggerDef { event: EventKind::State, pred: TrigPred::Source(pred), ability, uses_event: false });
     }
     out
 }

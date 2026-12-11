@@ -163,8 +163,8 @@ impl crate::game::Game {
         if ff.unless_in_hand && self.ff_in_hand(p, d) {
             return None;
         }
-        let in_lib = self.players[p as usize].library.iter().any(|&c| self.objs[c.i()].def == d);
-        let in_gy = self.players[p as usize].graveyard.iter().copied().find(|&c| self.objs[c.i()].def == d && !picked.contains(&c));
+        let in_lib = self.players[self.zp(p as usize)].library.iter().any(|&c| self.objs[c.i()].def == d);
+        let in_gy = self.players[self.zp(p as usize)].graveyard.iter().copied().find(|&c| self.objs[c.i()].def == d && !picked.contains(&c));
         match (in_lib, in_gy) {
             (true, _) if library_first => Some(Must::Library),
             (_, Some(c)) => Some(Must::Graveyard(c)),

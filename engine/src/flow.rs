@@ -206,6 +206,10 @@ pub(crate) enum Task {
 /// Without a decision for this many tasks, the engine is looping.
 const TASK_BUDGET: u32 = 2_000_000;
 
+/// Free mulligans a player may take at most (Forgetful Fish, ENGINE.md 281;
+/// an engine cap, not the format's).
+pub(crate) const FREE_MULLIGANS_MAX: u8 = 8;
+
 impl Game {
     // ---- the decision API (ENGINE.md 11) -----------------------------------
 
@@ -598,9 +602,14 @@ impl Game {
             return; // everyone kept
         }
         for &p in &takers {
+            let free = self.free_mulligan(p);
             let pl = &mut self.players[p as usize];
             pl.mulligan_declared = false;
-            pl.mulligans += 1;
+            if free {
+                pl.free_mulligans += 1;
+            } else {
+                pl.mulligans += 1;
+            }
             let hand = pl.hand.clone();
             for c in hand {
                 self.move_card(c, Zone::Library, Pos::Top);
@@ -617,6 +626,21 @@ impl Game {
             let n = self.players[p as usize].mulligans;
             self.agenda.push(Task::MulliganBottom { p, left: n });
         }
+    }
+
+    /// Is `p`'s mulligan of its current hand free (Forgetful Fish,
+    /// `GameSpec::free_mulligan`, ENGINE.md 281)? A hand with fewer than `lo`
+    /// or more than `hi` lands, before `p`'s first regular mulligan; at most
+    /// [`FREE_MULLIGANS_MAX`] of them (an engine cap: the game's length stays
+    /// bounded - after it, a mulligan is a regular one).
+    fn free_mulligan(&self, p: PlayerId) -> bool {
+        let Some((lo, hi)) = self.spec.free_mulligan else { return false };
+        let pl = &self.players[p as usize];
+        if pl.mulligans > 0 || pl.free_mulligans >= FREE_MULLIGANS_MAX {
+            return false;
+        }
+        let lands = pl.hand.iter().filter(|&&c| self.def_of(c).is(crate::db::types::LAND)).count();
+        lands < lo as usize || lands > hi as usize
     }
 
     fn mulligan_bottom(&mut self, p: PlayerId, left: u8) {

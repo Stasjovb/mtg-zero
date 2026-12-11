@@ -704,6 +704,7 @@ impl Game {
                 drew_from_empty: _,
                 lost: _,
                 mulligans: _,
+                free_mulligans: _,
                 kept: _,
                 mulligan_declared: _,
                 last_turn: _,

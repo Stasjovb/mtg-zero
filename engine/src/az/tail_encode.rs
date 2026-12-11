@@ -1684,7 +1684,7 @@ fn write_found(cx: &Cx, tail: &mut TailBuf) {
         cx.write_obj(&mut s[fs::OBJ..fs::OBJ + rf::W], c);
         let o = &g.objs[c.i()];
         if o.zone == Zone::Library {
-            let lib = &g.players[o.owner as usize].library;
+            let lib = &g.players[g.zp(o.owner as usize)].library;
             let depth = lib.iter().rev().position(|&x| x == c).expect("a library card in its owner's library");
             s[fs::DEPTH] = (depth + 1) as f32 / 64.0;
             bits(&mut s[fs::DEPTH_BITS..fs::DEPTH_BITS + 16], depth as u64);
@@ -1765,7 +1765,7 @@ fn write_library_known(cx: &Cx, tail: &mut TailBuf) {
     let g = cx.g;
     let mut k = 0u32;
     for (side, p) in [cx.me, cx.op_].into_iter().enumerate() {
-        let lib = &g.players[p as usize].library;
+        let lib = &g.players[g.zp(p as usize)].library;
         for depth in encode::TOPS..lib.len() {
             let c = lib[lib.len() - 1 - depth];
             let known = g.objs[c.i()].known;
@@ -2533,7 +2533,7 @@ pub mod board {
             });
         }
         for p in 0..2usize {
-            let lib = &g.players[p].library;
+            let lib = &g.players[g.zp(p)].library;
             let c = lib[lib.len() - 1 - 5];
             g.objs[c.i()].known |= 1 << p;
         }
@@ -2542,7 +2542,7 @@ pub mod board {
 
     /// Swap the cards at positions `i` and `j` of player `p`'s graveyard (bottom first), by hand.
     pub fn swap_graveyard(g: &mut Game, p: PlayerId, i: usize, j: usize) {
-        g.players[p as usize].graveyard.swap(i, j);
+        g.players[g.zp(p as usize)].graveyard.swap(i, j);
     }
 
     /// A perturbation of a big board: a change past an old cap, or an order swap.
@@ -2612,7 +2612,7 @@ pub mod board {
                 Some("swapped".into())
             }),
             ("P1's library card at depth 5 becomes known to P0", |g| {
-                let lib = &g.players[1].library;
+                let lib = &g.players[g.zp(1)].library;
                 let c = lib[lib.len() - 1 - 5];
                 g.objs[c.i()].known |= 1;
                 Some("known".into())

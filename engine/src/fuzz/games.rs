@@ -613,6 +613,9 @@ const EXP_LIFE: i64 = 1_000_000_000_000_000_000;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum PoolMode {
     Default,
+    /// `FUZZ_POOL=fish` (ENGINE.md 281): Forgetful Fish, the shared library's
+    /// supported cards, shared zones and the free mulligan.
+    Fish,
     Interactions,
     Exponential,
     Drafted,
@@ -720,8 +723,14 @@ pub fn pool_mode() -> PoolMode {
         Ok("meta_pair") => PoolMode::MetaPair,
         Ok("endurance") => PoolMode::Endurance,
         Ok("lands") => PoolMode::Lands,
-        Ok(other) => panic!("FUZZ_POOL={other}: unknown (unset, \"interactions\", \"exponential\", \"drafted\", \"delver\", \"delver_dealt\", \"delver_dealt2\", \"dd_a\", \"dd_b\", \"dd_c\", \"doomsday\", \"sneak_show\", \"sns\", \"hogaak_a\", \"hogaak_b\", \"hogaak_c\", \"hogaak\", \"lands_a\", \"lands_b\", \"lands_c\", \"lands\", \"endurance\", \"names\", \"delver_sb\", \"cross\", \"meta\", \"meta_pair\", \"meta_wheel\", \"eoe\" or \"sealed\")"),
+        Ok("fish") => PoolMode::Fish,
+        Ok(other) => panic!("FUZZ_POOL={other}: unknown (unset, \"fish\", \"interactions\", \"exponential\", \"drafted\", \"delver\", \"delver_dealt\", \"delver_dealt2\", \"dd_a\", \"dd_b\", \"dd_c\", \"doomsday\", \"sneak_show\", \"sns\", \"hogaak_a\", \"hogaak_b\", \"hogaak_c\", \"hogaak\", \"lands_a\", \"lands_b\", \"lands_c\", \"lands\", \"endurance\", \"names\", \"delver_sb\", \"cross\", \"meta\", \"meta_pair\", \"meta_wheel\", \"eoe\" or \"sealed\")"),
     }
+}
+
+/// `FUZZ_POOL=fish` (ENGINE.md 281).
+pub fn fish_mode() -> bool {
+    pool_mode() == PoolMode::Fish
 }
 
 fn interactions_mode() -> bool {
@@ -1047,7 +1056,7 @@ fn wheel_walk(seed: u64) -> WheelSeen {
             if r.class == FfClass::InHand {
                 assert!(a.g.player(r.player).hand.iter().any(|&c| a.g.obj(c).def == ff.card), "{}: in hand without the card in hand", what());
             }
-            let lib = &a.g.player(r.player).library;
+            let lib = &a.g.zones_of(r.player).library;
             if lib.len() == r.pile.len() && before + 1 == a.g.forced_finds().len() {
                 let mut l: Vec<u16> = lib.iter().map(|&c| a.g.obj(c).def).collect();
                 l.sort_unstable();
@@ -3088,7 +3097,9 @@ fn check_forced_chance(g: &Game, seed: u64, step: usize) {
 /// The card table of the mode's games: the cube's and the custom test cards,
 /// or constructed play's (`FUZZ_POOL=delver`).
 fn game_db() -> &'static CardDb {
-    if constructed_mode() {
+    if fish_mode() {
+        CardDb::fish()
+    } else if constructed_mode() {
         CardDb::constructed()
     } else if eoe_mode() || sealed_mode() {
         CardDb::eoe()
@@ -3568,7 +3579,8 @@ fn check_graveyard_list(g: &Game, row: &crate::az::tail_encode::Row, what: &dyn 
     let first = d.range_first(act::LIBRARY, act::LIBRARY_N);
     GY_LISTS.fetch_add(1, Ordering::Relaxed);
     GY_LIST_MAX.fetch_max(gy.len() as u64, Ordering::Relaxed);
-    if gy.iter().any(|&c| g.obj(c).owner == d.player) && gy.iter().any(|&c| g.obj(c).owner != d.player) {
+    // (Shared zones, ENGINE.md 281: one graveyard holding either player's cards, listed whole.)
+    if !g.shared_zones() && gy.iter().any(|&c| g.obj(c).owner == d.player) && gy.iter().any(|&c| g.obj(c).owner != d.player) {
         GY_LIST_BOTH_MAX.fetch_max(gy.len() as u64, Ordering::Relaxed);
         assert!(
             gy.iter().all(|&c| d.options.iter().any(|o| o.action != act::PASS && matches!(o.choice, Choice::Card(x) if x == c) || matches!(o.choice, Choice::Target(Target::Obj(r)) if r.idx == c))),
@@ -3906,6 +3918,10 @@ fn decks(seed: u64) -> [(Vec<u16>, Vec<u16>); 2] {
     let db = super::cards::db();
     let mut rng = Rng::new(seed ^ 0xDEC5);
     let mut side = Rng::new(seed ^ 0x51DE);
+    if fish_mode() {
+        // (ENGINE.md 281: the one library is player 0's deck)
+        return [(crate::az::fish::supported_library(CardDb::fish()), Vec::new()), (Vec::new(), Vec::new())];
+    }
     if interactions_mode() {
         return [interaction_deck(db, &mut rng), interaction_deck(db, &mut rng)];
     }
@@ -4067,7 +4083,10 @@ pub fn new_game(seed: u64) -> Game {
     let starting_life = if exponential_mode() { EXP_LIFE } else { GameSpec::default().starting_life };
     // (`FUZZ_POOL=meta_wheel`, ENGINE.md 180: the game plays with the seed's forced find, every check of the default mode)
     let forced_find = wheel_mode().then(|| crate::az::MtgSpec::parse(&wheel_json(seed)).unwrap().forced_find).flatten();
-    Game::with_sideboards(game_db(), GameSpec { log, starting_life, forced_find, ..GameSpec::default() }, [&d0, &d1], [&s0, &s1], seed).unwrap()
+    // (`FUZZ_POOL=fish`, ENGINE.md 281: shared zones and the free mulligan)
+    let (shared_zones, free_mulligan) = (fish_mode(), fish_mode().then_some((2, 5)));
+    let gspec = GameSpec { log, starting_life, forced_find, shared_zones, free_mulligan, ..GameSpec::default() };
+    Game::with_sideboards(game_db(), gspec, [&d0, &d1], [&s0, &s1], seed).unwrap()
 }
 
 /// Play one game with random actions; run the extra checks along the way.

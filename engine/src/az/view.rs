@@ -224,9 +224,9 @@ impl Game {
         let mut v = json!({
             "id": p,
             "life": pl.life,
-            "library": pl.library.len(),
+            "library": self.zones_of(p).library.len(),
             "hand": pl.hand.iter().map(|&c| self.view_card(c)).collect::<Vec<_>>(),
-            "graveyard": pl.graveyard.iter().map(|&c| self.view_card(c)).collect::<Vec<_>>(),
+            "graveyard": self.zones_of(p).graveyard.iter().map(|&c| self.view_card(c)).collect::<Vec<_>>(),
             "exile": exile,
             "battlefield": self.permanents_of(p).map(|c| self.view_permanent(c)).collect::<Vec<_>>(),
             "lands_played": pl.lands_played,
@@ -237,6 +237,10 @@ impl Game {
         }
         if pl.poison > 0 {
             v["poison"] = json!(pl.poison);
+        }
+        // (Forgetful Fish's free mulligans, ENGINE.md 281: only when taken, every other game's view unchanged.)
+        if pl.free_mulligans > 0 {
+            v["free_mulligans"] = json!(pl.free_mulligans);
         }
         if pl.energy > 0 {
             v["energy"] = json!(pl.energy);

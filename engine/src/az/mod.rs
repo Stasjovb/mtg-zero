@@ -24,6 +24,7 @@ pub mod belief;
 pub mod bots;
 pub mod build;
 pub mod constructed;
+pub mod fish;
 pub mod decks;
 pub mod draft;
 pub mod draft_bots;
@@ -254,6 +255,16 @@ pub struct MtgSpec {
     pub seed: Option<u64>,
     /// Constructed decklists and their card table (ENGINE.md 54).
     pub constructed: bool,
+    /// Forgetful Fish (ENGINE.md 281): `"fish": true` plays the Fish card
+    /// table (`CardDb::fish`) with one shared library and graveyard
+    /// (`GameSpec::shared_zones`): `decks.p0` is the shared library's list,
+    /// `decks.p1` empty. Best-of-one only; not with `constructed`, `sealed`,
+    /// `pools`, `metagame`, `hidden_decklists`, `start` or `build`.
+    pub fish: bool,
+    /// The free mulligan's land bounds (`GameSpec::free_mulligan`): with
+    /// `fish`, `[2, 5]` unless the spec says `"free_mulligan": [lo, hi]` or
+    /// `null` (none).
+    pub free_mulligan: Option<(u8, u8)>,
     /// Keep the games' log (`GameSpec::log`): the replay recorder's games, for the viewer's
     /// play-by-play (`view.rs`). Off in self-play and evaluation (it costs a clone per log line).
     pub log: bool,
@@ -412,6 +423,8 @@ impl Default for MtgSpec {
             pools: false,
             seed: None,
             constructed: false,
+            fish: false,
+            free_mulligan: None,
             log: false,
             start: None,
             hidden_decklists: false,
@@ -536,6 +549,18 @@ impl MtgSpec {
         if let Some(x) = obj.get("constructed") {
             s.constructed = x.as_bool().ok_or("mtg spec: constructed must be a boolean")?;
         }
+        if let Some(x) = obj.get("fish") {
+            s.fish = x.as_bool().ok_or("mtg spec: fish must be a boolean")?;
+            if s.fish {
+                // (ENGINE.md 281: the format's own deck and rules)
+                for k in ["constructed", "sealed", "pools", "metagame", "hidden_decklists", "start", "build", "forced_find"] {
+                    if obj.contains_key(k) {
+                        return Err(format!("mtg spec: fish with {k:?}: not supported (ENGINE.md 281)"));
+                    }
+                }
+                s.free_mulligan = Some((2, 5));
+            }
+        }
         if let Some(x) = obj.get("sealed") {
             s.sealed = Some(std::sync::Arc::new(sealed::SealedSpec::parse(x)?));
             // Sealed hides the decklists (ENGINE.md 102.6: nobody sees the opponent's pool), unless
@@ -581,7 +606,23 @@ impl MtgSpec {
                 "eval_decks" => s.eval_decks = (int()? as u32).max(1),
                 "eval_seed" => s.eval_seed = int()?,
                 "seed" => s.seed = Some(int()?),
-                "constructed" => {}
+                "constructed" | "fish" => {}
+                "free_mulligan" => {
+                    if !s.fish {
+                        return Err("mtg spec: free_mulligan is Forgetful Fish's (\"fish\": true, ENGINE.md 281)".into());
+                    }
+                    s.free_mulligan = match x {
+                        Value::Null => None,
+                        Value::Array(a) if a.len() == 2 => {
+                            let b = |v: &Value| v.as_u64().filter(|&n| n <= 7).map(|n| n as u8);
+                            match (b(&a[0]), b(&a[1])) {
+                                (Some(lo), Some(hi)) if lo <= hi => Some((lo, hi)),
+                                _ => return Err("mtg spec: free_mulligan must be [lo, hi], 0 <= lo <= hi <= 7".into()),
+                            }
+                        }
+                        _ => return Err("mtg spec: free_mulligan must be [lo, hi] or null".into()),
+                    };
+                }
                 "metagame" => {
                     // (ENGINE.md 176: the names are constructed play's table's)
                     if !s.constructed {
@@ -711,6 +752,21 @@ impl MtgSpec {
         }
         if s.max_turns == 0 {
             return Err("mtg spec: max_turns must be positive".into());
+        }
+        if s.fish {
+            // (ENGINE.md 281: the one library is p0's list; best-of-one)
+            if s.format != Format::Bo1 {
+                return Err("mtg spec: fish is best-of-one".into());
+            }
+            // (No decks: the list's cards the engine supports, `fish::supported_library` - all of it once the port
+            // is done.)
+            if matches!(s.decks, DeckMode::Random) {
+                s.decks = DeckMode::Lists(fish::supported_library(CardDb::fish()), Vec::new());
+            }
+            match &s.decks {
+                DeckMode::Lists(a, b) if !a.is_empty() && b.is_empty() => {}
+                _ => return Err("mtg spec: fish needs decks {\"p0\": [the shared library's list], \"p1\": []} (ENGINE.md 281)".into()),
+            }
         }
         if s.start.is_some() && (s.seed.is_some() || s.format != Format::Bo1) {
             return Err("mtg spec: start is for best-of-one games without a match seed".into());
@@ -989,7 +1045,9 @@ impl MtgSpec {
     /// The card table this spec's games use: the cube's, or with
     /// `constructed` the cube's and the legacy cards (ENGINE.md 54).
     pub fn db(&self) -> &'static CardDb {
-        if self.sealed.is_some() {
+        if self.fish {
+            CardDb::fish()
+        } else if self.sealed.is_some() {
             sealed::db()
         } else if self.constructed {
             CardDb::constructed()
@@ -1114,7 +1172,8 @@ impl MtgSpec {
         };
         let o = v.as_object_mut().ok_or("mtg spec: not a JSON object")?;
         // (a metagame, ENGINE.md 176, has no `decks`: its 75s are fixed, evaluation plays them as self-play does)
-        if o.get("decks").is_none_or(|d| d == "random") && !o.contains_key("metagame") {
+        // (nor Forgetful Fish, ENGINE.md 281: its one list is fixed, the spec's or the format's)
+        if o.get("decks").is_none_or(|d| d == "random") && !o.contains_key("metagame") && o.get("fish") != Some(&Value::Bool(true)) {
             o.insert("decks".into(), Value::String("eval".into()));
         }
         // (dealt decks are a self-play setting, ENGINE.md 154: evaluation plays every seat's own sideboarding; so is
@@ -1198,6 +1257,9 @@ impl MtgAz {
             log: spec.log,
             // (ENGINE.md 180: the forced find, constructed best-of-one self-play only)
             forced_find: spec.forced_find,
+            // (ENGINE.md 281: Forgetful Fish)
+            shared_zones: spec.fish,
+            free_mulligan: spec.free_mulligan,
             ..GameSpec::default()
         };
         if spec.constructed && spec.format == Format::Bo3 {

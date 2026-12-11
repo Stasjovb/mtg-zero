@@ -202,3 +202,44 @@ and every legal outcome are unchanged), but it is listed here so it is never mis
   must hold a card (Thassa's Oracle) - the pile's last pick, when the player chose no such card, has none in hand and
   one can be found, offers only that card (a legal pick). The earlier picks and the order offer what they offer without
   it. Neither player's encoding is told.
+
+## Format rules (not CR): Forgetful Fish
+
+Forgetful Fish (ENGINE.md 281; the spec's `"fish": true`, `GameSpec::shared_zones` / `free_mulligan`) is a format with
+house rules of its own. They are the format's, not departures from it; the engine's simplifications of them are listed
+with them.
+
+* **One library, one graveyard** (the format): both players' library and graveyard are player 0's lists
+  (`Game::zp`, `zones_of`); player 1's stay empty. Every rule that reads or changes "p's library / graveyard" reads the
+  shared one; a rule that visits each player's visits it once (`zone_players`, `zone_seats`). "Your graveyard" and "an
+  opponent's graveyard" are both the shared one (`Filter::Owner` of a card there matches either way).
+* **Ownership** (the format, not CR 108.3): a card drawn, returned to a hand ("your hand") or cast becomes its
+  drawer's / returner's / caster's (`draw`, `Ext::FromGraveyard`, `move_card_to_stack`); a card in the shared library
+  or graveyard keeps its last owner, which no rule reads there. `rules_check`'s 108.3 check counts the game's cards
+  together instead of each player's.
+* **The free mulligan** (the format): a mulligan of an opening hand with fewer than 2 or more than 5 lands puts no card
+  on the bottom, before the player's first regular (London) mulligan. **Engine cap** (class B): at most 8 free
+  mulligans per player (`flow::FREE_MULLIGANS_MAX`), then a mulligan is a regular one - the game's length stays
+  bounded. **Not modelled**: in paper the hand is shown to prove the mulligan free; here it is not revealed (the other
+  player sees the mulligan and no bottomed card).
+* **Knowledge after a private rearrangement is forgotten** (class B): with shared zones `scramble` and `forget_order`
+  push no cloud and no private entry (`peeks`): what a player knew exactly among the rearranged cards is forgotten
+  rather than kept as "these identities are among those cards". `determinize` deals one pool (`deal_shared`: the
+  other player's hand and the shared library, uniformly, keeping exactly known and pinned cards) - so the viewer's
+  worlds hold every world of its information set and some it could rule out. A player never knows more than it may.
+  `determinize_weighted` deals the same uniform pool (no belief weights).
+* **The encoding** (class C): from either seat the shared library's cards are the hidden pool's (`OPP_HIDDEN`, known
+  ones `OPP_LIBRARY_KNOWN`), never `MY_LIBRARY`; the shared graveyard is encoded once, as the frame's
+  (`MY_GRAVEYARD`). The library and graveyard counts of both sides are the shared zones'. A card exiled from the shared
+  library keeps its last owner, so the exile bags split such cards by that owner (player 0 for a card nobody drew).
+* **Dandan's "defending player"** (class C): two players, so the defending player is the attacker's controller's
+  opponent (`LcDef::attack_unless`).
+* **"Each player draws up to seven cards"** (Diminishing Returns; class C): each player chooses in APNAP order and
+  draws at once, the active player first - with a shared library the active player's draws take the top cards (no rule
+  orders simultaneous draws from one library; drawing them one player after the other is the natural reading).
+* **Portent on another player's own library** (class B): `FishOp::LookTopOf` handles a library that is the
+  controller's own zone (shared zones, or targeting themselves) and panics otherwise (its owner's cloud is not
+  modelled); Portent is only in the Fish table, whose games always share zones.
+* **More than 64 cards in the shared graveyard** (class B): a graveyard choice's list is the whole graveyard up to its
+  64 slots, past them the offered cards only (`graveyard_list_of`); the intermediate `GRAVEYARD` ids of the shared
+  graveyard run over both ranges (128 cards, `graveyard_action`).

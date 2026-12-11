@@ -395,7 +395,7 @@ impl Game {
             let mv = self.amount(f, crate::program::Amount::EventSpellMv);
             f.picked.clear();
             let mut hit = None;
-            while let Some(&top) = self.players[p as usize].library.last() {
+            while let Some(&top) = self.players[self.zp(p as usize)].library.last() {
                 self.force_library_card(top, crate::hidden::KEY_REVEAL, p);
                 // One card at a time, each its own event (Laelia's ruling
                 // 1178d637, CR 603.2c; ENGINE.md 38).

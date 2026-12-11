@@ -38,7 +38,7 @@ impl Game {
             Cond::Revolt => pl.left_battlefield,
             Cond::YourTurnAtMost(n) => self.turn.active == p && pl.turns <= *n as u32,
             Cond::HandAtMost(n) => pl.hand.len() <= *n as usize,
-            Cond::DevotionCoversLibrary(color) => self.devotion(p, *color) as usize >= pl.library.len(),
+            Cond::DevotionCoversLibrary(color) => self.devotion(p, *color) as usize >= self.zones_of(p).library.len(),
             Cond::FirstSpellThisGame => pl.spells_game == 0,
             Cond::IsMonarch => self.monarch == Some(p),
             // A static ability's own condition is read in layers.rs; with a
@@ -61,7 +61,7 @@ impl Game {
             Cond::SpellsCastThisTurn { n, noncreature } => {
                 (if *noncreature { pl.noncreature_cast } else { pl.spells_cast }) == *n as u32
             }
-            Cond::LibraryEmpty => pl.library.is_empty(),
+            Cond::LibraryEmpty => self.zones_of(p).library.is_empty(),
             Cond::YourTurn => self.turn.active == p,
             // (In `Wide`: twice a life total is exact.)
             Cond::LifeAtMostHalfStart => pl.life as crate::num::Wide * 2 <= self.spec.starting_life as crate::num::Wide,
