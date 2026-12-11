@@ -300,6 +300,7 @@ fn filter_reads(f: &Filter) -> Reads {
         Filter::Tapped => Reads { tapped: true, ..Reads::default() },
         Filter::HasCounter(_) | Filter::NoCounters(_) | Filter::MvIsSourceCounters(_) => Reads { counters: true, ..Reads::default() },
         Filter::MvAtMostLandsYouControl | Filter::OathTarget => Reads { counts: true, ..Reads::default() },
+        Filter::ControllerControlsNone(x) => filter_reads(x).or(Reads { counts: true, ..Reads::default() }),
         // (Facts no part of a cost changes: who controls or owns it, what it
         // is printed with or was cast for, combat, this turn's history.)
         Filter::Player

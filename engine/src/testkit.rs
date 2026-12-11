@@ -59,7 +59,7 @@ impl Scenario {
         for n in names.iter().rev() {
             let c = self.add(p, n, Zone::Library);
             self.g.objs[c.i()].known = 0;
-            self.g.players[p as usize].library.push(c);
+            self.g.players[self.g.zp(p as usize)].library.push(c);
         }
         self
     }
@@ -200,7 +200,7 @@ impl Scenario {
     pub fn graveyard(mut self, p: PlayerId, names: &[&str]) -> Self {
         for n in names {
             let c = self.add(p, n, Zone::Graveyard);
-            self.g.players[p as usize].graveyard.push(c);
+            self.g.players[self.g.zp(p as usize)].graveyard.push(c);
         }
         self
     }
@@ -321,7 +321,7 @@ impl Game {
         let c = self.add_card(def, p, Zone::Graveyard);
         self.objs[c.i()].known = 0b11;
         self.token_slot_made(c);
-        self.players[p as usize].graveyard.push(c);
+        self.players[self.zp(p as usize)].graveyard.push(c);
         c
     }
 
@@ -567,7 +567,7 @@ impl Game {
         v.push(u64::MAX - 95);
         for c in self.finds_by_place() {
             let o = &self.objs[c.i()];
-            let depth = self.players[o.owner as usize].library.iter().rev().position(|&x| x == c).map_or(u64::MAX, |d| d as u64);
+            let depth = self.players[self.zp(o.owner as usize)].library.iter().rev().position(|&x| x == c).map_or(u64::MAX, |d| d as u64);
             v.extend([o.owner as u64, h64(&o.zone), depth]);
         }
         // Layout v8's facts (ENGINE.md 236): the payments in progress and their 601.2g steps, the last known
@@ -905,6 +905,11 @@ impl Game {
             // The London mulligan's public state (CR 103.5; ENGINE.md 55):
             // mulligans taken, kept, a declared mulligan not yet taken.
             v.extend([pl.mulligans as u64, pl.kept as u64, pl.mulligan_declared as u64]);
+            // (Forgetful Fish's free mulligans, ENGINE.md 281: only when taken, so every other game's view is as
+            // before.)
+            if pl.free_mulligans > 0 {
+                v.extend([u64::MAX - 281, pl.free_mulligans as u64]);
+            }
             v.push(u64::MAX - 5);
         }
         for p in 0..2u8 {
@@ -984,7 +989,7 @@ impl Game {
         }
         for k in self.clouds.iter().filter(|k| k.viewer == viewer) {
             v.extend([k.owner as u64, k.hand as u64, k.library as u64]);
-            let lib = &self.players[k.owner as usize].library;
+            let lib = &self.players[self.zp(k.owner as usize)].library;
             let mut pos: Vec<u64> = k
                 .slots
                 .iter()
@@ -1079,16 +1084,24 @@ impl Game {
             seen[c.i()] += 1;
             Ok(())
         };
+        // (Shared zones, ENGINE.md 281: the one library and graveyard are
+        // player 0's lists and hold either player's cards; player 1's are
+        // empty. A hand's cards are its player's.)
+        let shared = self.spec.shared_zones;
         for p in 0..2u8 {
             let pl = &self.players[p as usize];
+            let zone_owner = if shared { None } else { Some(p) };
+            if shared && p == 1 && !(pl.library.is_empty() && pl.graveyard.is_empty()) {
+                return Err("shared zones: P1's library or graveyard is not empty".into());
+            }
             for &c in &pl.library {
-                mark(c, Zone::Library, Some(p))?;
+                mark(c, Zone::Library, zone_owner)?;
             }
             for &c in &pl.hand {
                 mark(c, Zone::Hand, Some(p))?;
             }
             for &c in &pl.graveyard {
-                mark(c, Zone::Graveyard, Some(p))?;
+                mark(c, Zone::Graveyard, zone_owner)?;
             }
         }
         for &c in &self.battlefield {

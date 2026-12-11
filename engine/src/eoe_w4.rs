@@ -163,13 +163,13 @@ impl Game {
                 }
             }
             if d.kind == DecisionKind::SearchLibrary {
-                library.extend(self.players[p as usize].library.iter().copied());
+                library.extend(self.players[self.zp(p as usize)].library.iter().copied());
             }
         }
         // (Each library's cards from its top, the libraries by owner.)
         let depth = |g: &Game, c: CardIdx| {
             let o = &g.objs[c.i()];
-            let lib = &g.players[o.owner as usize].library;
+            let lib = &g.players[g.zp(o.owner as usize)].library;
             (o.owner, lib.len() - lib.iter().position(|&x| x == c).expect("a library card"))
         };
         library.sort_by_key(|&c| depth(self, c));

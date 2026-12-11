@@ -38,6 +38,7 @@ mod resolve_tail3;
 mod resolve_m7d;
 mod resolve_eoe_a;
 mod resolve_eoe_d;
+mod fish_ops;
 mod resolve_walkers;
 mod resolve_eoe_b;
 pub mod rules_check;

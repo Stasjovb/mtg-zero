@@ -119,6 +119,11 @@ pub enum Amount {
     /// battlefield if it left (608.2h; station's ruling). Its toughness
     /// instead where a static ability says so (702.184c).
     TappedPower,
+    /// The cards in all graveyards with the ability's source's name ("cards
+    /// named Accumulated Knowledge in all graveyards": the card's own name,
+    /// CR 201.4; Forgetful Fish, ENGINE.md 281). The resolving spell is on
+    /// the stack, not counted.
+    GraveyardCardsNamedAsSource,
 }
 
 /// The instructions Edge of Eternities lane B added (ENGINE.md 99.3), inside
@@ -644,6 +649,8 @@ pub enum Ext {
     M7d(M7d),
     /// The EoE lane D instructions (ENGINE.md 99.5).
     EoeD(EoeD),
+    /// The Forgetful Fish instructions (ENGINE.md 281).
+    Fish(crate::fish_ops::FishOp),
     /// The controller sacrifices a permanent matching `filter` (their
     /// choice; nothing if none). When they do (CR 603.12), delayed ability
     /// `k` of the source's card triggers, about the sacrificed object and
@@ -1321,6 +1328,7 @@ impl Op {
             | Op::Ext(Ext::CounterOrDoubleOnSecond { on }) => matches!(on, On::EventObj),
             Op::Ext(Ext::CreateTokensFor { who: w, .. }) | Op::Ext(Ext::GraveyardToBottomRandom { who: w }) => who(w),
             Op::Ext(Ext::EoeD(x)) => x.uses_event(),
+            Op::Ext(Ext::Fish(x)) => x.uses_event(),
             Op::Ext(Ext::EoeX(x)) => x.uses_event(),
             Op::Ext(Ext::EoeW3(x)) => x.uses_event(),
             Op::Ext(Ext::EoeW4(x)) => x.uses_event(),

@@ -202,7 +202,7 @@ impl Game {
                 let mine = self.turn.active == p && self.turn.step < crate::game::Step::End;
                 let k = self.players[p as usize].turns + (!mine) as u32;
                 for _ in 0..*n {
-                    let Some(&top) = self.players[q as usize].library.last() else { break };
+                    let Some(&top) = self.players[self.zp(q as usize)].library.last() else { break };
                     self.force_library_card(top, crate::hidden::KEY_REVEAL, q);
                     self.reveal(top);
                     let card = self.move_card(top, Zone::Exile, Pos::Top);
@@ -343,7 +343,7 @@ impl Game {
             }
             Ext::ExileTopFaceDownPlayable => {
                 let p = f.controller;
-                let Some(&top) = self.players[p as usize].library.last() else { return Flow::Next };
+                let Some(&top) = self.players[self.zp(p as usize)].library.last() else { return Flow::Next };
                 // A private look (CR 406.3): keyed for the owner only.
                 self.force_library_card(top, crate::hidden::KEY_LOOK, p);
                 let card = self.move_card(top, Zone::FaceDown, Pos::Top);
@@ -391,7 +391,7 @@ impl Game {
                     .find(|l| l.source == f.source && self.live(l.card) && self.objs[l.card.idx.i()].zone == Zone::FaceDown)
                     .map(|l| l.card.idx);
                 let Some(c) = card else { return Flow::Next };
-                if !self.players.iter().any(|pl| pl.library.len() <= *library_at_most as usize) {
+                if !self.zone_players().any(|p| self.players[p].library.len() <= *library_at_most as usize) {
                     return Flow::Next;
                 }
                 let land = self.def_of(c).is(types::LAND);

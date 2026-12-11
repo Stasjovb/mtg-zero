@@ -281,7 +281,7 @@ impl Game {
         // Cards in graveyards with abilities that function there (Sword of
         // the Meek; their owner controls them).
         if self.seen & crate::game::SEEN_GY_TRIGGER != 0 {
-            for p in 0..2 {
+            for p in self.zone_players() {
                 for &c in &self.players[p].graveyard {
                     let o = &self.objs[c.i()];
                     let d = self.db.def(o.def);

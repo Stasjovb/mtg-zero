@@ -954,7 +954,7 @@ impl Game {
         for &c in self.battlefield.iter().chain(self.command.iter()) {
             defs.push(self.objs[c.i()].def);
         }
-        for pl in 0..2 {
+        for pl in self.zone_players() {
             for &c in &self.players[pl].graveyard {
                 defs.push(self.objs[c.i()].def);
             }

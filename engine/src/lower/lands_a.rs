@@ -37,18 +37,22 @@ pub(crate) fn lower_board_rules(l: &mut Lowerer, rules: &[cats::CantAttackOrDoes
             | R::SpellTaxPerOtherSpellThisTurn(_) => continue,
         };
         let nodes::StateTrigger { condition, ability } = st;
-        let kind = match &**condition {
-            cats::HasNoCountersOfKindOrYouControlNoLandType::HasNoCountersOfKind(nodes::HasNoCountersOfKind { kind }) => kind,
-            cats::HasNoCountersOfKindOrYouControlNoLandType::YouControlNoLandType(_) => {
-                l.unsupported("StateTrigger.condition(YouControlNoLandType)");
-                continue;
+        let pred = match &**condition {
+            cats::HasNoCountersOfKindOrYouControlNoLandType::HasNoCountersOfKind(nodes::HasNoCountersOfKind { kind }) => {
+                if kind.is_empty() {
+                    l.unsupported("HasNoCountersOfKind.kind(empty)");
+                    continue;
+                }
+                Filter::NoCounters(super::effect_ext::counter_by_name(l, kind))
+            }
+            // "When you control no <land type>s" (Dandan's "Islands";
+            // Forgetful Fish, ENGINE.md 281): its controller controls no land
+            // of the type.
+            cats::HasNoCountersOfKindOrYouControlNoLandType::YouControlNoLandType(nodes::YouControlNoLandType { land_type }) => {
+                let land = Filter::And(Box::new(Filter::Type(crate::db::types::LAND)), Box::new(Filter::Subtype(l.subtype(land_type))));
+                Filter::ControllerControlsNone(Box::new(land))
             }
         };
-        if kind.is_empty() {
-            l.unsupported("HasNoCountersOfKind.kind(empty)");
-            continue;
-        }
-        let counter = super::effect_ext::counter_by_name(l, kind);
         let cats::TriggeredAbility::TriggeredAbility(nodes::TriggeredAbility {
             effect,
             requires_void,
@@ -75,7 +79,7 @@ pub(crate) fn lower_board_rules(l: &mut Lowerer, rules: &[cats::CantAttackOrDoes
         if ability.uses_event() {
             l.unsupported("StateTrigger.ability.effect(reads an event)");
         }
-        out.push(TriggerDef { event: EventKind::State, pred: TrigPred::Source(Filter::NoCounters(counter)), ability, uses_event: false });
+        out.push(TriggerDef { event: EventKind::State, pred: TrigPred::Source(pred), ability, uses_event: false });
     }
     out
 }

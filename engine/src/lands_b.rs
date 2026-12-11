@@ -26,7 +26,7 @@ impl Game {
         if !self.db.dredge {
             return Vec::new();
         }
-        let lib = self.players[p as usize].library.len();
+        let lib = self.players[self.zp(p as usize)].library.len();
         self.players[p as usize]
             .graveyard
             .iter()
@@ -111,7 +111,7 @@ impl Game {
     /// (no "draws a card" event, the turn's draw count unchanged; 614.6).
     pub(crate) fn dredge(&mut self, p: PlayerId, c: CardIdx) {
         let n = self.def_of(c).lands_b.dredge as usize;
-        debug_assert!(self.objs[c.i()].zone == Zone::Graveyard && self.objs[c.i()].owner == p && n <= self.players[p as usize].library.len());
+        debug_assert!(self.objs[c.i()].zone == Zone::Graveyard && self.objs[c.i()].owner == p && n <= self.players[self.zp(p as usize)].library.len());
         self.note(|g| format!("P{p} dredges {} ({n}) instead of drawing", g.name(c)));
         self.mill(p, n, false);
         if self.objs[c.i()].zone == Zone::Graveyard {

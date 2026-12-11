@@ -247,6 +247,7 @@ pub fn fields() -> Vec<Field> {
         drew_from_empty: Public "drew from an empty library (704.5b)",
         lost: Public "lost the game",
         mulligans: Public "CR 103.5",
+        free_mulligans: Public "Forgetful Fish's free mulligans (ENGINE.md 281)",
         kept: Public "CR 103.5",
         mulligan_declared: Public "CR 103.5 (ENGINE.md 55)",
         last_turn: Derived "the number of the player's last turn: the turn number, who is active and the extra turns determine it",
@@ -498,9 +499,9 @@ fn raw_move(g: &mut Game, c: CardIdx, to: Zone) {
         Zone::Battlefield => g.battlefield.retain(|&x| x != c),
         Zone::Exile => g.exile.retain(|&x| x != c),
         Zone::FaceDown => g.face_down.retain(|&x| x != c),
-        Zone::Graveyard => g.players[owner].graveyard.retain(|&x| x != c),
+        Zone::Graveyard => g.players[g.zp(owner)].graveyard.retain(|&x| x != c),
         Zone::Hand => g.players[owner].hand.retain(|&x| x != c),
-        Zone::Library => g.players[owner].library.retain(|&x| x != c),
+        Zone::Library => g.players[g.zp(owner)].library.retain(|&x| x != c),
         Zone::Command => g.command.retain(|&x| x != c),
         _ => {}
     }
@@ -512,7 +513,7 @@ fn raw_move(g: &mut Game, c: CardIdx, to: Zone) {
     match to {
         Zone::Exile => g.exile.push(c),
         Zone::FaceDown => g.face_down.push(c),
-        Zone::Graveyard => g.players[owner].graveyard.push(c),
+        Zone::Graveyard => g.players[g.zp(owner)].graveyard.push(c),
         Zone::Hand => g.players[owner].hand.push(c),
         _ => {}
     }
@@ -672,7 +673,7 @@ pub fn perturbations() -> Vec<Perturbation> {
             Some(format!("{n} to its owner's graveyard"))
         }),
         p!("a graveyard card is exiled", "Game.exile", |a, r| {
-            let cards: Vec<CardIdx> = (0..2).flat_map(|p| a.g.players[p].graveyard.clone()).collect();
+            let cards: Vec<CardIdx> = a.g.zone_players().flat_map(|p| a.g.players[p].graveyard.clone()).collect();
             let c = pick(&cards, r)?;
             raw_move(&mut a.g, c, Zone::Exile);
             Some(format!("{} exiled", a.g.name(c)))
@@ -929,7 +930,7 @@ pub fn perturbations() -> Vec<Perturbation> {
             Some(format!("{}'s trigger 0", a.g.name(c)))
         }),
         p!("a graveyard card was discarded this turn", "Game.discarded", |a, r| {
-            let cards: Vec<CardIdx> = (0..2).flat_map(|p| a.g.players[p].graveyard.clone()).collect();
+            let cards: Vec<CardIdx> = a.g.zone_players().flat_map(|p| a.g.players[p].graveyard.clone()).collect();
             let c = pick(&cards, r)?;
             let o = a.g.obj_ref(c);
             if a.g.discarded.contains(&o) {
@@ -1142,7 +1143,7 @@ pub fn perturbations() -> Vec<Perturbation> {
         // A graveyard card is chosen for delve (CR 702.66a, 601.2h): a graveyard card chosen,
         // still in the graveyard until the payment ends (ENGINE.md 51.6, 65).
         p!("a graveyard card is chosen for delve", "Game.marks", |a, r| {
-            let cards: Vec<CardIdx> = (0..2).flat_map(|p| a.g.players[p].graveyard.clone()).filter(|&c| !a.g.is_token(c)).collect();
+            let cards: Vec<CardIdx> = a.g.zone_players().flat_map(|p| a.g.players[p].graveyard.clone()).filter(|&c| !a.g.is_token(c)).collect();
             let c = pick(&cards, r)?;
             mark(&mut a.g, c, crate::game::Mark::DelveExile)
         }),
@@ -1283,7 +1284,7 @@ pub fn perturbations() -> Vec<Perturbation> {
             let readers = crate::lower::graveyard_order::readers(a.g.db);
             let f = &readers.first()?.filter;
             let p = player(r) as usize;
-            let gy = &a.g.players[p].graveyard;
+            let gy = &a.g.players[a.g.zp(p)].graveyard;
             let m: Vec<usize> = (0..gy.len()).filter(|&i| crate::lower::graveyard_order::matches(a.g.db, f, a.g.def_of(gy[i]))).collect();
             let pairs: Vec<(usize, usize)> = m
                 .iter()
@@ -1291,7 +1292,7 @@ pub fn perturbations() -> Vec<Perturbation> {
                 .filter(|&(i, j)| a.g.objs[gy[i].i()].def != a.g.objs[gy[j].i()].def)
                 .collect();
             let (i, j) = pick(&pairs, r)?;
-            a.g.players[p].graveyard.swap(i, j);
+            a.g.players[a.g.zp(p)].graveyard.swap(i, j);
             Some(format!("P{p}'s {i} and {j}"))
         }),
         p!("a stack ability's source is another permanent", "StackItem.kind", |a, _r| {
@@ -1423,7 +1424,7 @@ pub fn perturbations() -> Vec<Perturbation> {
         })),
         p!("a library card leaves the game", "Player.library", |a, r| {
             let p = player(r) as usize;
-            let c = *a.g.players[p].library.first()?;
+            let c = *a.g.players[a.g.zp(p)].library.first()?;
             raw_move(&mut a.g, c, Zone::Nowhere);
             Some(format!("P{p}'s bottom card"))
         }),
@@ -1435,13 +1436,13 @@ pub fn perturbations() -> Vec<Perturbation> {
         }),
         p!("two graveyard cards swap places", "Player.graveyard", |a, r| {
             let p = player(r) as usize;
-            let gy = &a.g.players[p].graveyard;
+            let gy = &a.g.players[a.g.zp(p)].graveyard;
             let pairs: Vec<(usize, usize)> = (0..gy.len())
                 .flat_map(|i| (i + 1..gy.len()).map(move |j| (i, j)))
                 .filter(|&(i, j)| a.g.objs[gy[i].i()].def != a.g.objs[gy[j].i()].def)
                 .collect();
             let (i, j) = pick(&pairs, r)?;
-            a.g.players[p].graveyard.swap(i, j);
+            a.g.players[a.g.zp(p)].graveyard.swap(i, j);
             Some(format!("P{p}'s {i} and {j}"))
         }),
         p!("mana in a pool", "ManaPool.amt", |a, r| {
@@ -1475,6 +1476,10 @@ pub fn perturbations() -> Vec<Perturbation> {
         p!("a mulligan taken", "Player.mulligans", |a, r| pl(a, r, |p| {
             p.mulligans += 1;
             Some(format!("{}", p.mulligans))
+        })),
+        p!("a free mulligan taken", "Player.free_mulligans", |a, r| pl(a, r, |p| {
+            p.free_mulligans += 1;
+            Some(format!("{}", p.free_mulligans))
         })),
         p!("kept", "Player.kept", |a, r| pl(a, r, |p| flip(&mut p.kept))),
         p!("declared a mulligan", "Player.mulligan_declared", |a, r| pl(a, r, |p| flip(&mut p.mulligan_declared))),
@@ -1608,7 +1613,7 @@ pub fn perturbations() -> Vec<Perturbation> {
         // owner doesn't know, remembered since) at one its owner doesn't.
         p!("the owner learns the top card of their library", "Obj.known", |a, r| {
             let p = player(r);
-            let c = *a.g.players[p as usize].library.last()?;
+            let c = *a.g.players[a.g.zp(p as usize)].library.last()?;
             if a.g.knows(p, c) {
                 return None;
             }
@@ -1617,7 +1622,7 @@ pub fn perturbations() -> Vec<Perturbation> {
         }),
         p!("the other player learns the top card of a library", "Obj.known", |a, r| {
             let p = player(r);
-            let c = *a.g.players[p as usize].library.last()?;
+            let c = *a.g.players[a.g.zp(p as usize)].library.last()?;
             if a.g.knows(opp(p), c) {
                 return None;
             }
@@ -1627,7 +1632,7 @@ pub fn perturbations() -> Vec<Perturbation> {
         }),
         p!("the other player learns the top card of a library its owner doesn't know", "Obj.known", |a, r| {
             let p = player(r);
-            let c = *a.g.players[p as usize].library.last()?;
+            let c = *a.g.players[a.g.zp(p as usize)].library.last()?;
             if a.g.knows(opp(p), c) || a.g.knows(p, c) {
                 return None;
             }
@@ -1636,7 +1641,7 @@ pub fn perturbations() -> Vec<Perturbation> {
         }),
         p!("the owner learns a library card below the top three", "Obj.known", |a, r| {
             let p = player(r);
-            let lib = &a.g.players[p as usize].library;
+            let lib = &a.g.players[a.g.zp(p as usize)].library;
             let deep: Vec<(usize, CardIdx)> =
                 lib.iter().rev().copied().enumerate().skip(crate::az::encode::TOPS).filter(|&(_, c)| !a.g.knows(p, c)).collect();
             let (k, c) = pick(&deep, r)?;
@@ -2312,7 +2317,7 @@ pub fn perturbations() -> Vec<Perturbation> {
         // 223): a tutor's card put on top of the library.
         p!("the top library card is its owner's search's find", "Game.finds_told", |a, r| {
             let p = player(r);
-            let &c = a.g.players[p as usize].library.last()?;
+            let &c = a.g.players[a.g.zp(p as usize)].library.last()?;
             // (a find the other player has seen is one no longer: `Game::learn`)
             if a.g.finds_told.contains(&c) || a.g.knows(opp(p), c) {
                 return None;
@@ -3323,7 +3328,7 @@ fn v8_perturbations() -> Vec<Perturbation> {
         }),
         p!("a payment exiles one more card for delve after its abilities", "Game.agenda", |a, _r| {
             let p = pay_mana_mut(&mut a.g)?.payer;
-            let &c = a.g.players[p as usize].graveyard.first()?;
+            let &c = a.g.players[a.g.zp(p as usize)].graveyard.first()?;
             pay_mana_mut(&mut a.g)?.delve_late.push(c);
             Some(format!("P{p}'s payment exiles {} later", a.g.name(c)))
         }),
@@ -3429,7 +3434,7 @@ fn v8_perturbations() -> Vec<Perturbation> {
         // The groups of places holding search finds (ENGINE.md 223's decision 4).
         p!("the top two library cards are a group of places holding one find", "Game.find_groups", |a, r| {
             let p = player(r);
-            let lib = &a.g.players[p as usize].library;
+            let lib = &a.g.players[a.g.zp(p as usize)].library;
             if lib.len() < 2 {
                 return None;
             }
@@ -3462,7 +3467,7 @@ fn v8_perturbations() -> Vec<Perturbation> {
         p!(rare "a find group takes the library card below it", "Game.find_groups", |a, r| {
             let i = r.below(a.g.find_groups.len().max(1) as u32) as usize;
             let grp = a.g.find_groups.get(i)?;
-            let lib = &a.g.players[grp.owner as usize].library;
+            let lib = &a.g.players[a.g.zp(grp.owner as usize)].library;
             let low = lib.iter().position(|c| grp.members.contains(c))?;
             let below = *lib.get(low.checked_sub(1)?)?;
             if a.g.finds_told.contains(&below) || a.g.find_groups.iter().any(|g| g.members.contains(&below)) {
@@ -3489,11 +3494,13 @@ pub fn v8_perturbation_names() -> Vec<&'static str> {
 /// Perturbations added after the pairwise pass's partner draws were fixed (ENGINE.md 270.1): each draws its
 /// partner from a stream of its own, and no other perturbation draws one of them, so every other pair is the
 /// one it was before they joined (`tests/az.rs::public_states_encode_apart`, as layout v8's do).
-pub const OWN_STREAM_PERTURBATIONS: [&str; 3] = [
+pub const OWN_STREAM_PERTURBATIONS: [&str; 4] = [
     "combat damage to and by a creature is prevented this turn",
     // (ENGINE.md 270.4: the draw instruction in progress, the context's floats 251-252.)
     "a draw instruction in progress has one more draw left",
     "a draw instruction in progress is or isn't the draw step's (its beginning event follows)",
+    // (ENGINE.md 281: Forgetful Fish's free mulligans, in the mulligans float.)
+    "a free mulligan taken",
 ];
 
 /// (`v8_fixed`'s doc above.)

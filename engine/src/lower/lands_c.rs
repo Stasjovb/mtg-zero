@@ -37,8 +37,25 @@ pub(crate) fn printing_board_rules(
             // "<This creature> can't attack unless <condition>." (CR 508.1c;
             // Dandan: unless defending player controls an Island. Forgetful
             // Fish, ENGINE.md 281.)
-            R::CantAttackUnless(_) => {
-                l.unsupported("CardPrinting.board_rules(CantAttackUnless)");
+            R::CantAttackUnless(nodes::CantAttackUnless { condition, self_only }) => {
+                if !*self_only || ty & types::CREATURE == 0 {
+                    l.unsupported("CantAttackUnless(not its own creature's)");
+                    continue;
+                }
+                let Some(cond) = condition else {
+                    l.unsupported("CantAttackUnless.condition(missing)");
+                    continue;
+                };
+                let cats::DefendingPlayerControlsNoLandType::DefendingPlayerControlsNoLandType(nodes::DefendingPlayerControlsNoLandType { land_type }) =
+                    &**cond;
+                if out.attack_unless.is_some() {
+                    l.unsupported("CardPrinting.board_rules(two CantAttackUnless)");
+                }
+                // (The IR's condition says when it can't: defending player
+                // controls no land of the type. Two players: the defending
+                // player is the controller's opponent.)
+                let land = crate::db::Filter::And(Box::new(crate::db::Filter::Type(types::LAND)), Box::new(crate::db::Filter::Subtype(l.subtype(land_type))));
+                out.attack_unless = Some(land);
             }
             // "<Permanents> don't untap during their controllers' untap
             // steps." (CR 502.3; Choke: Islands.)

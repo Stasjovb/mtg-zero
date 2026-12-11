@@ -168,7 +168,7 @@ fn op(x: &crate::program::Op) -> Option<&Filter> {
     }
 }
 
-/// `crate::program::Ext`: every variant (200), the positional graveyard readers named.
+/// `crate::program::Ext`: every variant (201), the positional graveyard readers named.
 fn ext(x: &crate::program::Ext) -> Option<&Filter> {
     use crate::program::Ext as E;
     match x {
@@ -275,6 +275,8 @@ fn ext(x: &crate::program::Ext) -> Option<&Filter> {
         E::ExiledWithCounterToHand { .. } => None,
         E::M7d(e) => m7d(e),
         E::EoeD(e) => eoe_d(e),
+        // (Forgetful Fish's, ENGINE.md 281: none reads a graveyard's order.)
+        E::Fish(_) => None,
         E::SacrificeThenReflexive { .. } => None,
         E::JumpUnlessEventObj { .. } => None,
         E::SearchAnyNumber { .. } => None,

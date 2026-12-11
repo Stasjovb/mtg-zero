@@ -669,7 +669,8 @@ impl Game {
             v.extend_from_slice(&pl.hand);
         }
         if k.library {
-            v.extend_from_slice(&pl.library);
+            // (The owner's library: the shared one with shared zones.)
+            v.extend_from_slice(&self.zones_of(k.owner).library);
         }
         for &c in &k.slots {
             let o = &self.objs[c.i()];
@@ -903,7 +904,7 @@ impl Game {
         let place = |c: CardIdx| -> (PlayerId, u8, usize) {
             let o = &self.objs[c.i()];
             let at = match o.zone {
-                Zone::Library => self.players[o.owner as usize].library.iter().rev().position(|&x| x == c),
+                Zone::Library => self.players[self.zp(o.owner as usize)].library.iter().rev().position(|&x| x == c),
                 Zone::Exile => self.exile.iter().position(|&x| x == c),
                 Zone::FaceDown => self.face_down.iter().position(|&x| x == c),
                 _ => None,
@@ -1097,14 +1098,18 @@ impl Game {
                 if o.known & (1 << q) != 0 {
                     o.known &= !(1 << q);
                     insert_sorted(&mut k.defs, d);
-                    if o.known & (1 << owner) == 0 {
+                    if o.known & (1 << owner) == 0 && !self.spec.shared_zones {
                         // (only a library card: the owner knows its hand and its looked-at piles)
                         debug_assert!(library, "a private entry outside a library cloud");
                         self.peeks.push((q, owner, d));
                     }
                 }
             }
-            self.clouds.push(k);
+            // (Shared zones, ENGINE.md 281: what `q` knew there is forgotten,
+            // not kept as a cloud - `deal_shared` deals one pool.)
+            if !self.spec.shared_zones {
+                self.clouds.push(k);
+            }
         }
         self.tidy_clouds();
     }
@@ -1141,12 +1146,12 @@ impl Game {
                 if o.known & (1 << q) != 0 {
                     o.known &= !(1 << q);
                     insert_sorted(&mut defs, o.def);
-                    if o.known & (1 << owner) == 0 {
+                    if o.known & (1 << owner) == 0 && !self.spec.shared_zones {
                         self.peeks.push((q, owner, o.def));
                     }
                 }
             }
-            if !defs.is_empty() {
+            if !defs.is_empty() && !self.spec.shared_zones {
                 self.clouds.push(Cloud { viewer: q, owner, hand: false, library: true, slots: Vec::new(), defs });
             }
         }
@@ -1292,8 +1297,34 @@ impl Game {
     /// masked for `viewer`; the pending decision is recomputed.
     pub fn determinize(&mut self, viewer: PlayerId, rng: &mut Rng) {
         let payer = self.payment_in_progress();
-        self.deal_hidden(viewer, payer, rng);
+        if self.spec.shared_zones {
+            self.deal_shared(viewer, payer, rng);
+        } else {
+            self.deal_hidden(viewer, payer, rng);
+        }
         self.after_deal(viewer, rng);
+    }
+
+    /// Forgetful Fish's deal (shared zones, ENGINE.md 281): the shared library
+    /// and the other player's hand are one pool to `viewer` (the 80-card list
+    /// is public; which of its unseen cards are in the hand and which in the
+    /// library, and in what order, is not), so the identities of every card
+    /// there it doesn't know exactly are dealt among them all, uniformly. A
+    /// per-owner deal would keep the hand's identities in the hand: the
+    /// viewer would see the other player's hand. (No clouds arise with shared
+    /// zones: `scramble` and `forget_order` forget instead, so nothing else
+    /// constrains the deal. Pinned cards - a payment in progress - stay.)
+    fn deal_shared(&mut self, viewer: PlayerId, payer: Option<PlayerId>, rng: &mut Rng) {
+        let (mut slots, _) = self.hidden_slots_with(viewer, 0, payer);
+        let (more, _) = self.hidden_slots_with(viewer, 1, payer);
+        for c in more.iter().copied() {
+            slots.push(c);
+        }
+        let mut defs: Vec<DefId> = slots.iter().map(|&c| self.ident(c)).collect();
+        rng.shuffle(&mut defs);
+        for (&c, &d) in slots.iter().zip(defs.iter()) {
+            self.set_ident(c, d);
+        }
     }
 
     /// `determinize` with the hand of `viewer`'s opponent dealt by weights
@@ -1313,6 +1344,13 @@ impl Game {
     /// (ENGINE.md 123) is dealt with it, exactly, by `deal_weighted_pick`.
     pub fn determinize_weighted(&mut self, viewer: PlayerId, rng: &mut Rng, w: &dyn Fn(DefId) -> f64) {
         let payer = self.payment_in_progress();
+        if self.spec.shared_zones {
+            // (Shared zones, ENGINE.md 281: no belief weights - the uniform
+            // deal of the one pool.)
+            self.deal_shared(viewer, payer, rng);
+            self.after_deal(viewer, rng);
+            return;
+        }
         for owner in 0..2u8 {
             if owner == viewer {
                 self.deal_owner(viewer, owner, payer, rng);
@@ -1787,7 +1825,7 @@ impl Game {
     /// search (`determinize` deals the decider's worlds).
     #[doc(hidden)]
     pub fn redeal_unknown_library_orders(&mut self, rng: &mut Rng) {
-        for owner in 0..2u8 {
+        for owner in self.zone_players().map(|p| p as u8) {
             let lib: Vec<CardIdx> =
                 self.players[owner as usize].library.iter().copied().filter(|&c| self.objs[c.i()].known == 0).collect();
             let sig: Vec<Vec<bool>> = lib
@@ -2408,7 +2446,7 @@ mod queue_1123_tests {
             .library(1, &["Island"; 8])
             .at(Step::Main1, 0)
             .start();
-        let from_top: Vec<CardIdx> = g.players[0].library.iter().rev().copied().collect();
+        let from_top: Vec<CardIdx> = g.players[g.zp(0)].library.iter().rev().copied().collect();
         let sorted = |v: &[CardIdx]| {
             let mut v = v.to_vec();
             v.sort_unstable();
@@ -2430,7 +2468,7 @@ mod queue_1123_tests {
             assert_eq!((w.find_groups[0].members.clone(), w.find_groups[0].finds), (sorted(&from_top[..5]), 1), "seed {s}: the five cards, one find");
             let (runs, whole) = crate::az::tail_v8::group_runs(&w, &w.find_groups[0]);
             assert_eq!((runs, whole), (vec![(0, 3, 5)], false), "seed {s}: the bottom five places");
-            views.push((w.players[0].library.clone(), w.view_of(1)));
+            views.push((w.players[w.zp(0)].library.clone(), w.view_of(1)));
         }
         assert!(views.iter().any(|x| x.0 != views[0].0), "the random orders differ");
         assert!(views.iter().all(|x| x.1 == views[0].1), "P1's view is the same whatever the order");
@@ -2450,7 +2488,7 @@ mod queue_1123_tests {
             .library(1, &["Island"; 3])
             .at(Step::Main1, 0)
             .start();
-        let (g0, g1) = (g.players[0].graveyard.clone(), g.players[1].graveyard.clone());
+        let (g0, g1) = (g.players[g.zp(0)].graveyard.clone(), g.players[g.zp(1)].graveyard.clone());
         let opt = |k: u16, c: CardIdx| Opt { action: act::LIBRARY + k, choice: Choice::Target(Target::Obj(g.obj_ref(c))) };
         let d = |options: Vec<Opt>| Decision { player: 0, kind: DecisionKind::Target, options, stage: Stage::One };
         // (Cards of both graveyards offered: the list is the offered cards, the decider's first.)

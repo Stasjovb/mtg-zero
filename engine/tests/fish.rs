@@ -1,0 +1,460 @@
+//! Forgetful Fish (ENGINE.md 281): one library and one graveyard shared by both
+//! players (`GameSpec::shared_zones`), cards owned by the player who drew or
+//! cast them, the free mulligan (`GameSpec::free_mulligan`), the Fish card
+//! table (`CardDb::fish`) and its spec (`"fish": true`).
+use engine::az::{fish, MtgSpec};
+use engine::db::CardDb;
+use engine::game::GameSpec;
+use engine::rng::Rng;
+use engine::testkit::Scenario;
+use engine::{Choice, DecisionKind, Game, Step, Zone};
+
+fn fish_spec() -> GameSpec {
+    GameSpec { shared_zones: true, free_mulligan: Some((2, 5)), auto_single: false, ..GameSpec::default() }
+}
+
+/// A Fish game from its start: the list's supported cards as the one library;
+/// the chooser's play-or-draw answered (its first option).
+fn new_game(seed: u64, mulligans: bool) -> Game {
+    let db = CardDb::fish();
+    let lib = fish::supported_library(db);
+    let mut g = Game::new(db, GameSpec { mulligans, ..fish_spec() }, [&lib, &[]], seed).unwrap();
+    assert_eq!(g.kind(), Some(DecisionKind::PlayDraw));
+    let c = g.offered()[0];
+    g.choose(c);
+    g
+}
+
+fn at_priority(g: &Game) -> bool {
+    g.kind() == Some(DecisionKind::Priority)
+}
+
+/// The cards the Fish card table plays today; the rest are listed with their
+/// blockers (`cargo test -p engine --test fish -- --nocapture`).
+#[test]
+fn the_fish_table_holds_the_list() {
+    let db = CardDb::fish();
+    for (name, why) in db.unsupported() {
+        println!("unsupported {name}: {}", why.join(" | "));
+    }
+    for n in fish::names() {
+        assert!(db.id(n).is_some() || db.unsupported().contains_key(n), "{n}: not in the Fish table");
+    }
+    for n in [
+        "Accumulated Knowledge",
+        "Brainstorm",
+        "Dand\u{e2}n",
+        "Diminishing Returns",
+        "Island",
+        "Memory Lapse",
+        "Halimar Depths",
+        "Izzet Boilerworks",
+        "Lonely Sandbar",
+        "Mystic Retrieval",
+        "Remote Isle",
+        "Svyelunite Temple",
+        "Temple of Epiphany",
+        "Unsubstantiate",
+    ] {
+        assert!(db.id(n).is_some(), "{n} is supported");
+    }
+    assert_eq!(fish::names().len(), fish::LIBRARY_SIZE);
+}
+
+/// Both players draw from the one library (the format's rule; CR 121.1 reads
+/// "their library"): player 1's own list stays empty, and every card in a hand
+/// is owned by its holder (the format's "a card is owned by the player who drew
+/// it", not CR 108.3).
+#[test]
+fn both_players_draw_from_the_one_library_and_own_what_they_draw() {
+    for seed in 0..20 {
+        let g = new_game(seed, false);
+        let n = fish::supported_library(CardDb::fish()).len();
+        assert_eq!(g.player(1).library.len(), 0, "seed {seed}: P1's own list is empty");
+        assert!(std::ptr::eq(g.zones_of(1), g.zones_of(0)), "seed {seed}: P1's library is P0's");
+        for p in 0..2u8 {
+            assert_eq!(g.player(p).hand.len(), 7, "seed {seed}: P{p}'s opening hand");
+            for &c in &g.player(p).hand {
+                assert_eq!(g.obj(c).owner, p, "seed {seed}: a card in P{p}'s hand is P{p}'s");
+            }
+        }
+        assert_eq!(g.zones_of(0).library.len(), n - 14, "seed {seed}: both hands came from the one library");
+    }
+}
+
+/// Brainstorm (CR 121.1 draw, 401.4 the put-back) of the player without the
+/// list: it draws from and puts back on the one library, and goes to the one
+/// graveyard (CR 608.2n: "its owner's graveyard" - every owner's is the shared
+/// one); the cards it put back keep its knowledge only.
+#[test]
+fn brainstorm_draws_from_and_puts_back_on_the_shared_library() {
+    let mut g = Scenario::new(CardDb::fish())
+        .spec(|s| {
+            s.shared_zones = true;
+            s.auto_single = false;
+        })
+        .battlefield(1, &["Island"])
+        .hand(1, &["Brainstorm", "Memory Lapse", "Island"])
+        .library(0, &["Mystic Retrieval", "Halimar Depths", "Remote Isle", "Island", "Island"])
+        .at(Step::Main1, 1)
+        .start();
+    assert_eq!(g.zones_of(1).library.len(), 5);
+    let bs = g.card(1, "Brainstorm", Zone::Hand);
+    g.choose(Choice::Cast(bs));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::ChooseHandCard));
+    assert_eq!(g.zones_of(0).library.len(), 2, "three drawn from the one library");
+    assert_eq!(g.player(1).hand.len(), 5);
+    for &c in &g.player(1).hand {
+        assert_eq!(g.obj(c).owner, 1, "the drawer owns what it drew");
+    }
+    let ml = g.card(1, "Memory Lapse", Zone::Hand);
+    let island = g.card(1, "Island", Zone::Hand);
+    g.choose(Choice::Card(ml));
+    g.choose(Choice::Card(island));
+    g.drive_until(|g| g.stack().is_empty() && at_priority(g));
+    let lib = &g.zones_of(0).library;
+    assert_eq!(lib.len(), 4, "two put back on the one library");
+    assert_eq!(lib[lib.len() - 1], island, "the last card chosen is on top");
+    assert!(g.knows(1, island) && !g.knows(0, island), "the put-back is private");
+    assert_eq!(g.player(1).library.len() + g.player(1).graveyard.len(), 0, "P1's own lists stay empty");
+    let gy = &g.zones_of(1).graveyard;
+    assert_eq!(gy.len(), 1);
+    assert_eq!(g.name(gy[0]), "Brainstorm", "the spell went to the one graveyard");
+    assert_eq!(g.player(1).hand.len(), 3);
+}
+
+/// Mystic Retrieval's "from your graveyard to your hand": the shared graveyard
+/// is every player's, so a card the other player cast is a legal target, and
+/// it goes to the caster's hand, the caster's from then on.
+#[test]
+fn a_card_from_the_shared_graveyard_goes_to_the_returners_hand() {
+    let mut g = Scenario::new(CardDb::fish())
+        .spec(|s| {
+            s.shared_zones = true;
+            s.auto_single = false;
+        })
+        .battlefield(1, &["Island", "Island", "Island", "Island"])
+        .hand(1, &["Mystic Retrieval"])
+        .graveyard(0, &["Brainstorm"])
+        .library(0, &["Island", "Island", "Island"])
+        .at(Step::Main1, 1)
+        .start();
+    let bs = g.zones_of(0).graveyard[0];
+    assert_eq!(g.obj(bs).owner, 0, "the other player's card");
+    let mr = g.card(1, "Mystic Retrieval", Zone::Hand);
+    g.choose(Choice::Cast(mr));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target) || at_priority(g));
+    if g.kind() == Some(DecisionKind::Target) {
+        let t = g.tgt(bs);
+        assert!(g.has_option(t), "the other player's card in the shared graveyard is a legal target: {:?}", g.options_desc());
+        g.choose(t);
+    }
+    g.drive_until(|g| g.stack().is_empty() && at_priority(g));
+    assert_eq!(g.obj(bs).zone, Zone::Hand);
+    assert!(g.player(1).hand.contains(&bs), "into the returner's hand");
+    assert_eq!(g.obj(bs).owner, 1, "the returner's from now on");
+}
+
+/// `determinize` (ENGINE.md 10) with shared zones deals one pool to the viewer:
+/// the other player's hand and the library together. Over worlds, the other
+/// player's hand takes identities that were in the library: it is not kept
+/// (which would show the viewer that hand). The viewer's own hand stays.
+#[test]
+fn a_viewers_worlds_deal_the_other_hand_from_the_whole_pool() {
+    let g = new_game(7, false);
+    let mine: Vec<u16> = g.player(0).hand.iter().map(|&c| g.ident(c)).collect();
+    let theirs: Vec<u16> = {
+        let mut v: Vec<u16> = g.player(1).hand.iter().map(|&c| g.ident(c)).collect();
+        v.sort_unstable();
+        v
+    };
+    let mut pool0: Vec<u16> = g.player(1).hand.iter().chain(&g.zones_of(0).library).map(|&c| g.ident(c)).collect();
+    pool0.sort_unstable();
+    let mut changed = 0;
+    for k in 0..40u64 {
+        let mut w = g.clone();
+        w.determinize(0, &mut Rng::new(k));
+        let m: Vec<u16> = w.player(0).hand.iter().map(|&c| w.ident(c)).collect();
+        assert_eq!(m, mine, "the viewer's own hand stays");
+        let mut t: Vec<u16> = w.player(1).hand.iter().map(|&c| w.ident(c)).collect();
+        t.sort_unstable();
+        changed += (t != theirs) as u32;
+        let mut pool: Vec<u16> = w.player(1).hand.iter().chain(&w.zones_of(0).library).map(|&c| w.ident(c)).collect();
+        pool.sort_unstable();
+        assert_eq!(pool, pool0, "world {k}: the pool's cards are kept");
+    }
+    assert!(changed >= 30, "the other hand is dealt from the pool ({changed} of 40 worlds differ)");
+}
+
+/// The free mulligan (ENGINE.md 281; mtg-bot's Forgetful Fish rule): a hand of
+/// fewer than two or more than five lands goes back with no card to the bottom
+/// (`mulligans` stays 0), while a regular London mulligan (CR 103.5) counts.
+#[test]
+fn a_hand_outside_the_land_bounds_mulligans_for_free() {
+    let db = CardDb::fish();
+    let lands = |g: &Game, p: u8| g.player(p).hand.iter().filter(|&&c| db.def(g.obj(c).def).is(engine::db::types::LAND)).count();
+    let (mut free_seen, mut regular_seen) = (false, false);
+    for seed in 0..200u64 {
+        let mut g = new_game(seed, true);
+        // (The chooser's play-or-draw first, then the first mulligan question.)
+        g.drive_until(|g| g.kind() == Some(DecisionKind::Mulligan));
+        if g.kind() != Some(DecisionKind::Mulligan) {
+            continue;
+        }
+        let Some(p) = g.to_move() else { continue };
+        let n = lands(&g, p);
+        let free = !(2..=5).contains(&n);
+        if (free && free_seen) || (!free && regular_seen) {
+            continue;
+        }
+        g.choose(Choice::Yes);
+        // The other player keeps; then the mulligan runs.
+        if g.kind() == Some(DecisionKind::Mulligan) && g.to_move() != Some(p) {
+            g.choose(Choice::Pass);
+        }
+        g.drive_until(|g| matches!(g.kind(), Some(DecisionKind::Mulligan) | Some(DecisionKind::MulliganBottom)));
+        let pl = g.player(p);
+        if free {
+            assert_eq!((pl.mulligans, pl.free_mulligans), (0, 1), "seed {seed}: a free mulligan of {n} lands");
+            assert_ne!(g.kind(), Some(DecisionKind::MulliganBottom), "seed {seed}: nothing to the bottom");
+            free_seen = true;
+        } else {
+            assert_eq!((pl.mulligans, pl.free_mulligans), (1, 0), "seed {seed}: a regular mulligan of {n} lands");
+            assert_eq!(g.kind(), Some(DecisionKind::MulliganBottom), "seed {seed}: one card to the bottom");
+            regular_seen = true;
+        }
+        if free_seen && regular_seen {
+            return;
+        }
+    }
+    panic!("no seed in 0..200 showed both mulligans (free {free_seen}, regular {regular_seen})");
+}
+
+/// The spec (`"fish": true`): the Fish table, one list, best-of-one; the
+/// settings of other formats are refused.
+#[test]
+fn the_fish_spec() {
+    let names: Vec<&str> = fish::names().into_iter().filter(|n| CardDb::fish().id(n).is_some()).collect();
+    let sp = MtgSpec::parse(&serde_json::json!({"fish": true, "decks": {"p0": names, "p1": []}}).to_string()).unwrap();
+    assert!(sp.fish && std::ptr::eq(sp.db(), CardDb::fish()));
+    assert_eq!(sp.free_mulligan, Some((2, 5)));
+    let none = MtgSpec::parse(&serde_json::json!({"fish": true, "free_mulligan": null, "decks": {"p0": names, "p1": []}}).to_string()).unwrap();
+    assert_eq!(none.free_mulligan, None);
+    for bad in [
+        serde_json::json!({"fish": true, "constructed": true, "decks": {"p0": names, "p1": []}}),
+        serde_json::json!({"fish": true, "decks": {"p0": names, "p1": names}}),
+        serde_json::json!({"fish": true, "format": "bo3", "decks": {"p0": names, "p1": []}}),
+        serde_json::json!({"free_mulligan": [2, 5]}),
+        serde_json::json!({"fish": true, "free_mulligan": [6, 2], "decks": {"p0": names, "p1": []}}),
+    ] {
+        assert!(MtgSpec::parse(&bad.to_string()).is_err(), "{bad} is refused");
+    }
+    // A game of it plays from the one list.
+    let az = engine::az::MtgAz::new(&sp, 3).unwrap();
+    assert_eq!(az.g.player(1).library.len(), 0);
+    assert!(az.g.shared_zones());
+    // No decks: the list's supported cards; the evaluation spec keeps the one list (no evaluation decks).
+    let bare = r#"{"fish": true, "max_turns": 60}"#;
+    let d = MtgSpec::parse(bare).unwrap();
+    assert!(matches!(&d.decks, engine::az::DeckMode::Lists(a, b) if *a == fish::supported_library(CardDb::fish()) && b.is_empty()));
+    let ev: serde_json::Value = serde_json::from_str(&MtgSpec::eval_json(bare).unwrap()).unwrap();
+    assert!(ev.get("decks").is_none(), "{ev}");
+}
+
+const DANDAN: &str = "Dand\u{e2}n";
+
+/// A Fish position at player 0's first main phase: Dandan and `mine` on
+/// player 0's battlefield, `theirs` on player 1's.
+fn dandan_game(mine: &[&str], theirs: &[&str]) -> Game {
+    let mut on: Vec<&str> = vec![DANDAN];
+    on.extend_from_slice(mine);
+    Scenario::new(CardDb::fish())
+        .spec(|s| {
+            s.shared_zones = true;
+            s.auto_single = false;
+        })
+        .battlefield(0, &on)
+        .battlefield(1, theirs)
+        .library(0, &["Island", "Island", "Island", "Island"])
+        .at(Step::Main1, 0)
+        .start()
+}
+
+/// Dandan: "Dandan can't attack unless defending player controls an Island"
+/// (CR 508.1c: a restriction checked as attackers are declared).
+#[test]
+fn dandan_attacks_only_into_an_island() {
+    for (theirs, can) in [(&["Island"][..], true), (&["Halimar Depths"][..], false), (&[][..], false)] {
+        let mut g = dandan_game(&["Island"], theirs);
+        let d = g.card(0, DANDAN, Zone::Battlefield);
+        g.drive_until(|g| g.kind() == Some(DecisionKind::DeclareAttackers) || g.turn().step == Step::Main2);
+        let offered = g.kind() == Some(DecisionKind::DeclareAttackers) && g.has_option(Choice::Card(d));
+        assert_eq!(offered, can, "defending player's lands {theirs:?}: {:?}", g.options_desc());
+    }
+}
+
+/// Dandan: "When you control no Islands, sacrifice Dandan." (CR 603.8: a
+/// state trigger, checked whenever a player would receive priority.) It goes
+/// to the shared graveyard.
+#[test]
+fn dandan_is_sacrificed_without_an_island() {
+    let mut g = dandan_game(&[], &["Island"]);
+    let d = g.card(0, DANDAN, Zone::Battlefield);
+    assert!(!g.stack().is_empty(), "the state trigger is on the stack at the first priority");
+    g.drive_until(|g| g.obj(d).zone != Zone::Battlefield);
+    assert_eq!(g.obj(d).zone, Zone::Graveyard);
+    assert!(g.zones_of(1).graveyard.contains(&d), "into the shared graveyard");
+
+    let g = dandan_game(&["Halimar Depths", "Island"], &[]);
+    assert!(g.stack().is_empty(), "an Island: no trigger");
+}
+
+/// The Fish identity registry (`az/fish_cards.txt`, ENGINE.md 281) lists the Fish IR's cards in its order: a card
+/// added to the IR needs its line appended (identities never move).
+#[test]
+fn the_fish_registry_holds_the_ir_cards() {
+    let ir: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../data/cards/fish.ir.json")).unwrap()).unwrap();
+    let names: Vec<&str> = ir["cards"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+    assert_eq!(engine::az::identity::fish_registry(), names);
+    assert!(engine::az::identity::FISH_BASE + names.len() <= engine::az::identity::CUBE_CAP);
+}
+
+/// Accumulated Knowledge: "Draw a card, then draw cards equal to the number of cards named Accumulated Knowledge in
+/// all graveyards." It counts as it resolves (CR 608.2h), itself on the stack and not counted; with shared zones the
+/// one graveyard holds every player's.
+#[test]
+fn accumulated_knowledge_counts_the_shared_graveyard() {
+    let mut g = Scenario::new(CardDb::fish())
+        .spec(|s| {
+            s.shared_zones = true;
+            s.auto_single = false;
+        })
+        .battlefield(1, &["Island", "Island"])
+        .hand(1, &["Accumulated Knowledge"])
+        .graveyard(0, &["Accumulated Knowledge", "Accumulated Knowledge", "Brainstorm"])
+        .library(0, &["Island"; 8])
+        .at(Step::Main1, 1)
+        .start();
+    let ak = g.card(1, "Accumulated Knowledge", Zone::Hand);
+    g.choose(Choice::Cast(ak));
+    g.drive_until(|g| g.stack().is_empty() && at_priority(g));
+    assert_eq!(g.player(1).hand.len(), 3, "one, then two (the two already in the graveyard): {:?}", g.options_desc());
+    assert_eq!(g.zones_of(0).library.len(), 5);
+    let n = g.zones_of(1).graveyard.iter().filter(|&&c| g.name(c) == "Accumulated Knowledge").count();
+    assert_eq!(n, 3, "and it joins them");
+}
+
+/// Unsubstantiate: "Return target spell or creature to its owner's hand." A spell goes back to its caster (its owner
+/// in Forgetful Fish), uncountered; a creature to the player who cast it.
+#[test]
+fn unsubstantiate_returns_a_spell_or_a_creature() {
+    // A Dandan spell on the stack.
+    let mut g = Scenario::new(CardDb::fish())
+        .spec(|s| {
+            s.shared_zones = true;
+            s.auto_single = false;
+        })
+        .battlefield(0, &["Island", "Island"])
+        .hand(0, &[DANDAN])
+        .battlefield(1, &["Island", "Island"])
+        .hand(1, &["Unsubstantiate"])
+        .library(0, &["Island"; 4])
+        .at(Step::Main1, 0)
+        .start();
+    let d = g.card(0, DANDAN, Zone::Hand);
+    g.choose(Choice::Cast(d));
+    g.drive_until(|g| at_priority(g) && g.to_move() == Some(1) || g.kind() == Some(DecisionKind::Target));
+    g.drive_until(|g| at_priority(g) && g.to_move() == Some(1));
+    let u = g.card(1, "Unsubstantiate", Zone::Hand);
+    g.choose(Choice::Cast(u));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    let t = g.tgt(d);
+    assert!(g.has_option(t), "{:?}", g.options_desc());
+    g.choose(t);
+    g.drive_until(|g| g.stack().is_empty() && at_priority(g));
+    assert_eq!(g.obj(d).zone, Zone::Hand);
+    assert!(g.player(0).hand.contains(&d), "back to its caster");
+
+    // A Dandan on the battlefield, the other player's.
+    let mut g = Scenario::new(CardDb::fish())
+        .spec(|s| {
+            s.shared_zones = true;
+            s.auto_single = false;
+        })
+        .battlefield(0, &[DANDAN, "Island"])
+        .battlefield(1, &["Island", "Island"])
+        .hand(1, &["Unsubstantiate"])
+        .library(0, &["Island"; 4])
+        .at(Step::Main1, 1)
+        .start();
+    let d = g.card(0, DANDAN, Zone::Battlefield);
+    let u = g.card(1, "Unsubstantiate", Zone::Hand);
+    g.choose(Choice::Cast(u));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    let t = g.tgt(d);
+    assert!(g.has_option(t), "{:?}", g.options_desc());
+    g.choose(t);
+    g.drive_until(|g| g.stack().is_empty() && at_priority(g));
+    assert!(g.player(0).hand.contains(&d), "to its owner's hand");
+}
+
+/// Izzet Boilerworks: "Izzet Boilerworks enters tapped. When Izzet Boilerworks enters, return a land you control to its
+/// owner's hand." Not targeted: its controller chooses as it resolves, itself included.
+#[test]
+fn izzet_boilerworks_returns_a_land() {
+    let mut g = Scenario::new(CardDb::fish())
+        .spec(|s| {
+            s.shared_zones = true;
+            s.auto_single = false;
+        })
+        .battlefield(0, &["Island"])
+        .hand(0, &["Izzet Boilerworks"])
+        .library(0, &["Island"; 4])
+        .at(Step::Main1, 0)
+        .start();
+    let island = g.card(0, "Island", Zone::Battlefield);
+    let karoo = g.card(0, "Izzet Boilerworks", Zone::Hand);
+    g.choose(Choice::Play(karoo));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::ChoosePermanent));
+    assert!(g.obj(karoo).tapped, "it enters tapped");
+    assert!(g.has_option(Choice::Card(island)) && g.has_option(Choice::Card(karoo)), "{:?}", g.options_desc());
+    g.choose(Choice::Card(island));
+    g.drive_until(|g| g.stack().is_empty() && at_priority(g));
+    assert!(g.player(0).hand.contains(&island), "the Island back in hand");
+    assert_eq!(g.obj(karoo).zone, Zone::Battlefield);
+}
+
+/// Diminishing Returns: "Each player shuffles their hand and graveyard into their library. You exile the top ten cards
+/// of your library. Then each player draws up to seven cards." With shared zones all of it is the one library; the
+/// players choose how many in APNAP order and the active player draws first.
+#[test]
+fn diminishing_returns_refills_from_the_shared_library() {
+    let mut g = Scenario::new(CardDb::fish())
+        .spec(|s| {
+            s.shared_zones = true;
+            s.auto_single = false;
+        })
+        .battlefield(0, &["Island", "Island", "Island", "Island"])
+        .hand(0, &["Diminishing Returns", "Memory Lapse", "Brainstorm"])
+        .hand(1, &["Memory Lapse", "Memory Lapse", "Island"])
+        .graveyard(0, &["Mystic Retrieval", "Accumulated Knowledge"])
+        .library(0, &["Island"; 20])
+        .at(Step::Main1, 0)
+        .start();
+    let dr = g.card(0, "Diminishing Returns", Zone::Hand);
+    g.choose(Choice::Cast(dr));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::ChooseMode));
+    assert_eq!(g.zones_of(0).library.len(), 27 - 10, "hands and graveyard in, ten exiled");
+    assert_eq!(g.exile_zone().len(), 10);
+    assert_eq!(g.to_move(), Some(0), "the active player chooses first");
+    assert!(g.has_option(Choice::Number(0)) && g.has_option(Choice::Number(7)) && !g.has_option(Choice::Number(8)));
+    g.choose(Choice::Number(7));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::ChooseMode));
+    assert_eq!(g.to_move(), Some(1));
+    g.choose(Choice::Number(3));
+    g.drive_until(|g| g.stack().is_empty() && at_priority(g));
+    assert_eq!((g.player(0).hand.len(), g.player(1).hand.len()), (7, 3));
+    assert_eq!(g.zones_of(0).library.len(), 7);
+    assert_eq!(g.zones_of(0).graveyard.len(), 1, "the spell itself");
+}

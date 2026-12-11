@@ -1654,7 +1654,7 @@ impl Game {
         self.encode_bags(me, knower, ids, out);
         // Tops of the libraries.
         for (side, p) in [me, op_].into_iter().enumerate() {
-            let lib = &self.players[p as usize].library;
+            let lib = &self.players[self.zp(p as usize)].library;
             for k in 0..TOPS.min(lib.len()) {
                 let c = lib[lib.len() - 1 - k];
                 let o = O_TOPS + (side * TOPS + k) * TOP_W;
@@ -2487,8 +2487,10 @@ impl Game {
             let o = &self.objs[c.i()];
             bag_add(out, ids, if o.controller == me { bag::MY_BATTLEFIELD } else { bag::OPP_BATTLEFIELD }, self.perm_identity(knower, c));
         }
-        for p in [me, op_] {
-            for &c in &self.players[p as usize].graveyard {
+        // (Shared zones, ENGINE.md 281: the one graveyard, once, as the frame's.)
+        let gy_seats = [me, op_];
+        for &p in &gy_seats[..if self.spec.shared_zones { 1 } else { 2 }] {
+            for &c in &self.players[self.zp(p as usize)].graveyard {
                 // A card chosen for a delve in progress (`Mark::DelveExile`)
                 // stays in the graveyard until the payment ends (CR 601.2h;
                 // ENGINE.md 51.6) but is committed: it is in its owner's
@@ -2532,7 +2534,10 @@ impl Game {
         // clouds (the rest of what it knows of their pool is the match's,
         // `encode_match`).
         let flipped = me != knower;
-        for &c in &self.players[me as usize].library {
+        // (Shared zones, ENGINE.md 281: the library is no player's own - its
+        // cards are in the hidden pool below, from either seat.)
+        let my_lib: &[CardIdx] = if self.spec.shared_zones { &[] } else { &self.players[me as usize].library };
+        for &c in my_lib {
             let known = self.knows(knower, c);
             if !flipped || !self.spec.hidden_decks || known {
                 bag_add(out, ids, bag::MY_LIBRARY, self.objs[c.i()].def);
@@ -2558,7 +2563,8 @@ impl Game {
         // pool, ENGINE.md 36.11. Framed in the other seat, the frame's
         // opponent is the knower itself, who knows its own deck and hand.)
         let open = !self.spec.hidden_decks || flipped;
-        for c in opl.hand.iter().copied().chain(opl.library.iter().copied()).chain(opp_face_down).chain(opp_fd_perms) {
+        let opp_lib = &self.players[self.zp(op_ as usize)].library;
+        for c in opl.hand.iter().copied().chain(opp_lib.iter().copied()).chain(opp_face_down).chain(opp_fd_perms) {
             let d = self.ident(c);
             let zone = self.objs[c.i()].zone;
             if !(self.knows(knower, c) || (flipped && zone == Zone::Hand)) {
@@ -2743,7 +2749,7 @@ impl Game {
                 o[g5::DISCARDED] = squash(n as f32 / 4.0);
             }
             // Who knows their library's top cards (ENGINE.md 72).
-            let lib = &pl.library;
+            let lib = &self.zones_of(p).library;
             for k in 0..TOPS.min(lib.len()) {
                 let known = self.objs[lib[lib.len() - 1 - k].i()].known;
                 o[g5::TOP_OWNER + k] = (known >> p & 1) as f32;
@@ -2773,14 +2779,17 @@ impl Game {
             let o = &mut g[24 + 40 * side..64 + 40 * side];
             o[0] = squash(pl.life as f32 / 20.0);
             o[1] = squash(pl.hand.len() as f32 / 10.0);
-            o[2] = squash(pl.library.len() as f32 / 40.0);
-            o[3] = squash(pl.graveyard.len() as f32 / 20.0);
+            o[2] = squash(self.zones_of(p).library.len() as f32 / 40.0);
+            o[3] = squash(self.zones_of(p).graveyard.len() as f32 / 20.0);
             o[4] = squash(self.exile.iter().chain(self.face_down.iter()).filter(|&&c| self.objs[c.i()].owner == p).count() as f32 / 10.0);
             o[5] = pl.lands_played as f32;
             for k in 0..6 {
                 o[6 + k] = pl.pool.amt[k] as f32 / 4.0;
             }
-            o[12] = pl.mulligans as f32 / 4.0;
+            // (Forgetful Fish's free mulligans, ENGINE.md 281, in the same float below a regular mulligan's step:
+            // at most `FREE_MULLIGANS_MAX` = 8, 8/64 < 1/4, so two counts never encode alike; 0 in every other game,
+            // whose rows are unchanged.)
+            o[12] = pl.mulligans as f32 / 4.0 + pl.free_mulligans as f32 / 64.0;
             o[13] = pl.kept as u8 as f32;
             o[14] = pl.drew_from_empty as u8 as f32;
             o[15] = pl.lost as u8 as f32;

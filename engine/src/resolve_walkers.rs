@@ -181,7 +181,7 @@ impl Game {
                     None => {}
                 }
                 if f.picked.is_empty() {
-                    let Some(&top) = self.players[p as usize].library.last() else { return Flow::Next };
+                    let Some(&top) = self.players[self.zp(p as usize)].library.last() else { return Flow::Next };
                     self.force_library_card(top, crate::hidden::KEY_REVEAL, p);
                     self.reveal(top);
                     self.move_card(top, Zone::Exile, Pos::Top);
@@ -209,7 +209,7 @@ impl Game {
             Ext::ExileLibrary { who } => {
                 if let Some(q) = self.who(f, *who) {
                     // Top first; each card is revealed as it moves.
-                    let lib: Vec<CardIdx> = self.players[q as usize].library.iter().rev().copied().collect();
+                    let lib: Vec<CardIdx> = self.players[self.zp(q as usize)].library.iter().rev().copied().collect();
                     for c in lib {
                         self.move_card(c, Zone::Exile, Pos::Top);
                     }
@@ -221,7 +221,7 @@ impl Game {
                 let p = f.controller;
                 match self.answer.take() {
                     Some(Choice::Yes) => {
-                        if let Some(&top) = self.players[q as usize].library.last() {
+                        if let Some(&top) = self.players[self.zp(q as usize)].library.last() {
                             self.note(|_| format!("P{p} puts the top card of P{q}'s library on the bottom"));
                             self.move_card(top, Zone::Library, Pos::Bottom);
                         }
@@ -230,7 +230,7 @@ impl Game {
                     Some(_) => return Flow::Next,
                     None => {}
                 }
-                let Some(&top) = self.players[q as usize].library.last() else { return Flow::Next };
+                let Some(&top) = self.players[self.zp(q as usize)].library.last() else { return Flow::Next };
                 if f.i == 0 {
                     // The look (keyed once), remembered also when its owner
                     // doesn't know the card (ENGINE.md 192; as `LookAtTopOf`):

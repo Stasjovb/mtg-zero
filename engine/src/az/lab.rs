@@ -366,7 +366,7 @@ fn lands(g: &Game, p: PlayerId) -> u32 {
 
 /// `p`'s library's top card, if `p` knows it.
 fn known_top(g: &Game, p: PlayerId) -> Option<CardIdx> {
-    g.player(p).library.last().copied().filter(|&c| g.knows(p, c))
+    g.zones_of(p).library.last().copied().filter(|&c| g.knows(p, c))
 }
 
 impl Lab {
@@ -531,7 +531,7 @@ impl Lab {
     /// The `lab` field of a lab game's exported state (diagnostics, tests): the line, the rule and
     /// both libraries top first.
     pub(crate) fn view(&self, g: &Game) -> Value {
-        let lib = |p: PlayerId| -> Vec<&str> { g.player(p).library.iter().rev().map(|&c| g.db().def(g.ident(c)).name.as_str()).collect() };
+        let lib = |p: PlayerId| -> Vec<&str> { g.zones_of(p).library.iter().rev().map(|&c| g.db().def(g.ident(c)).name.as_str()).collect() };
         let mut v = Map::new();
         v.insert("player".into(), json!(self.player));
         v.insert("forced_left".into(), json!(self.forced.len() - self.pos.min(self.forced.len())));
@@ -665,7 +665,7 @@ impl MtgAz {
                 az.g.observer = None;
                 if st.top_known {
                     for p in 0..2u8 {
-                        let lib = az.g.player(p).library.clone();
+                        let lib = az.g.zones_of(p).library.clone();
                         for &c in lib.iter().rev().take(st.top[p as usize].len()) {
                             az.g.learn(p, c);
                         }
@@ -691,7 +691,7 @@ impl MtgAz {
 /// Each player's library starts with its `top` cards (top first)?
 fn tops_fit(g: &Game, top: &[Vec<DefId>; 2]) -> bool {
     (0..2u8).all(|p| {
-        let lib = &g.player(p).library;
+        let lib = &g.zones_of(p).library;
         top[p as usize].iter().enumerate().all(|(i, &d)| lib.len() > i && g.ident(lib[lib.len() - 1 - i]) == d)
     })
 }

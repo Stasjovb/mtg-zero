@@ -71,6 +71,16 @@ pub(crate) fn lower_effect_eoe_w4(l: &mut Lowerer, b: &mut Builder, e: &cats::Ef
                     }
                     Amount::CostPower
                 }
+                // "Draw cards equal to the number of cards named <this card>
+                // in all graveyards" (Accumulated Knowledge; Forgetful Fish,
+                // ENGINE.md 281). Another card's name is refused.
+                Some(cats::Formula::CardsNamedInAllGraveyards(nodes::CardsNamedInAllGraveyards { name })) => {
+                    if *name != l.card_name {
+                        l.unsupported("Formula:CardsNamedInAllGraveyards(another card's name)");
+                        return true;
+                    }
+                    Amount::GraveyardCardsNamedAsSource
+                }
                 Some(other) => {
                     l.unsupported(format!("DrawCardsEqualTo.count(Formula:{})", other.tag()));
                     return true;

@@ -575,6 +575,15 @@ fn may_attack(g: &Game, c: CardIdx, tapped: bool) -> Result<(), String> {
     if g.has_kw(c, Kw::Defender) && !g.flags_of(c).attack_despite_defender {
         return Err("defender".into());
     }
+    // 508.1c: "can't attack unless defending player controls <...>" (Dandan's Island, ENGINE.md 281; two players:
+    // the defending player is the controller's opponent).
+    if let Some(f) = &g.abilities(c).lc.attack_unless {
+        let dp = opp(o.controller);
+        let ctx = crate::cast::Ctx { controller: dp, source: None };
+        if !g.permanents_of(dp).any(|x| g.card_matches(f, x, &ctx)) {
+            return Err("can't attack unless defending player controls a permanent it names (508.1c)".into());
+        }
+    }
     Ok(())
 }
 
@@ -672,7 +681,7 @@ fn attack_options(g: &Game, st: &mut Stats) -> Checked {
                 return fail("508.1a", format!("{} is offered as an attacker twice", describe(g, c)));
             }
             if let Err(why) = may_attack(g, c, g.objs[c.i()].tapped) {
-                return fail("508.1a, 302.6, 702.3b", format!("{} is offered as an attacker: {why}", describe(g, c)));
+                return fail("508.1a, 508.1c, 302.6, 702.3b", format!("{} is offered as an attacker: {why}", describe(g, c)));
             }
         }
     }
@@ -1045,7 +1054,9 @@ impl RulesCheck {
         for (i, b) in self.base_cards.iter_mut().enumerate() {
             let Some((owner, card)) = b.as_mut() else { continue };
             let (owner, c) = (*owner, CardIdx::new(i as u32));
-            if g.objs[i].owner != owner {
+            // (Shared zones, ENGINE.md 281: Forgetful Fish's house rule gives a
+            // card to the player who draws or casts it - not CR 108.3's.)
+            if g.objs[i].owner != owner && !g.shared_zones() {
                 return fail("108.3", format!("card {} changed owner from P{owner} to P{}", describe(g, c), g.objs[i].owner));
             }
             if !is_card(g, c) {
@@ -1089,7 +1100,20 @@ impl RulesCheck {
             return Ok(());
         }
         self.counted = state;
-        for p in 0..2u8 {
+        // (Shared zones, ENGINE.md 281: the cards change hands - the game's
+        // cards together are the ones it started with.)
+        let per_player = !g.shared_zones();
+        if !per_player {
+            let mut now = cards_of(g, 0);
+            now.extend(cards_of(g, 1));
+            now.sort_unstable();
+            let mut base: Vec<DefId> = self.base_total.iter().flatten().copied().collect();
+            base.sort_unstable();
+            if now != base {
+                return fail("108.1, 400.11a, 100.4", "the shared game's cards changed".to_string());
+            }
+        }
+        for p in (0..2u8).filter(|_| per_player) {
             let now = cards_of(g, p);
             if now != self.base_total[p as usize] {
                 let names = |v: &[DefId]| v.iter().map(|&d| g.db.def(d).name.clone()).collect::<Vec<_>>().join(", ");
@@ -1912,7 +1936,7 @@ mod tests {
         // (Put onto the battlefield unattached by hand: the engine's own
         // check would put it into the graveyard first.)
         let (a, c) = (g.card(0, aura, Zone::Graveyard), bf(&g, 0, ev));
-        g.players[0].graveyard.retain(|&x| x != a);
+        g.players[g.zp(0)].graveyard.retain(|&x| x != a);
         g.objs[a.i()].zone = Zone::Battlefield;
         g.next_ts += 1;
         g.objs[a.i()].timestamp = g.next_ts;
@@ -1933,7 +1957,7 @@ mod tests {
         // card in a graveyard, not a land card.
         let mut g = at_priority(Scenario::new(db()).graveyard(0, &["Animate Dead"]).graveyard(1, &[v, land]));
         let a = g.card(0, "Animate Dead", Zone::Graveyard);
-        g.players[0].graveyard.retain(|&x| x != a);
+        g.players[g.zp(0)].graveyard.retain(|&x| x != a);
         g.objs[a.i()].zone = Zone::Battlefield;
         g.next_ts += 1;
         g.objs[a.i()].timestamp = g.next_ts;
@@ -1957,7 +1981,7 @@ mod tests {
         check_state(&g).unwrap();
         // Phased out, a token is still on the battlefield (702.26d).
         priority(&mut g, 0);
-        g.players[0].graveyard.retain(|&x| x != t);
+        g.players[g.zp(0)].graveyard.retain(|&x| x != t);
         g.objs[t.i()].zone = Zone::PhasedOut;
         g.w3.phased.push(t);
         check_state(&g).unwrap();
@@ -1972,7 +1996,7 @@ mod tests {
         let mut rc = RulesCheck::new(&g);
         rc.step(&g).unwrap();
         // Back onto the battlefield (a new object, as a zone change makes).
-        g.players[0].graveyard.retain(|&x| x != t);
+        g.players[g.zp(0)].graveyard.retain(|&x| x != t);
         g.objs[t.i()].zone = Zone::Battlefield;
         g.objs[t.i()].inc += 1;
         g.battlefield.push(t);
@@ -1983,7 +2007,7 @@ mod tests {
         other_decision(&mut g);
         let mut rc = RulesCheck::new(&g);
         rc.step(&g).unwrap();
-        g.players[0].graveyard.retain(|&x| x != t);
+        g.players[g.zp(0)].graveyard.retain(|&x| x != t);
         g.objs[t.i()].zone = Zone::Nowhere;
         g.objs[t.i()].inc += 1;
         rc.step(&g).unwrap();
@@ -2281,7 +2305,7 @@ mod tests {
             let (di, dm) = (g.objs[i.i()].def, g.objs[m.i()].def);
             g.objs[i.i()].def = dm;
             g.objs[m.i()].def = di;
-            g.players[0].library.retain(|&x| x != i);
+            g.players[g.zp(0)].library.retain(|&x| x != i);
             g.objs[i.i()].zone = Zone::Hand;
             g.objs[i.i()].inc += 1;
             g.players[0].hand.push(i);

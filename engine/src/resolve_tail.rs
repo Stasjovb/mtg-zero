@@ -261,14 +261,14 @@ impl Game {
         self.note(|_| format!("P{p} names {}", name.as_deref().unwrap_or("a card not in their library")));
         // Exile the top n (face up: each revealed as it moves).
         for _ in 0..n {
-            let Some(&top) = self.players[p as usize].library.last() else { break };
+            let Some(&top) = self.players[self.zp(p as usize)].library.last() else { break };
             self.force_library_card(top, crate::hidden::KEY_REVEAL, p);
             self.move_card(top, Zone::Exile, Pos::Top);
         }
         // Then reveal until a card with the name (CR 701.20a): it goes into
         // the hand, the others revealed are exiled.
         loop {
-            let Some(&top) = self.players[p as usize].library.last() else { break };
+            let Some(&top) = self.players[self.zp(p as usize)].library.last() else { break };
             self.force_library_card(top, crate::hidden::KEY_REVEAL, p);
             self.reveal(top);
             if name.as_deref() == Some(self.name(top)) {
@@ -507,7 +507,7 @@ impl Game {
                 // top": the rest of the library in a random order nobody
                 // knows; the pile stays on top for the next op to order.
                 let rest: Vec<CardIdx> =
-                    self.players[p as usize].library.iter().copied().filter(|c| !f.pile.contains(c)).collect();
+                    self.players[self.zp(p as usize)].library.iter().copied().filter(|c| !f.pile.contains(c)).collect();
                 self.put_on_bottom_randomly(p, rest);
                 return Flow::Next;
             }
@@ -647,7 +647,7 @@ impl Game {
             if let Some(q) = f.ev.player {
                 // Until a nonland card (CR 701.20a), each revealed as it is
                 // exiled.
-                while let Some(&top) = self.players[q as usize].library.last() {
+                while let Some(&top) = self.players[self.zp(q as usize)].library.last() {
                     self.force_library_card(top, crate::hidden::KEY_REVEAL, q);
                     // One card at a time, each its own event (CR 603.2c).
                     self.new_event();
