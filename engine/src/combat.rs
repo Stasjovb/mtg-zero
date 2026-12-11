@@ -99,7 +99,8 @@ impl Game {
     fn attack_condition_met(&self, c: CardIdx) -> bool {
         match &self.abilities(c).lc.attack_unless {
             None => true,
-            Some(f) => self.count_controlled(opp(self.objs[c.i()].controller), f) > 0,
+            // (Its text's land type as a text change left it, CR 612: Mind Bend.)
+            Some(f) => self.count_controlled(opp(self.objs[c.i()].controller), &self.text_filter(c, f)) > 0,
         }
     }
 

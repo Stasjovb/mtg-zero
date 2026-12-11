@@ -267,7 +267,8 @@ fn mod_change(m: &Mod) -> u8 {
         | Mod::PtPerGraveyardCards { .. }
         | Mod::SwitchPt
         | Mod::PowerPlusGreatestMv { .. } => PT,
-        Mod::Types { .. } | Mod::AllCreatureTypes | Mod::BecomeTypes { .. } => TYPES,
+        // (A text change: a basic land's type, Dandan's "Island"s, CR 612.)
+        Mod::Types { .. } | Mod::AllCreatureTypes | Mod::BecomeTypes { .. } | Mod::TextSwap { .. } => TYPES,
         Mod::Colors(_) => COLORS,
         Mod::Keywords(_) | Mod::Protection(_) | Mod::GainSacMana(_) | Mod::GainLatent(_) => ABILITIES,
         // (Where it goes if it would die or leave, CR 614.1a.)

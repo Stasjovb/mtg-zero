@@ -87,7 +87,8 @@ impl Game {
         match p {
             TrigPred::Source(f) => {
                 let ctx = crate::cast::Ctx { controller, source: Some(self.obj_ref(c)) };
-                self.card_matches(f, c, &ctx)
+                // (Its text's land type as a text change left it, CR 612: Mind Bend on Dandan.)
+                self.card_matches(&self.text_filter(c, f), c, &ctx)
             }
             other => unreachable!("a state trigger's condition {other:?} (lower/lands_a.rs makes Source only)"),
         }

@@ -776,6 +776,8 @@ impl Heuristic {
             }
             // The card an opening-hand action exiles (Gemstone Caverns).
             K::ExileCost if matches!(g.agenda.last(), Some(Task::Opening { .. })) => Some(Self::worst_hand_card(g, d, p)),
+            // Mind Bend's, Crystal Spray's target (Forgetful Fish): `fish_text_target`.
+            K::Target if Self::fish_text_change(g) => Some(Self::fish_text_target(g, d, p)),
             K::Target => self.target(g, d, p),
             K::DeclareAttackers => Some(self.attack(g, d, p)),
             // A planeswalker its damage kills, else the player.
@@ -1135,6 +1137,14 @@ impl Heuristic {
             let dmg = damage_of(ab);
             if dmg >= h32(g.life(q)) && dmg > 0 && Self::can_target_player(g, ab, p, q) {
                 return Some(action);
+            }
+            // (Fish: Mind Bend and Crystal Spray kill the opponent's Dandan - its Islands read another type - in its
+            // main phase.)
+            if fish && matches!(def.name.as_str(), "Mind Bend" | "Crystal Spray") {
+                if my_main && g.creatures_of(q).any(|c| g.name(c) == "Dand\u{e2}n") && Self::worth_casting(g, ab, p) {
+                    best = best.max(Some((600, action)));
+                }
+                continue;
             }
             if fish && FISH_DRAW.contains(&def.name.as_str()) {
                 if let Some(score) = Self::fish_draw_score(g, p, def, my_main) {
@@ -1865,6 +1875,34 @@ impl Heuristic {
             }
         }
         act::PASS
+    }
+
+    /// Is the pending target a text change's (`FishOp::ChangeText`: Mind Bend, Crystal Spray)?
+    fn fish_text_change(g: &Game) -> bool {
+        let Some(&Task::ChooseTargets { id, .. }) = g.agenda.last() else { return false };
+        g.item_index(id).and_then(|i| g.item_ability(&g.stack[i])).is_some_and(|a| {
+            g.db.ability(a).program.iter().any(|op| matches!(op, Op::Ext(Ext::Fish(crate::fish_ops::FishOp::ChangeText { .. }))))
+        })
+    }
+
+    /// Forgetful Fish, a text change's target: the opponent's Dandan (its Islands read another type: it is
+    /// sacrificed), else an opponent's Island, else the first option.
+    fn fish_text_target(g: &Game, d: &Decision, p: PlayerId) -> u16 {
+        let q = opp(p);
+        let rank = |c: CardIdx| match g.name(c) {
+            _ if g.obj(c).zone != Zone::Battlefield || g.obj(c).controller != q => 0,
+            "Dand\u{e2}n" => 2,
+            "Island" => 1,
+            _ => 0,
+        };
+        d.options
+            .iter()
+            .filter_map(|o| match o.choice {
+                Choice::Target(Target::Obj(r)) => Some((rank(r.idx), std::cmp::Reverse(o.action))),
+                _ => None,
+            })
+            .max()
+            .map_or(d.options[0].action, |x| x.1 .0)
     }
 
     /// Forgetful Fish: is `p` winning the damage race? Yes when its life is at least the opponent's,

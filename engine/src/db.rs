@@ -175,6 +175,10 @@ pub enum Mod {
     /// Layer 4: gains card types; gains subtypes (with `replace`, its
     /// creature types become exactly these, CR 205.1b).
     Types { add: u16, subtypes: Vec<u16>, replace: bool },
+    /// Layer 3 (CR 612, 613.1c): its text's basic land type word `from` reads `to` (Mind Bend, Crystal Spray;
+    /// Forgetful Fish, ENGINE.md 281): a basic land's type line (`Game::has_subtype`, and with it its mana ability,
+    /// `Game::land_type_set`) and its rules text's land types (`Game::text_filter`: Dandan's Islands).
+    TextSwap { from: u16, to: u16 },
     /// Layer 5: its colours become exactly these.
     Colors(ManaMask),
     /// Layer 6: gains keywords.

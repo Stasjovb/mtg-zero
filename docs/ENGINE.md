@@ -50491,8 +50491,8 @@ assumptions: each player has a library and a graveyard of their own, and a card'
 
 ### 281.5 The cards ported
 
-The table plays 21 of the list's 23 names (76 of its 80 cards): the cube's Brainstorm, Memory Lapse and Island, the five
-lands and Mystic Retrieval the Fish IR lowered as it was, and twelve ported here:
+The table plays all 23 of the list's names (its 80 cards): the cube's Brainstorm, Memory Lapse and Island, the five
+lands and Mystic Retrieval the Fish IR lowered as it was, and fourteen ported here:
 
 * **Dandan** ({U}{U} 4/1 Fish): "can't attack unless defending player controls an Island" - `LcDef::attack_unless`
   (a filter: a land with the subtype), read by `can_attack` (CR 508.1c; two players: the defending player is the
@@ -50557,6 +50557,23 @@ lands and Mystic Retrieval the Fish IR lowered as it was, and twelve ported here
   (`fire_delayed`). Its resolution taps the event object (`Ext::Tap` on `On::EventObj`): cast in its owner's turn, the
   creature stays tapped through the caster's turn. The delayed-ability token has no `WHEN` slot left: it shows as the
   next cleanup's (docs/shortcuts.md).
+* **Mind Bend**, **Crystal Spray**: "change the text of target permanent (Crystal Spray: spell or permanent) by
+  replacing all instances of one color word with another or one basic land type with another (Crystal Spray: until end
+  of turn; draw a card)" - `FishOp::ChangeText`, a text-changing effect (CR 612): the new `Mod::TextSwap { from, to }`
+  in layer 3 (613.1c), applied by timestamp, each on the text the earlier ones left (`Game::text_subtype`). As it
+  resolves the controller chooses the word among the basic land type words of the target's text now
+  (`Game::text_land_words`: a basic land's type line, Dandan's two "Island"s; `ChooseMode`, `NUMBER` + its
+  `LAND_TYPES` index, as Vision Charm's land type) or `PASS` (another word: nothing changes; the list's one colour
+  word, Dance of the Skywise's "blue", changes nothing either - no card of the list reads colour, docs/shortcuts.md),
+  then the new basic land type (`ChooseColor`, W U B R G, not the word's own). A target whose text has no such word
+  gets no question. A basic land's type line: `has_subtype` reads the changed word under the layer-4 effects (Vision
+  Charm's land type still wins until end of turn), and `land_type_set` gives it that type's basic land's abilities
+  (CR 305.6: an Island made a Swamp taps for {B}). Rules text: `Game::text_filter` rewrites the land type of the
+  filters of the permanent's own text - Dandan's attack restriction (`attack_condition_met`, `rules_check`) and its
+  state trigger (`state_condition_holds`): Dandan made to read "Swamp" is sacrificed unless its controller controls a
+  Swamp, and attacks only into a Swamp. A spell's text change is not kept: a permanent spell's would not follow it
+  onto the battlefield (CR 400.7), so Crystal Spray at a spell just draws. The effects token shows the change as the
+  type change it makes (`Types` with the new type: no slot of its own, docs/shortcuts.md).
 
 **The heuristic in Fish games** (`az::bots`, only with `GameSpec::shared_zones`): it draws as many cards as it may off
 "draw up to seven" while a card stays in the shared library (`Game::fish_drawing_up_to`; it took the first option, 0);
@@ -50565,10 +50582,11 @@ sorcery leaves two lands up while it holds Memory Lapse, Portent not in the firs
 it (no land played this turn and none in hand: a spell that draws now); Izzet Boilerworks returns a tapped Island
 first and never its last Island while it controls a Dandan (`fish_land_to_return`); it attacks only while winning the
 damage race (`fish_winning_race`: its life at least the opponent's, removal in hand, or the faster clock), else
-holds back to block.
+holds back to block; Mind Bend and Crystal Spray go in its main phase while the opponent has a Dandan, at that Dandan
+(else an opponent's Island; `fish_text_target`).
 
 The `Ext::Fish` group (`engine/src/fish_ops.rs`) and the lowering module `lower/fish.rs` hold what the Fish cards add.
-Not yet ported (`tests/fish.rs` prints each blocker): Crystal Spray and Mind Bend (text changes, CR 612).
+Every card of the list is ported (`tests/fish.rs` prints any blocker).
 
 `hidden::force_library_card` and `lands_b::dredgers` read the library / graveyard through `zp` too (two multi-line
 sites the mechanical rewrite missed; no change outside shared zones). A look's rearrangement domain (`hidden::domain`)
@@ -50586,8 +50604,8 @@ knowledge of each (the Fish fuzz's information-set walk found the other seat's B
   `metagame`, `hidden_decklists`, `start`, `build`, `forced_find`. `az::fish::LIST` is the 80-card list;
   `fish::spec_json(max_turns)` a self-play spec.
 * `FUZZ_POOL=fish`: random games of the list's supported cards with shared zones and the free mulligan, every check of
-  `play` (invariants, rules checks, the information-set walks, determinize). 500 games (the 76-card list of 281.5): wins
-  217 / 227, 56 draws, mean 43.3 turns, no rules check violated, 14,630 information-set walks. The walks found Vision
+  `play` (invariants, rules checks, the information-set walks, determinize). 500 games (the 80-card list of 281.5): wins
+  211 / 216, 73 draws, mean 44.6 turns, no rules check violated, 14,888 information-set walks. The walks found Vision
   Charm's basic land type asked again as its land type (a world dealt while it was pending re-runs the frame: a
   stage past the first asks its own question).
 
@@ -50600,7 +50618,8 @@ returner's; a viewer's worlds deal the other hand from the whole pool (the pool'
 regular mulligan; the spec, its default list and its refusals; the identity registry; each ported card (Dandan's attack
 restriction and state trigger, Accumulated Knowledge's count, Unsubstantiate on a spell and on a creature, Izzet
 Boilerworks' return, Diminishing Returns' refill, the heuristic's Fish rules (its draws, Dandan first and card draw held, Boilerworks'
-return, the race), Predict's two draws on a hit and one on a miss, Dance of the Skywise's 4/4 flying Dragon Illusion until end of turn,
+return, the race, Mind Bend at the opponent's Dandan), Mind Bend on a Dandan, on an Island and on its own Dandan (its
+attack restriction reads the new type), Crystal Spray until end of turn and at a spell, Predict's two draws on a hit and one on a miss, Dance of the Skywise's 4/4 flying Dragon Illusion until end of turn,
 Metamorphose's tuck and the put from hand, Vision Charm's Islands made Mountains until end of turn, Supplant Form's
 bounce and token copy, Ray of Command's control until end of turn and its tap as control is lost). `tests/test_fish.py`: the presets, and random games through the
 bindings (finite rows, a world's row the real game's).

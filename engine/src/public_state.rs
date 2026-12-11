@@ -810,6 +810,17 @@ pub fn perturbations() -> Vec<Perturbation> {
             let c = pick(&slot_creatures(&a.g), r)?;
             effect(&mut a.g, c, Mod::ExileIfDies)
         }),
+        // (Mind Bend, CR 612: ENGINE.md 281.)
+        p!("a basic land's text: its land type reads another", "Game.effects", |a, r| {
+            let (Some(island), Some(swamp)) = (a.g.db.subtype_id("Island"), a.g.db.subtype_id("Swamp")) else { return None };
+            let cs: Vec<CardIdx> = slots(&a.g)
+                .into_iter()
+                .filter(|&c| a.g.def_of(c).supertypes & crate::db::supertypes::BASIC != 0 && a.g.def_of(c).subtypes.iter().any(|&s| s == island || s == swamp))
+                .collect();
+            let c = pick(&cs, r)?;
+            let from = if a.g.def_of(c).subtypes.contains(&island) { island } else { swamp };
+            effect(&mut a.g, c, Mod::TextSwap { from, to: if from == island { swamp } else { island } })
+        }),
         p!("a permanent becomes an artifact too", "Game.effects", |a, r| {
             let cs: Vec<CardIdx> = slots(&a.g).into_iter().filter(|&c| !a.g.is_type(c, types::ARTIFACT)).collect();
             let c = pick(&cs, r)?;
@@ -2710,7 +2721,7 @@ pub fn mark_variant(m: &crate::game::Mark) -> &'static str {
 /// have (ENGINE.md 142; the Fable review's B4: four had none): the variant, the perturbation that
 /// makes it. `mod_variant` is an exhaustive match, so a new variant is a compile error until it is
 /// here or in [`STATIC_ONLY_MODS`]; `tests/az.rs` checks the table.
-pub const MOD_PERTURBATIONS: [(&str, &str); 21] = [
+pub const MOD_PERTURBATIONS: [(&str, &str); 22] = [
     ("Types", "a permanent becomes an artifact too"),
     ("Colors", "a permanent's colour becomes another"),
     ("Keywords", "a creature gains flying"),
@@ -2735,6 +2746,7 @@ pub const MOD_PERTURBATIONS: [(&str, &str); 21] = [
     // damage to and by a creature is prevented this turn", ENGINE.md 270.1.)
     ("PreventCombatDamage", "combat damage is prevented this turn (a rules effect)"),
     ("MustAttackPlayer", "a creature attacks the other player this combat if able"),
+    ("TextSwap", "a basic land's text: its land type reads another"),
 ];
 
 /// The `Mod` variants only a static ability has (ENGINE.md 142): the lowering builds them inside a
@@ -2779,6 +2791,7 @@ pub fn mod_variant(m: &Mod) -> &'static str {
         Mod::PreventCombatDamage => "PreventCombatDamage",
         Mod::MustAttackPlayer => "MustAttackPlayer",
         Mod::PowerPlusGreatestMv { .. } => "PowerPlusGreatestMv",
+        Mod::TextSwap { .. } => "TextSwap",
     }
 }
 
@@ -2812,6 +2825,7 @@ pub fn mod_samples() -> Vec<Mod> {
         Mod::PreventCombatDamage,
         Mod::MustAttackPlayer,
         Mod::PowerPlusGreatestMv { types: 0 },
+        Mod::TextSwap { from: 0, to: 1 },
     ]
 }
 
@@ -3494,13 +3508,15 @@ pub fn v8_perturbation_names() -> Vec<&'static str> {
 /// Perturbations added after the pairwise pass's partner draws were fixed (ENGINE.md 270.1): each draws its
 /// partner from a stream of its own, and no other perturbation draws one of them, so every other pair is the
 /// one it was before they joined (`tests/az.rs::public_states_encode_apart`, as layout v8's do).
-pub const OWN_STREAM_PERTURBATIONS: [&str; 4] = [
+pub const OWN_STREAM_PERTURBATIONS: [&str; 5] = [
     "combat damage to and by a creature is prevented this turn",
     // (ENGINE.md 270.4: the draw instruction in progress, the context's floats 251-252.)
     "a draw instruction in progress has one more draw left",
     "a draw instruction in progress is or isn't the draw step's (its beginning event follows)",
     // (ENGINE.md 281: Forgetful Fish's free mulligans, in the mulligans float.)
     "a free mulligan taken",
+    // (ENGINE.md 281: Mind Bend's text change, in the effects token as the type change it makes.)
+    "a basic land's text: its land type reads another",
 ];
 
 /// (`v8_fixed`'s doc above.)
