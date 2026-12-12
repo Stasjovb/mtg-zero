@@ -45,8 +45,9 @@ priority decisions with nothing but passing or floating mana are never spots. A 
 
 Every option of a real choice gets a floor of visits (`core.floor_for`: up to 8 each, at most a quarter of the
 simulations) so the runner-up's Q is measured. Calibrated on 4 network-vs-network games at 128 simulations: about 9%
-of real choices pass (`--top-share`, `--second-share`, `--q12` change it). The quiz shows spots whose choices' win
-chances lie at least 3 points apart first ("the choice matters", `store.MATTERS`), then the least sure.
+of real choices pass (`--top-share`, `--second-share`, `--q12` change it). The quiz shows the served checkpoint's spots
+first; among them, spots whose choices' win chances lie at least 3 points apart ("the choice matters",
+`store.MATTERS`), then the least sure.
 
 ## The data
 

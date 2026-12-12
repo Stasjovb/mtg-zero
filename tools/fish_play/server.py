@@ -249,7 +249,7 @@ def create_app(ctx):
     def quiz_next():
         user = clean_user(request.args.get('user'))
         ex = [x for x in (request.args.get('exclude') or '').split(',') if x]
-        s = ctx.store.next_spot(user, ex, rng=ctx.rng)
+        s = ctx.store.next_spot(user, ex, rng=ctx.rng, prefer_ckpt=ctx.net.name)
         if s is None:
             return jsonify({'spot': None, 'counts': ctx.store.counts(user)})
         return jsonify({'spot': {'id': s['id'], 'view': s['view'], 'kind': s['kind'], 'task': s['task'],

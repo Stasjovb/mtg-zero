@@ -128,18 +128,19 @@ class Store:
         r = self._q('SELECT * FROM spots WHERE id=?', (sid,))
         return _decode_spot(r[0]) if r else None
 
-    def next_spot(self, user, exclude=(), stale_after=3600.0, rng=None):
+    def next_spot(self, user, exclude=(), stale_after=3600.0, rng=None, prefer_ckpt=None):
         """A spot `user` has not answered: from a bot game or a finished (or long-idle) game of the page - never
-        from a game still being played, whose bot hand it would show. Spots where the choice matters (the choices'
-        win chances `MATTERS` apart or more) come first, then the least sure (lowest top share), with a little
-        shuffle among the first few."""
+        from a game still being played, whose bot hand it would show. The spots of checkpoint `prefer_ckpt` (the one
+        being served) come first; then spots where the choice matters (the choices' win chances `MATTERS` apart or
+        more), then the least sure (lowest top share), with a little shuffle among the first few."""
         now = time.time()
         rows = self._q("""SELECT s.id, s.top_share FROM spots s LEFT JOIN games g ON g.id = s.game_id
                           WHERE s.retired = 0
                             AND (g.id IS NULL OR g.kind != 'human' OR g.over = 1 OR g.updated < ?)
                             AND s.id NOT IN (SELECT spot_id FROM answers WHERE user = ?)
-                          ORDER BY (COALESCE(s.q_range, 0) >= ?) DESC, s.top_share ASC, s.created ASC LIMIT 200""",
-                       (now - stale_after, user, MATTERS))
+                          ORDER BY (s.ckpt IS ?) DESC, (COALESCE(s.q_range, 0) >= ?) DESC, s.top_share ASC,
+                                   s.created ASC LIMIT 200""",
+                       (now - stale_after, user, prefer_ckpt, MATTERS))
         rows = [r for r in rows if r['id'] not in set(exclude)]
         if not rows:
             return None

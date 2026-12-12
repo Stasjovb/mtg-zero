@@ -183,6 +183,16 @@ def test_store_spots_answers_and_export(tmp_path):
     assert s.counts('ann')['mine'] == {'answers': 1, 'agree': 1}
 
 
+def test_the_served_checkpoints_spots_come_first(tmp_path):
+    s = Store(str(tmp_path / 'f.db'))
+    a = spot_from(to_real_choice(9))
+    b = dict(spot_from(to_real_choice(21)), ckpt='newer', id='b' * 16)
+    s.add_spot(a)
+    s.add_spot(b)
+    assert s.next_spot('ann', prefer_ckpt='newer')['id'] == b['id']
+    assert s.next_spot('ann', prefer_ckpt=a['ckpt'])['id'] == a['id']
+
+
 def test_spots_of_a_game_in_play_stay_out_of_the_quiz(tmp_path):
     s = Store(str(tmp_path / 'f.db'))
     tr = to_real_choice(13)
