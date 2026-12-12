@@ -377,7 +377,11 @@ fn every_mod_variant_has_a_perturbation_or_is_static_only() {
         if !fixed {
             let i = te::mod_index(m);
             assert!(i < te::ef::MODS, "{v}");
-            assert_eq!(samples.iter().filter(|x| !x.static_only() && te::mod_index(x) == i).count(), 1, "{v}: its own index");
+            // (A text change shows as the type change it makes: docs/shortcuts.md, Mind Bend.)
+            let alias = |x: &engine::db::Mod| matches!(x, engine::db::Mod::TextSwap { .. });
+            if !alias(m) {
+                assert_eq!(samples.iter().filter(|x| !x.static_only() && !alias(x) && te::mod_index(x) == i).count(), 1, "{v}: its own index");
+            }
         }
         if let Some((_, name)) = effect {
             let p = ps.iter().find(|p| p.name == *name).unwrap_or_else(|| panic!("{v}: no perturbation {name:?}"));

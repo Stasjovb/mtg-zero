@@ -1,0 +1,103 @@
+# Fish play: play Forgetful Fish against the network, and answer its uncertain spots
+
+A small web app over the engine and a run's checkpoint:
+
+* **Play**: you take one seat, the network's search takes the other (the run's evaluation seat: its `c_puct`,
+  `chance_k`, `margin_w`, `redet`, the 'visits' move rule, a fresh tree at every decision). You see your hand, both
+  battlefields, the shared library's size (and the positions you know), the shared graveyard and exile, the stack and
+  your log. You never see the bot's hand: the page only receives your seat's view (`core.seat_view`), and the log
+  names a card moved between the library and a hand only to the seat that knows it (`core.SeatLogs`). The search
+  never reads the real hidden cards either: with `redet` every simulation deals them again from the bot's own
+  information. Bot strength is the simulations per decision (16 to 1024, changeable mid-game). Two conveniences, both
+  on by default and switchable: passing priority for you when you can only pass or float mana, and letting the
+  network pick your mana payments (a 16-simulation search from your seat). "Ask the network" searches your own
+  decision from your seat (your information only).
+* **Quiz**: decisions where the network's search had no clear favourite, shown from the deciding seat's view (its
+  own hand, never the opponent's). You pick a move and a certainty (50 / 70 / 90 / 100%), optionally say why; the
+  network's numbers are shown after you answer, with everyone's answers so far. Spots come from network-vs-network
+  games (`collect.py`, or "Find more spots" on the Data tab) and from the bot's decisions in games against people
+  (those enter the quiz only when that game is over, or after an hour idle: they show the bot's hand).
+* **Data**: the checkpoint and engine in use, counts, JSON-lines exports, your answers.
+
+```bash
+# the run's newest checkpoint (copied into runs/fish-play/models with the run's config.json); --pick best takes
+# models/best.pt, the run's Elo index's best (its Elo is anchored at the heuristic: after a change of the heuristic or
+# of the card pool, an old checkpoint stays there)
+python tools/fish_play/server.py --run runs/fish1
+# or a given checkpoint
+python tools/fish_play/server.py --ckpt runs/fish1/models/iter_0060.pt --config runs/fish1/config.json
+# then open http://127.0.0.1:5077/
+```
+
+`--device cpu` is the default: a single game's search sends one leaf at a time, which a CPU answers faster than a GPU
+that is busy training. `--sims` sets the bot's default (256). The data lives in `runs/fish-play/` (`--data`):
+`fishplay.db` (SQLite) and the copied checkpoints; `runs/` is gitignored.
+
+## Which spots count as uncertain
+
+`core.option_groups` merges the options into choices: options with the same words are one choice (two "Tap Island
+for mana"), and in a priority decision passing and floating mana are one choice ("Pass priority"). Mana payments and
+priority decisions with nothing but passing or floating mana are never spots. A searched real choice is a spot when
+(`core.is_uncertain`, `core.SPOT_RULE`):
+
+* no choice holds 50% of the search's visits (the visits without the root floor's forced walks), or
+* the top two choices each hold at least 30% of them, with win chances (Q) within 2 points of each other.
+
+Every option of a real choice gets a floor of visits (`core.floor_for`: up to 8 each, at most a quarter of the
+simulations) so the runner-up's Q is measured. Calibrated on 4 network-vs-network games at 128 simulations: about 9%
+of real choices pass (`--top-share`, `--second-share`, `--q12` change it). The quiz shows the served checkpoint's spots
+first; among them, spots whose choices' win chances lie at least 3 points apart ("the choice matters",
+`store.MATTERS`), then the least sure.
+
+## The data
+
+`store.py` holds three tables (`python tools/fish_play/store.py export --what answers|spots|games --out F.jsonl`, or
+the Data tab's links, `/api/export/<what>.jsonl`):
+
+* `games`: seed, spec, every move (packed little-endian u16 actions, base64), the seats, checkpoint, engine commit,
+  result. A game replays exactly from seed and moves (`core.replay`).
+* `spots`: the game's seed, spec and the moves before the decision (so the position replays: `collect.rebuild` checks
+  it reaches the same decision), the deciding seat, the view shown in the quiz, the options, the search's numbers per
+  option (`stats`: actions, visits with and without the floor, Q, priors, the root value and win chance per seat),
+  the merged choices, the uncertainty measures, the network's move, the checkpoint and the simulations.
+* `answers`: spot id, who (the name typed on the page), the choice picked (its words and every action id it merges),
+  the certainty, an optional comment, the network's move and checkpoint for that spot, whether they agree, when. The
+  answers export carries each answer's spot replay data and search numbers, so a later step can rebuild the position
+  without the database.
+
+How answers would feed training is not designed here. Note the project's decision in `DESIGN.md` §0 (pure self-play:
+human data is a yardstick, never a training target, reward or prior): using these answers as a target changes it.
+
+## Hosting it later
+
+Everything the page does goes through the JSON API under `/api`, so the same server can be hosted:
+
+* `--host 0.0.0.0` (behind a reverse proxy with HTTPS), `--token SECRET` (or `$FISH_PLAY_TOKEN`): every API call
+  then needs it (header `X-Fish-Token`; the page takes `?token=SECRET` once and keeps it). Answers are tagged with the
+  name each person types.
+* `--no-play` serves the quiz alone (no search per visitor: spots are precomputed), `--no-collect` turns off the Data
+  tab's collector. The collector and "Load the run's newest network" only answer requests from the machine itself, and
+  only while the server is bound to a loopback address (behind a reverse proxy every visitor would look local;
+  `--admin` overrides it for a server that is not proxied).
+* The engine is this checkout's built `mtgz/_engine` (a host needs the build for its platform), or an engine
+  snapshot given by `--engine-root` (a folder with `mtgz/`, its built `_engine`, `third_party/zero-core/` and a
+  `COMMIT.txt` naming the commit; without one the engine is named by the checkout's last commit that changed
+  `engine/`, `card_ir/`, `data/` or `py/`). Spots and games record the engine: a spot replays only on an engine that
+  plays the same, so keep a snapshot of each engine a database holds spots from (the copied `mtgz/` with its built
+  `_engine`, `data/`, `engine/src/`, `third_party/zero-core/python/`). A game against a person resumes only on the
+  engine it was played on.
+
+Nothing is published anywhere by this tool.
+
+## Files
+
+| File | What |
+|---|---|
+| `core.py` | the engine and checkpoint (`Net`), the search of a list of decisions (a `zero.play.PyDriver` with the Rust tree), the seat view and logs (`Tracker`), choices and the spot rule |
+| `play.py` | a game of the page: the person's moves, the bot's searches on a background thread, its spots |
+| `collect.py` | spots from network-vs-network games; `--import-db` copies another database's spots that pass the rule, replayed |
+| `store.py` | the SQLite store and its exports |
+| `server.py` | the Flask app and its API |
+| `static/` | the page (no external requests) |
+
+Tests: `tests/test_fish_play.py` (a uniform stand-in evaluator; no checkpoint needed).

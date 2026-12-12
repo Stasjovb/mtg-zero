@@ -122,6 +122,16 @@ pub(crate) fn lower_effect_fish(l: &mut Lowerer, b: &mut Builder, e: &cats::Effe
         E::LandsOfChosenTypeBecomeBasicTypeUEOT(nodes::LandsOfChosenTypeBecomeBasicTypeUEOT {}) => {
             b.op(Op::Ext(Ext::Fish(FishOp::LandTypeBecomesBasic)));
         }
+        // "Change the text of target <spell or> permanent by replacing all
+        // instances of one color word with another or one basic land type
+        // with another <until end of turn>." (Mind Bend; Crystal Spray, CR
+        // 612.)
+        E::ChangeTextOfTarget(nodes::ChangeTextOfTarget { spells, until_end_of_turn }) => {
+            let perm = Filter::Type(types::PERMANENT);
+            let f = if *spells { Filter::Or(vec![Filter::Spell(Box::new(Filter::Any)), perm]) } else { perm };
+            let tgt = b.target(f, 1, 1);
+            b.op(Op::Ext(Ext::Fish(FishOp::ChangeText { tgt, until_eot: *until_end_of_turn })));
+        }
         // "Target artifact phases out." (Vision Charm; CR 702.26b: and what
         // is attached to it, 702.26e.)
         E::TargetArtifactPhasesOut(nodes::TargetArtifactPhasesOut {}) => {

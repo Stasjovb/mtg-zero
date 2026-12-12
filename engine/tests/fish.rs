@@ -43,6 +43,7 @@ fn the_fish_table_holds_the_list() {
     for n in [
         "Accumulated Knowledge",
         "Brainstorm",
+        "Crystal Spray",
         "Dance of the Skywise",
         "Dand\u{e2}n",
         "Diminishing Returns",
@@ -52,6 +53,7 @@ fn the_fish_table_holds_the_list() {
         "Izzet Boilerworks",
         "Lonely Sandbar",
         "Metamorphose",
+        "Mind Bend",
         "Mystic Retrieval",
         "Portent",
         "Predict",
@@ -898,4 +900,160 @@ fn the_fish_heuristic_attacks_only_while_winning_the_race() {
         let want = if attack { Choice::Card(d) } else { Choice::Pass };
         assert_eq!(heuristic_choice(&g), want, "{theirs} Dandan(s) against its one, its life {life}, hand {hand:?}");
     }
+}
+
+/// Cast `card` from P`p`'s hand at `target` (paying with the first sources) and answer its text change: the word
+/// Island (`LAND_TYPES` 5) reads Swamp (W U B R G: 2), not Island again. Returns the word question's options.
+fn bend_island_to_swamp(g: &mut Game, p: u8, card: &str, target: engine::CardIdx) -> Vec<Choice> {
+    let c = g.card(p, card, Zone::Hand);
+    g.choose(Choice::Cast(c));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    g.choose(g.tgt(target));
+    drive_paying(g, |g| g.kind() == Some(DecisionKind::ChooseMode) || g.stack().is_empty() && at_priority(g));
+    assert_eq!(g.kind(), Some(DecisionKind::ChooseMode), "the word, as it resolves: {:?}", g.options_desc());
+    let words = g.offered();
+    g.choose(Choice::Number(5));
+    assert_eq!(g.kind(), Some(DecisionKind::ChooseColor), "the new basic land type");
+    assert_eq!(g.offered(), vec![Choice::Number(0), Choice::Number(2), Choice::Number(3), Choice::Number(4)], "another than Island");
+    g.choose(Choice::Number(2));
+    g.drive_until(|g| g.stack().is_empty() && at_priority(g));
+    words
+}
+
+fn text_scenario() -> Scenario {
+    Scenario::new(CardDb::fish()).spec(|s| {
+        s.shared_zones = true;
+        s.auto_single = false;
+    })
+}
+
+/// Mind Bend (CR 612) on the other player's Dandan: its "Island"s read "Swamp" - "When you control no Swamps,
+/// sacrifice Dandan" - and its controller, with Islands only, sacrifices it. The word offered is the one its text
+/// has (or `PASS`: another word, no change).
+#[test]
+fn mind_bend_on_dandan_makes_it_need_swamps_and_it_is_sacrificed() {
+    let mut g = text_scenario()
+        .battlefield(0, &["Island", "Island"])
+        .hand(0, &["Mind Bend"])
+        .battlefield(1, &[DANDAN, "Island", "Island"])
+        .library(0, &["Island"; 6])
+        .at(Step::Main1, 0)
+        .start();
+    let d = g.card(1, DANDAN, Zone::Battlefield);
+    let words = bend_island_to_swamp(&mut g, 0, "Mind Bend", d);
+    assert_eq!(words, vec![Choice::Pass, Choice::Number(5)]);
+    assert_eq!(g.obj(d).zone, Zone::Graveyard, "its controller controls no Swamps");
+}
+
+/// Mind Bend on a basic Island: its type line's "Island" reads "Swamp" for as long as it is on the battlefield - a
+/// Swamp, {T}: Add {B} (CR 305.6) - and the other player's Dandan, its last Island gone, is sacrificed.
+#[test]
+fn mind_bend_on_an_island_makes_it_a_swamp_for_good() {
+    let db = CardDb::fish();
+    let mut g = text_scenario()
+        .battlefield(0, &["Island", "Island"])
+        .hand(0, &["Mind Bend"])
+        .battlefield(1, &[DANDAN, "Island"])
+        .library(0, &["Island"; 6])
+        .at(Step::Main1, 0)
+        .start();
+    let (island, swamp) = (db.subtype_id("Island").unwrap(), db.subtype_id("Swamp").unwrap());
+    let d = g.card(1, DANDAN, Zone::Battlefield);
+    let land = g.card(1, "Island", Zone::Battlefield);
+    let words = bend_island_to_swamp(&mut g, 0, "Mind Bend", land);
+    assert_eq!(words, vec![Choice::Pass, Choice::Number(5)]);
+    let check = |g: &Game| {
+        assert!(g.has_subtype(land, swamp) && !g.has_subtype(land, island), "a Swamp");
+        assert_eq!(db.def(g.activated_home_pub(land, engine::db::AbilitySlot::Activated(0))).name, "Swamp", "{{T}}: Add {{B}}");
+    };
+    check(&g);
+    assert_eq!(g.obj(d).zone, Zone::Graveyard, "Dandan: its controller controls no Islands");
+    g.drive_until(|g| g.turn().active == 1 && g.turn().step == Step::Main1);
+    check(&g);
+}
+
+/// Two Mind Bends: an Island of its own made a Swamp, then its own Dandan's text: "can't attack unless defending
+/// player controls a Swamp", "when you control no Swamps, sacrifice". It keeps it (a Swamp), and can't attack the
+/// other player, who controls Islands only (CR 508.1c).
+#[test]
+fn a_text_changed_dandan_reads_its_new_land_type() {
+    let mut g = text_scenario()
+        .battlefield(0, &[DANDAN, "Island", "Island", "Island"])
+        .hand(0, &["Mind Bend", "Mind Bend"])
+        .battlefield(1, &["Island", "Island"])
+        .library(0, &["Island"; 6])
+        .at(Step::Main1, 0)
+        .start();
+    let d = g.card(0, DANDAN, Zone::Battlefield);
+    let land = g.card(0, "Island", Zone::Battlefield);
+    bend_island_to_swamp(&mut g, 0, "Mind Bend", land);
+    bend_island_to_swamp(&mut g, 0, "Mind Bend", d);
+    assert_eq!(g.obj(d).zone, Zone::Battlefield, "it controls a Swamp");
+    g.drive_until(|g| g.kind() == Some(DecisionKind::DeclareAttackers) || g.turn().step == Step::End);
+    assert!(!(g.kind() == Some(DecisionKind::DeclareAttackers) && g.has_option(Choice::Card(d))), "no Swamp to attack into");
+}
+
+/// Crystal Spray: the text change lasts until end of turn - an Island a Swamp this turn, an Island again in the next -
+/// and its caster draws a card.
+#[test]
+fn crystal_spray_changes_a_text_until_end_of_turn_and_draws() {
+    let db = CardDb::fish();
+    let mut g = text_scenario()
+        .battlefield(0, &["Island"; 3])
+        .hand(0, &["Crystal Spray"])
+        .battlefield(1, &["Island", "Island"])
+        .library(0, &["Island"; 6])
+        .at(Step::Main1, 0)
+        .start();
+    let swamp = db.subtype_id("Swamp").unwrap();
+    let land = g.card(1, "Island", Zone::Battlefield);
+    bend_island_to_swamp(&mut g, 0, "Crystal Spray", land);
+    assert!(g.has_subtype(land, swamp), "a Swamp this turn");
+    assert_eq!(g.player(0).hand.len(), 1, "it drew a card");
+    g.drive_until(|g| g.turn().active == 1 && g.turn().step == Step::Main1);
+    assert!(!g.has_subtype(land, swamp), "an Island again");
+}
+
+/// Crystal Spray on a spell: no basic land type word a spell's text change would keep (a permanent spell's would not
+/// follow it onto the battlefield, CR 400.7; the list's one colour word changes nothing, docs/shortcuts.md): no
+/// question, and its caster draws.
+#[test]
+fn crystal_spray_on_a_spell_just_draws() {
+    let mut g = text_scenario()
+        .battlefield(0, &["Island", "Island"])
+        .hand(0, &[DANDAN])
+        .battlefield(1, &["Island"; 3])
+        .hand(1, &["Crystal Spray"])
+        .library(0, &["Island"; 6])
+        .at(Step::Main1, 0)
+        .start();
+    let d = g.card(0, DANDAN, Zone::Hand);
+    g.choose(Choice::Cast(d));
+    drive_paying(&mut g, |g| at_priority(g) && g.to_move() == Some(1));
+    let cs = g.card(1, "Crystal Spray", Zone::Hand);
+    g.choose(Choice::Cast(cs));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    g.choose(g.tgt(d));
+    drive_paying(&mut g, |g| g.kind() == Some(DecisionKind::ChooseMode) || g.stack().is_empty() && at_priority(g));
+    assert_ne!(g.kind(), Some(DecisionKind::ChooseMode), "no word to change");
+    assert_eq!(g.obj(d).zone, Zone::Battlefield, "Dandan resolves");
+    assert_eq!(g.player(1).hand.len(), 1, "it drew a card");
+}
+
+/// The heuristic's Mind Bend (Forgetful Fish): cast in its main phase while the opponent has a Dandan, at that Dandan.
+#[test]
+fn the_fish_heuristic_mind_bends_the_opponents_dandan() {
+    let mut g = text_scenario()
+        .battlefield(0, &[DANDAN, "Island", "Island"])
+        .hand(0, &["Mind Bend"])
+        .battlefield(1, &[DANDAN, "Island", "Island"])
+        .library(0, &["Island"; 6])
+        .at(Step::Main1, 0)
+        .start();
+    let mb = g.card(0, "Mind Bend", Zone::Hand);
+    assert_eq!(heuristic_choice(&g), Choice::Cast(mb));
+    g.choose(Choice::Cast(mb));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    let theirs = g.card(1, DANDAN, Zone::Battlefield);
+    assert_eq!(heuristic_choice(&g), g.tgt(theirs), "{:?}", g.options_desc());
 }

@@ -312,6 +312,11 @@ impl Game {
             self.types_of(c) & if creature { types::CREATURE | types::KINDRED } else { types::LAND } != 0
         };
         let mut printed = d.subtypes.contains(&s) || self.exc(c).is_some_and(|e| e.has_subtype(self.db, s)) && exc_fits(s);
+        // Layer 3: a text-changing effect's basic land type word in a basic land's type line (CR 612, 613.1c; Mind
+        // Bend, ENGINE.md 281): the word it reads now.
+        if !self.effects.is_empty() && d.supertypes & crate::db::supertypes::BASIC != 0 && self.text_changed(c) {
+            printed = d.subtypes.iter().any(|&t| self.text_subtype(c, t) == s);
+        }
         // Reconfigure (CR 702.151b, 205.3d): attached, it isn't a creature,
         // so it has no creature types either (ruling cff2c1c6). The cube's
         // one reconfigure card, Lion Sash (Equipment Cat), keeps Equipment.
@@ -540,6 +545,8 @@ impl Game {
                 Mod::Types { subtypes, replace, .. } if *replace || !subtypes.is_empty() => n.2 += 1,
                 Mod::AllCreatureTypes => n.2 += 1,
                 Mod::BecomeTypes { .. } => n.2 += 1,
+                // (A text change, CR 612: Mind Bend on an Island or a Dandan, ENGINE.md 281; no float of its own.)
+                Mod::TextSwap { .. } => n.2 += 1,
                 _ => {}
             }
         }

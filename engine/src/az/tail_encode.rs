@@ -1197,7 +1197,9 @@ fn kw_index(k: crate::db::Kw) -> usize {
 pub fn mod_index(m: &crate::db::Mod) -> usize {
     use crate::db::Mod as M;
     match m {
-        M::Types { .. } => 0,
+        // (A text change of a basic land type word shows as the type change it makes: no slot of its own in the
+        // frozen layout, docs/shortcuts.md; Mind Bend, ENGINE.md 281.)
+        M::Types { .. } | M::TextSwap { .. } => 0,
         M::Colors(_) => 1,
         M::Keywords(_) => 2,
         M::Protection(_) => 3,
@@ -1303,6 +1305,11 @@ fn write_effects(cx: &Cx, tail: &mut TailBuf) {
             M::BecomeTypes { types, subtypes: st } => {
                 type_mask(&mut s[ef::TYPES..], *types);
                 subtypes(g, s, st);
+            }
+            // (As the type change it makes: its word now reads `to`.)
+            M::TextSwap { to, .. } => {
+                s[ef::REPLACE] = 1.0;
+                subtypes(g, s, &[*to]);
             }
             M::Colors(m) => {
                 bits(&mut s[ef::COLORS..ef::COLORS + 6], *m as u64);

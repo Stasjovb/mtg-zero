@@ -66,6 +66,22 @@ pub enum FishOp {
     /// (CR 305.7: [`Game::land_type_set`]). `f.i`: 0 while the land type is
     /// asked, then 1 + its index.
     LandTypeBecomesBasic,
+    /// "Change the text of target <spell or> permanent by replacing all
+    /// instances of one color word with another or one basic land type with
+    /// another <until end of turn>." (Mind Bend; Crystal Spray, CR 612.) As
+    /// it resolves the controller chooses the word (`ChooseMode`, `NUMBER` +
+    /// its index in `eoe_w2::LAND_TYPES`, as Vision Charm's land type) among
+    /// the basic land type words of the target's text now
+    /// ([`Game::text_land_words`]: a basic land's type line, Dandan's
+    /// Islands), or `PASS`: any other word, which changes nothing - a colour
+    /// word too, as no card of the Fish list reads colour (docs/shortcuts.md);
+    /// then the new basic land type (`ChooseColor`, `NUMBER` + k, W U B R G,
+    /// not the word's own). The target gets `Mod::TextSwap` until end of turn
+    /// (`until_eot`) or for as long as it is on the battlefield. A spell's
+    /// text has no such word: a permanent spell's text change would not
+    /// follow it onto the battlefield (CR 400.7). `f.i`: 0 while the word is
+    /// asked, then 1 + its index.
+    ChangeText { tgt: u8, until_eot: bool },
 }
 
 /// Does a spell ability set lands' land types ([`FishOp::LandTypeBecomesBasic`],
@@ -73,6 +89,9 @@ pub enum FishOp {
 /// abilities for such lands (`CardDb::land_type_defs`).
 pub(crate) fn sets_land_types(ab: &crate::db::AbilityDef) -> bool {
     let has = |p: &[crate::program::Op]| p.iter().any(|op| matches!(op, crate::program::Op::Ext(crate::program::Ext::Fish(FishOp::LandTypeBecomesBasic))));
+    let has = |p: &[crate::program::Op]| {
+        has(p) || p.iter().any(|op| matches!(op, crate::program::Op::Ext(crate::program::Ext::Fish(FishOp::ChangeText { .. }))))
+    };
     has(&ab.program) || ab.modes.as_ref().is_some_and(|m| m.list.iter().any(|x| has(&x.program)))
 }
 
@@ -84,7 +103,7 @@ impl FishOp {
     /// Does the op read its triggered ability's event?
     pub fn uses_event(&self) -> bool {
         match self {
-            FishOp::ReturnControlledToHand { .. } | FishOp::ExileTop { .. } | FishOp::EachDrawsUpTo { .. } | FishOp::LandTypeBecomesBasic => false,
+            FishOp::ReturnControlledToHand { .. } | FishOp::ExileTop { .. } | FishOp::EachDrawsUpTo { .. } | FishOp::LandTypeBecomesBasic | FishOp::ChangeText { .. } => false,
             FishOp::LookTopOf { who, .. } | FishOp::NameMillDraw { who, .. } | FishOp::MayPutFromHand { who, .. } => {
                 *who == crate::program::Who::EventPlayer
             }
@@ -107,12 +126,126 @@ impl Game {
             return None;
         }
         let r = self.obj_ref(c);
-        self.effects.iter().rev().filter(|e| e.on == crate::layers::Affected::Obj(r)).find_map(|e| match &e.m {
+        let set = self.effects.iter().rev().filter(|e| e.on == crate::layers::Affected::Obj(r)).find_map(|e| match &e.m {
             crate::db::Mod::Types { subtypes, replace: true, .. } => {
                 subtypes.iter().find_map(|s| self.db.land_type_defs.iter().find(|x| x.0 == *s).map(|x| x.1))
             }
             _ => None,
+        });
+        if set.is_some() || !self.text_changed(c) {
+            return set;
+        }
+        // A basic land whose type line's land type a text change made
+        // another (layer 3, under the layer-4 effects above; CR 612, Mind
+        // Bend): that type's basic land (its mana ability, CR 305.6).
+        let d = self.db.def(self.objs[c.i()].def);
+        if d.supertypes & crate::db::supertypes::BASIC == 0 {
+            return None;
+        }
+        d.subtypes.iter().find_map(|&t| {
+            let u = self.text_subtype(c, t);
+            if u == t {
+                return None;
+            }
+            self.db.land_type_defs.iter().find(|x| x.0 == u).map(|x| x.1)
         })
+    }
+
+    /// Has `c` (on the battlefield) a text-changing effect ([`FishOp::ChangeText`]'s `Mod::TextSwap`)?
+    #[inline]
+    pub(crate) fn text_changed(&self, c: CardIdx) -> bool {
+        if self.effects.is_empty() || self.objs[c.i()].zone != Zone::Battlefield {
+            return false;
+        }
+        let r = self.obj_ref(c);
+        self.effects.iter().any(|e| e.on == crate::layers::Affected::Obj(r) && matches!(e.m, crate::db::Mod::TextSwap { .. }))
+    }
+
+    /// The basic land type word `s` of `c`'s text as the text changes on it
+    /// left it (`Mod::TextSwap`, layer 3, by timestamp: each reads the text
+    /// the earlier ones left, CR 613.7).
+    pub(crate) fn text_subtype(&self, c: CardIdx, s: u16) -> u16 {
+        if !self.text_changed(c) {
+            return s;
+        }
+        let r = self.obj_ref(c);
+        let mut v: Vec<&crate::layers::Effect> = self.effects.iter().filter(|e| e.on == crate::layers::Affected::Obj(r)).collect();
+        v.sort_by_key(|e| e.ts);
+        v.iter().fold(s, |s, e| match e.m {
+            crate::db::Mod::TextSwap { from, to } if from == s => to,
+            _ => s,
+        })
+    }
+
+    /// Filter `f` of `c`'s rules text (Dandan's "defending player controls an
+    /// Island", "you control no Islands") with its land type words as the
+    /// text changes on `c` left them (CR 612).
+    pub(crate) fn text_filter<'a>(&self, c: CardIdx, f: &'a Filter) -> std::borrow::Cow<'a, Filter> {
+        if !self.text_changed(c) {
+            return std::borrow::Cow::Borrowed(f);
+        }
+        fn remap(g: &Game, c: CardIdx, f: &Filter) -> Filter {
+            match f {
+                Filter::Subtype(s) => Filter::Subtype(g.text_subtype(c, *s)),
+                Filter::And(a, b) => Filter::And(Box::new(remap(g, c, a)), Box::new(remap(g, c, b))),
+                Filter::Or(v) => Filter::Or(v.iter().map(|x| remap(g, c, x)).collect()),
+                Filter::ControllerControlsNone(a) => Filter::ControllerControlsNone(Box::new(remap(g, c, a))),
+                other => other.clone(),
+            }
+        }
+        std::borrow::Cow::Owned(remap(self, c, f))
+    }
+
+    /// The basic land type words of permanent `c`'s text now ([`FishOp::ChangeText`]'s choice): a basic land's
+    /// type line's, its rules text's (Dandan's attack restriction and state trigger: "Island"), as the text changes
+    /// on it left them. None off the battlefield; not a landcycling keyword's (Remote Isle, Lonely Sandbar: it
+    /// works only from a hand, where the card is a new object, CR 400.7).
+    pub(crate) fn text_land_words(&self, c: CardIdx) -> Vec<u16> {
+        if self.objs[c.i()].zone != Zone::Battlefield {
+            return Vec::new();
+        }
+        fn walk(f: &Filter, out: &mut Vec<u16>) {
+            match f {
+                Filter::Subtype(s) => out.push(*s),
+                Filter::And(a, b) => {
+                    walk(a, out);
+                    walk(b, out);
+                }
+                Filter::Or(v) => v.iter().for_each(|x| walk(x, out)),
+                Filter::ControllerControlsNone(a) => walk(a, out),
+                _ => {}
+            }
+        }
+        let d = self.db.def(self.objs[c.i()].def);
+        let mut printed: Vec<u16> = Vec::new();
+        if d.supertypes & crate::db::supertypes::BASIC != 0 {
+            printed.extend(d.subtypes.iter().copied());
+        }
+        if let Some(f) = &d.lc.attack_unless {
+            walk(f, &mut printed);
+        }
+        for t in &d.triggers[..d.delayed_base as usize] {
+            if let (crate::db::EventKind::State, crate::db::TrigPred::Source(f)) = (t.event, &t.pred) {
+                walk(f, &mut printed);
+            }
+        }
+        let basic = |s: u16| self.db.land_type_defs.iter().any(|x| x.0 == s);
+        let mut out: Vec<u16> = printed.into_iter().filter(|&s| basic(s)).map(|s| self.text_subtype(c, s)).collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    /// Ask `p` for [`FishOp::ChangeText`]'s new basic land type (`ChooseColor`, `NUMBER` + k, W U B R G): another
+    /// than the word's (`LAND_TYPES[f.i - 1]`).
+    fn ask_other_basic_land_type(&mut self, f: &mut Frame, p: PlayerId) -> Flow {
+        let from = crate::eoe_w2::LAND_TYPES[f.i as usize - 1];
+        let opts = (0..5u16)
+            .filter(|&k| BASIC_TYPES[k as usize] != from)
+            .map(|k| Opt { action: act::NUMBER + k, choice: Choice::Number(k as u8) })
+            .collect();
+        self.ask(Task::Run(f.clone()), p, DecisionKind::ChooseColor, opts);
+        Flow::Suspend
     }
 
     /// Ask `p` for [`FishOp::LandTypeBecomesBasic`]'s basic land type
@@ -299,6 +432,56 @@ impl Game {
                                 opts.push(Opt { action: act::NUMBER + k as u16, choice: Choice::Number(k as u8) });
                             }
                         }
+                        opts.push(Opt { action: act::PASS, choice: Choice::Pass });
+                        self.ask(Task::Run(f.clone()), p, DecisionKind::ChooseMode, opts);
+                        Flow::Suspend
+                    }
+                }
+            }
+            FishOp::ChangeText { tgt, until_eot } => {
+                let p = f.controller;
+                let land_types = &crate::eoe_w2::LAND_TYPES;
+                let c = self.targets_of(f, *tgt).into_iter().find_map(|t| match t {
+                    crate::ids::Target::Obj(o) => Some(o.idx),
+                    _ => None,
+                });
+                let Some(c) = c else { return Flow::Next };
+                match self.answer.take() {
+                    Some(Choice::Number(k)) if f.i == 0 => {
+                        f.i = 1 + k as u32;
+                        self.note(|_| format!("P{p} chooses the word {}", land_types[k as usize]));
+                        self.ask_other_basic_land_type(f, p)
+                    }
+                    // (The word chosen: the new type's question again, as a world dealt while it is pending asks
+                    // it, ENGINE.md 281.)
+                    None if f.i > 0 => self.ask_other_basic_land_type(f, p),
+                    Some(Choice::Pass) => {
+                        self.note(|_| format!("P{p} changes a word its text doesn't have"));
+                        Flow::Next
+                    }
+                    Some(Choice::Number(k)) => {
+                        let Some(from) = self.db.subtype_id(land_types[f.i as usize - 1]) else { return Flow::Next };
+                        let (to, _) = self.db.land_type_defs[k as usize];
+                        self.note(|g| format!("{}'s text: {} reads {}", g.name(c), land_types[f.i as usize - 1], BASIC_TYPES[k as usize]));
+                        let r = self.obj_ref(c);
+                        let until = if *until_eot { crate::layers::Until::EndOfTurn } else { crate::layers::Until::Forever };
+                        self.add_effect(crate::layers::Affected::Obj(r), crate::db::Mod::TextSwap { from, to }, until, p);
+                        Flow::Next
+                    }
+                    Some(other) => unreachable!("text change answer {other:?}"),
+                    None => {
+                        let words = self.text_land_words(c);
+                        let opts: Vec<Opt> = land_types
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, n)| self.db.subtype_id(n).is_some_and(|s| words.contains(&s)))
+                            .map(|(k, _)| Opt { action: act::NUMBER + k as u16, choice: Choice::Number(k as u8) })
+                            .collect();
+                        if opts.is_empty() {
+                            self.note(|g| format!("{}'s text has no basic land type word", g.name(c)));
+                            return Flow::Next;
+                        }
+                        let mut opts = opts;
                         opts.push(Opt { action: act::PASS, choice: Choice::Pass });
                         self.ask(Task::Run(f.clone()), p, DecisionKind::ChooseMode, opts);
                         Flow::Suspend

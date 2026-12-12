@@ -580,7 +580,8 @@ fn may_attack(g: &Game, c: CardIdx, tapped: bool) -> Result<(), String> {
     if let Some(f) = &g.abilities(c).lc.attack_unless {
         let dp = opp(o.controller);
         let ctx = crate::cast::Ctx { controller: dp, source: None };
-        if !g.permanents_of(dp).any(|x| g.card_matches(f, x, &ctx)) {
+        let f = g.text_filter(c, f);
+        if !g.permanents_of(dp).any(|x| g.card_matches(&f, x, &ctx)) {
             return Err("can't attack unless defending player controls a permanent it names (508.1c)".into());
         }
     }

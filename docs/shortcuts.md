@@ -248,6 +248,17 @@ with them.
   fires as control changes; in the Fish games that make it control taken until end of turn ends in the cleanup step, so
   the two differ only when the creature's control changes earlier that turn (the other player's own Ray of Command on
   it). A slot of its own needs a token-layout change.
+* **Mind Bend's text change encoded as the type change it makes** (class B): the effects token's `Mod` one-hot has 21
+  slots (`tail_encode::ef::MODS`), all used; `Mod::TextSwap` shows as `Types` with the new basic land type (replace
+  set). In the Fish list that is what it does - an Island a Swamp, Dandan's "Island"s read "Swamp" - and no other
+  effect gives Dandan a land type, so the two are told apart by the type. `tests/v7_tails.rs`' one-index-a-variant check
+  makes this one exception. A slot of its own needs a token-layout change.
+* **Mind Bend and Crystal Spray change basic land type words only** (class C): the word offered is one of the target's
+  text's basic land types now (a basic land's type line, Dandan's "Island"s) or `PASS` for any other, which changes
+  nothing. The list's one colour word, Dance of the Skywise's "blue" (only as a spell, at Crystal Spray), is folded
+  into `PASS`: no card of the list reads colour. Remote Isle's and Lonely Sandbar's "Islandcycling" is not offered:
+  it works only from a hand, where the card is a new object (CR 400.7). Outside the list a colour word or another
+  card's land type word would need its own handling.
 * **More than 64 cards in the shared graveyard** (class B): a graveyard choice's list is the whole graveyard up to its
   64 slots, past them the offered cards only (`graveyard_list_of`); the intermediate `GRAVEYARD` ids of the shared
   graveyard run over both ranges (128 cards, `graveyard_action`).

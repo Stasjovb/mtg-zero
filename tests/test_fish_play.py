@@ -1,0 +1,364 @@
+"""The Fish play page (tools/fish_play): the per-seat views and logs never name a card the seat cannot know, games and
+spots replay from seed + moves, the uncertainty rule, the search driver, the store, the quiz and play API, the bot-game
+collector. A uniform stand-in evaluator plays the network: no checkpoint is needed."""
+import json
+import os
+import random
+import re
+import sys
+import time
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, 'tools', 'fish_play'))
+import mtgz.az  # noqa: E402,F401
+import core  # noqa: E402
+from store import CERTAINTIES, Store, q_range  # noqa: E402
+from zero.infer import UniformEvaluator  # noqa: E402
+
+CFG = {'game': 'mtg', 'c_puct': 1.0, 'chance_k': 0, 'margin_w': 0.0, 'redet': 1}
+
+
+def net():
+    return core.Net.from_evaluator(UniformEvaluator(), CFG, name='uniform')
+
+
+def random_tracker(seed, moves=10 ** 4):
+    tr = core.Tracker(seed)
+    rng = random.Random(seed)
+    while not tr.game.over and len(tr.actions) < moves:
+        tr.step(rng.choice(tr.game.legal()))
+    return tr
+
+
+def to_real_choice(seed, min_turn=2):
+    tr = core.Tracker(seed)
+    rng = random.Random(seed)
+    while not (core.is_real_choice(tr.state.get('decision')) and tr.state['turn'] >= min_turn):
+        tr.step(rng.choice(tr.game.legal()))
+    return tr
+
+
+# ------------------------------------------------------------------------------------------------ views and logs
+
+def test_actions_pack_round_trip():
+    acts = [0, 1, 2, 300, 65535, 7]
+    assert core.unpack_actions(core.pack_actions(acts)) == acts
+
+
+def test_a_game_replays_from_its_seed_and_moves():
+    tr = random_tracker(11, moves=400)
+    g = core.replay(tr.seed, tr.actions)
+    assert json.loads(g.export_state()) == tr.state
+
+
+@pytest.mark.parametrize('seed', range(8))
+def test_each_seat_log_names_only_cards_it_knows(seed):
+    tr = random_tracker(100 + seed)
+    assert tr.logs.mismatches == 0                     # every step's moves replayed onto the real hands
+    for v in (0, 1):
+        for line in tr.logs.lines[v]:
+            assert not line.endswith(('Library -> Hand', 'Hand -> Library', 'Library -> Library')), line
+            m = re.search(r'P(\d) draws (.+)$', line)
+            if m and int(m.group(1)) != v:
+                # the opponent's draws: "a card", or the engine's own count lines ("P1 draws 3")
+                assert m.group(2) == 'a card' or re.match(r'\d+$|from an empty library', m.group(2)), line
+            m = re.search(r'P(\d) puts (.+) from their hand into the library$', line)
+            if m and int(m.group(1)) != v:
+                assert m.group(2) == 'a card', line
+
+
+def test_the_seat_view_hides_the_opponents_hand_and_options():
+    tr = to_real_choice(5)
+    d = tr.state['decision']['player']
+    for v in (0, 1):
+        view = tr.view(v)
+        assert 'hand' in view['players'][v] and 'hand' not in view['players'][1 - v]
+        assert view['players'][1 - v]['hand_size'] == len(tr.state['players'][1 - v]['hand'])
+        assert ('options' in view['decision']) == (v == d)
+        for k in view['library_known']:
+            assert set(k) == {'pos', 'name'}
+        assert 'known' not in view and 'order' not in json.dumps(view)
+
+
+def test_hidden_moves_are_named_for_the_seat_that_drew():
+    tr = core.Tracker(3)
+    tr.step(tr.game.legal()[0])                         # play or draw: then both opening hands are dealt in one step
+    lines = [tr.logs.lines[v] for v in (0, 1)]
+    for v in (0, 1):
+        mine = [x for x in lines[v] if re.search(rf'P{v} draws (?!a card)', x)]
+        theirs = [x for x in lines[v] if f'P{1 - v} draws a card' in x]
+        assert len(mine) == len(theirs) == 7            # the opening hands: 7 each, own named, the other's not
+
+
+# ------------------------------------------------------------------------------------------------ uncertainty
+
+def dec(kind, texts):
+    return {'kind': kind, 'options': [{'a': i, 't': t} for i, t in enumerate(texts)]}
+
+
+def stats(n, q, p0=None, best=0):
+    k = len(n)
+    return {'acts': list(range(k)), 'n': list(n), 'n_puct': list(n), 'q': list(q), 'p0': p0 or [1.0 / k] * k,
+            'best': best, 'win': [0.5, 0.5]}
+
+
+def test_passing_and_floating_mana_are_one_choice():
+    d = dec('Priority', ['Pass priority', 'Activate mana abilities', 'Cast Brainstorm'])
+    assert core.is_real_choice(d)
+    gs = core.option_groups(d, stats([10, 30, 20], [0.5, 0.5, 0.6]))
+    assert [g['t'] for g in gs] == ['Pass priority', 'Cast Brainstorm']
+    assert gs[0]['acts'] == [0, 1] and gs[0]['n'] == 40 and gs[0]['q'] == 0.5
+    assert not core.is_real_choice(dec('Priority', ['Pass priority', 'Activate mana abilities', 'Tap Island for mana']))
+    assert not core.is_real_choice(dec('PayMana', ['Tap Island for mana', 'Tap Temple of Epiphany for mana']))
+    assert not core.is_real_choice(dec('Target', ['Target P1', 'Target P1']))
+
+
+def test_the_spot_rule():
+    d = dec('Target', ['Target P1', 'Target P2', 'Target Dandan'])
+    torn = core.uncertainty(d, stats([40, 35, 25], [0.5, 0.49, 0.3]))
+    assert torn['top_share'] == 0.4 and core.is_uncertain(torn)
+    close = core.uncertainty(d, stats([60, 40, 0], [0.5, 0.49, 0.3]))
+    assert close['top_share'] == 0.6 and abs(close['q12'] - 0.01) < 1e-9 and core.is_uncertain(close)
+    far = core.uncertainty(d, stats([60, 40, 0], [0.55, 0.45, 0.3]))
+    assert not core.is_uncertain(far)
+    sure = core.uncertainty(d, stats([90, 5, 5], [0.5, 0.5, 0.5]))
+    assert sure['second_share'] == 0.05 and not core.is_uncertain(sure)
+    one = core.uncertainty(dec('Target', ['Target P1', 'Target P1']), stats([5, 5], [0.5, 0.5]))
+    assert one['choices'] == 1 and not core.is_uncertain(one)
+
+
+def test_q_range():
+    assert q_range([{'q': 0.4}, {'q': None}, {'q': 0.47}]) == pytest.approx(0.07)
+    assert q_range([{'q': 0.4}]) == 0.0
+
+
+# ------------------------------------------------------------------------------------------------ search
+
+def test_the_search_driver_searches_every_job_on_a_clone():
+    tr = to_real_choice(7)
+    before = tr.game.export_state()
+    n = net()
+    legal = [int(x) for x in tr.game.legal()]
+    jobs = n.search([{'game': tr.game, 'sims': 24, 'root_min': 2}, {'game': tr.game, 'sims': 8, 'root_min': 0}])
+    assert tr.game.export_state() == before
+    for job, sims in zip(jobs, (24, 8)):
+        st = job['stats']
+        assert sorted(st['acts']) == sorted(legal) and st['best'] in legal
+        assert sum(st['n']) <= sims and sum(st['n_puct']) <= sum(st['n'])
+        assert len(st['q']) == len(st['acts']) == len(st['p0'])
+    assert jobs[0]['stats']['root_min'] == 2 and min(jobs[0]['stats']['n']) >= 2
+
+
+# ------------------------------------------------------------------------------------------------ store
+
+def spot_from(tr, source='bot-game', game_id=None, n=None):
+    from play import make_spot
+    n = n or net()
+    st = n.search([{'game': tr.game, 'sims': 16, 'root_min': 1}])[0]['stats']
+    return make_spot(tr, tr.game.to_move, st, source, game_id, n.name, 'test', 16, played=st['best'])
+
+
+def test_store_spots_answers_and_export(tmp_path):
+    s = Store(str(tmp_path / 'f.db'))
+    tr = to_real_choice(9)
+    sp = spot_from(tr)
+    assert s.add_spot(sp) and not s.add_spot(sp)              # the same position once
+    got = s.next_spot('ann')
+    assert got['id'] == sp['id'] and got['view']['me'] == sp['seat']
+    g = got['groups'][0]
+    s.add_answer({'spot_id': sp['id'], 'user': 'ann', 'action': g['acts'][0], 'action_text': g['t'],
+                  'action_group': g['acts'], 'certainty': 70, 'net_action': sp['net_action'],
+                  'net_text': sp['net_text'], 'ckpt': sp['ckpt'], 'engine': 'test', 'agrees': True})
+    assert s.next_spot('ann') is None and s.next_spot('bob')['id'] == sp['id']
+    assert s.tally(sp['id']) == {g['t']: {'n': 1, 'certainty': 70}}
+    rows = s.export('answers')
+    assert len(rows) == 1 and rows[0]['user'] == 'ann' and rows[0]['certainty'] == 70
+    rep = rows[0]['spot']
+    g2 = core.replay(rep['seed'], core.unpack_actions(rep['actions']), rep['spec'])
+    assert [int(o['a']) for o in json.loads(g2.export_state())['decision']['options']] == \
+        [o['a'] for o in rep['options']]
+    assert s.counts('ann')['mine'] == {'answers': 1, 'agree': 1}
+
+
+def test_the_served_checkpoints_spots_come_first(tmp_path):
+    s = Store(str(tmp_path / 'f.db'))
+    a = spot_from(to_real_choice(9))
+    b = dict(spot_from(to_real_choice(21)), ckpt='newer', id='b' * 16)
+    s.add_spot(a)
+    s.add_spot(b)
+    assert s.next_spot('ann', prefer_ckpt='newer')['id'] == b['id']
+    assert s.next_spot('ann', prefer_ckpt=a['ckpt'])['id'] == a['id']
+
+
+def test_spots_of_a_game_in_play_stay_out_of_the_quiz(tmp_path):
+    s = Store(str(tmp_path / 'f.db'))
+    tr = to_real_choice(13)
+    s.save_game({'id': 'g1', 'kind': 'human', 'seed': tr.seed, 'spec': tr.spec, 'actions': '', 'over': False})
+    s.add_spot(spot_from(tr, 'human-game', 'g1'))
+    assert s.next_spot('ann') is None                          # its bot hand would show
+    assert s.next_spot('ann', stale_after=-1) is not None      # an abandoned game's spots come back
+    s.save_game({'id': 'g1', 'kind': 'human', 'seed': tr.seed, 'spec': tr.spec, 'actions': '', 'over': True})
+    assert s.next_spot('ann') is not None
+
+
+def test_rebuild_and_import(tmp_path):
+    from collect import import_spots, rebuild
+    a = Store(str(tmp_path / 'a.db'))
+    sp = spot_from(to_real_choice(17))
+    a.add_spot(sp)
+    _, view = rebuild(a.spot(sp['id']))
+    assert view['decision']['options'] == sp['view']['decision']['options']
+    bad = dict(a.spot(sp['id']))
+    bad['options'] = bad['options'][:-1]
+    with pytest.raises(ValueError):
+        rebuild(bad)
+    a.close()
+    b = Store(str(tmp_path / 'b.db'))
+    r = import_spots(str(tmp_path / 'a.db'), b, {'top_share': 1.01})       # every spot passes
+    assert r == {'seen': 1, 'kept': 1, 'new': 1, 'failed': 0} and b.spot(sp['id']) is not None
+
+
+def test_collect_plays_and_stores_bot_games(tmp_path):
+    from collect import collect
+    s = Store(str(tmp_path / 'c.db'))
+    r = collect(net(), s, games=1, sims=8, seed=3, concurrency=1, engine='test')
+    assert r['games'] == 1 and r['new'] == r['spots'] > 0     # a uniform network is unsure everywhere
+    g = s.games('bot')[0]
+    assert g['over'] and g['n_actions'] > 0
+    sp = s.export('spots')[0]
+    assert sp['source'] == 'bot-game' and sp['game_id'] == g['id']
+
+
+# ------------------------------------------------------------------------------------------------ the API
+
+@pytest.fixture
+def client(tmp_path):
+    from server import Ctx, create_app
+    ctx = Ctx(net(), Store(str(tmp_path / 's.db')), 'test', default_sims=8, cards={'Island': {'text': ''}})
+    app = create_app(ctx)
+    app.testing = True
+    return app.test_client(), ctx
+
+
+def wait_turn(c, gid, limit=60.0):
+    t0 = time.time()
+    while True:
+        v = c.get(f'/api/game/{gid}').get_json()
+        if v['over'] or (v['your_turn'] and not v['thinking']):
+            return v
+        assert time.time() - t0 < limit, 'the bot did not hand the game back'
+        time.sleep(0.05)
+
+
+def test_play_api(client):
+    c, ctx = client
+    v = c.post('/api/game/new', json={'seat': 1, 'sims': 8, 'user': ' ann ',
+                                      'settings': {'auto_pass': True, 'auto_mana': True}}).get_json()
+    gid = v['id']
+    assert v['me'] == 1 and v['user'] == 'ann'
+    rng = random.Random(0)
+    for _ in range(25):
+        v = wait_turn(c, gid)
+        if v['over']:
+            break
+        assert 'hand' not in v['players'][0] and 'options' in v['decision']
+        opts = v['decision']['options']
+        if _ == 2:
+            h = c.post(f'/api/game/{gid}/hint', json={'sims': 8}).get_json()
+            assert {g['a'] for g in h['groups']} <= {o['a'] for o in opts}
+        r = c.post(f'/api/game/{gid}/move', json={'a': rng.choice(opts)['a']})
+        assert r.status_code == 200, r.get_json()
+    v = wait_turn(c, gid)
+    if not v['over']:
+        assert c.post(f'/api/game/{gid}/move', json={'a': 9999}).status_code == 409
+    row = ctx.store.game(gid)
+    assert row['user'] == 'ann' and row['n_actions'] == v['n_actions']
+    # a restart: the game comes back from the database, replayed
+    ctx.games.clear()
+    assert c.get(f'/api/game/{gid}').get_json()['n_actions'] == v['n_actions']
+    assert c.get('/api/game/nope').status_code == 404
+    assert c.get('/api/games?user=ann').get_json()[0]['id'] == gid
+
+
+def test_quiz_api(client):
+    c, ctx = client
+    sp = spot_from(to_real_choice(21), n=ctx.net)
+    ctx.store.add_spot(sp)
+    r = c.get('/api/quiz/next?user=ann').get_json()
+    q = r['spot']
+    assert q['id'] == sp['id'] and r['counts']['spots'] == 1
+    assert 'stats' not in q and 'groups' not in q and 'net_action' not in json.dumps(q)       # no hint
+    labels = [ch['t'] for ch in q['choices']]
+    assert len(labels) == len(set(labels)) == sp['choices']
+    a = q['choices'][-1]['a']
+    assert c.post('/api/quiz/answer', json={'spot_id': sp['id'], 'user': 'ann', 'a': a, 'certainty': 55}).status_code == 400
+    assert c.post('/api/quiz/answer', json={'spot_id': sp['id'], 'user': 'ann', 'a': -5, 'certainty': 70}).status_code == 400
+    assert c.post('/api/quiz/answer', json={'spot_id': 'x', 'user': 'ann', 'a': a, 'certainty': 70}).status_code == 404
+    rv = c.post('/api/quiz/answer', json={'spot_id': sp['id'], 'user': 'ann', 'a': a, 'certainty': CERTAINTIES[-1],
+                                          'comment': 'why not'}).get_json()
+    assert rv['yours'] == q['choices'][-1]['t'] and rv['network'] in labels and len(rv['groups']) == sp['choices']
+    assert rv['answers'] == {rv['yours']: {'n': 1, 'certainty': 100}}
+    assert c.get('/api/quiz/next?user=ann').get_json()['spot'] is None
+    hist = c.get('/api/quiz/history?user=ann').get_json()
+    assert len(hist) == 1 and hist[0]['comment'] == 'why not'
+    lines = c.get('/api/export/answers.jsonl').get_data(as_text=True).strip().split('\n')
+    row = json.loads(lines[0])
+    assert row['spot']['seed'] == sp['seed'] and row['spot']['actions'] == sp['actions'] and row['certainty'] == 100
+    assert c.get('/api/export/nothing.jsonl').status_code == 404
+
+
+def test_the_token_guards_the_api(client):
+    c, ctx = client
+    ctx.token = 's3cret'
+    assert c.get('/api/status').status_code == 401
+    assert c.get('/api/status', headers={'X-Fish-Token': 's3cret'}).status_code == 200
+    assert c.get('/api/status?token=s3cret').status_code == 200
+    assert c.get('/').status_code == 200                       # the page itself (it asks for the token)
+
+
+def test_admin_actions_only_on_an_unhosted_server(client):
+    c, ctx = client
+    assert c.get('/api/status').get_json()['allow_collect'] is True
+    ctx.admin = False
+    assert c.get('/api/status').get_json()['allow_collect'] is False
+    assert c.post('/api/collect', json={'games': 1}).status_code == 403
+    assert c.post('/api/admin/reload', json={}).status_code == 403
+
+
+def test_a_game_of_another_engine_is_not_resumed(client):
+    c, ctx = client
+    gid = c.post('/api/game/new', json={'seat': 0, 'sims': 8}).get_json()['id']
+    wait_turn(c, gid)
+    assert c.get('/api/games').get_json()[0]['resumable'] is True
+    ctx.games.clear()
+    ctx.engine = 'another'
+    r = c.get(f'/api/game/{gid}')
+    assert r.status_code == 410 and 'engine' in r.get_json()['error']
+    assert c.get('/api/games').get_json()[0]['resumable'] is False
+
+
+def test_the_runs_checkpoint(tmp_path):
+    from server import pick_checkpoint
+    md = tmp_path / 'models'
+    md.mkdir()
+    for i, age in ((3, 600), (4, 300), (5, 5)):           # iter 5 is still being written
+        f = md / f'iter_{i:04d}.pt'
+        f.write_bytes(b'x')
+        t = time.time() - age
+        os.utime(f, (t, t))
+    (md / 'best.pt').write_bytes(b'x')
+    assert pick_checkpoint(str(tmp_path)).endswith('iter_0004.pt')
+    assert pick_checkpoint(str(tmp_path), 'best').endswith('best.pt')
+    with pytest.raises(ValueError):
+        pick_checkpoint(str(tmp_path), 'worst')
+
+
+def test_quiz_only_server(client):
+    c, ctx = client
+    ctx.allow_play = False
+    assert c.post('/api/game/new', json={}).status_code == 403
+    st = c.get('/api/status').get_json()
+    assert st['allow_play'] is False and st['ckpt'] == 'uniform'

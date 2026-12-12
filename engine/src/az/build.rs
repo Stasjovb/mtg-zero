@@ -1252,6 +1252,7 @@ impl Describer<'_> {
             Mod::MustAttackPlayer => m.insert("must_attack_player".into(), json!(true)),
             Mod::Goad => m.insert("goad".into(), json!(true)),
             Mod::LoseAllAbilities => m.insert("lose_all_abilities".into(), json!(true)),
+            Mod::TextSwap { from, to } => m.insert("text_swap".into(), json!(subtype_names(db, &[*from, *to]))),
             other => return unsupported(format!("the effect {other:?}")),
         };
         Ok(Value::Object(m))
@@ -1630,9 +1631,9 @@ impl Builder<'_> {
 
     fn effect(&mut self, v: &Value) -> Result<(Effect, Option<u64>), String> {
         let o = obj(v, "an effect")?;
-        const MODS: [&str; 15] = [
+        const MODS: [&str; 16] = [
             "pt", "set_pt", "keywords", "types", "become_types", "colors", "cant_block", "cant_be_blocked", "must_attack", "exile_if_dies",
-            "exile_if_leaves", "must_attack_player", "goad", "lose_all_abilities", "on",
+            "exile_if_leaves", "must_attack_player", "goad", "lose_all_abilities", "text_swap", "on",
         ];
         let mut allowed: Vec<&str> = MODS.to_vec();
         allowed.extend(["until", "controller", "ts"]);
@@ -1651,9 +1652,9 @@ impl Builder<'_> {
             let a = o[k].as_array().filter(|a| a.len() == 2).ok_or_else(|| format!("build: effect.{k} must be [power, toughness]"))?;
             Ok((a[0].as_i64().ok_or("build: P/T are integers")?, a[1].as_i64().ok_or("build: P/T are integers")?))
         };
-        let present: Vec<&str> = MODS[..14].iter().copied().filter(|k| o.contains_key(*k)).collect();
+        let present: Vec<&str> = MODS[..15].iter().copied().filter(|k| o.contains_key(*k)).collect();
         if present.len() != 1 {
-            return Err(format!("build: an effect needs exactly one modification ({}), not {present:?}", MODS[..14].join(", ")));
+            return Err(format!("build: an effect needs exactly one modification ({}), not {present:?}", MODS[..15].join(", ")));
         }
         let db = self.db;
         let m = match present[0] {
@@ -1675,6 +1676,10 @@ impl Builder<'_> {
                     replace: boolean(t, "replace")?,
                 }
             }
+            "text_swap" => match subtypes_of(db, &o["text_swap"])?[..] {
+                [from, to] => Mod::TextSwap { from, to },
+                _ => return Err("build: effect.text_swap is [from, to]".into()),
+            },
             "become_types" => {
                 let t = obj(&o["become_types"], "effect.become_types")?;
                 keys(t, &["types", "subtypes"], "effect.become_types")?;
