@@ -23,6 +23,7 @@ const S = {
   token: localStorage.getItem('fishToken') || '',
   tab: 'play', status: null, cards: {}, gid: localStorage.getItem('fishGame') || null, view: null, poll: null,
   hint: null, spot: null, pick: null, cert: null, skipped: [], reveal: null,
+  open: {}, userOpen: {}, amap: null, qmap: null,
 };
 {
   const t = new URLSearchParams(location.search).get('token');
@@ -43,77 +44,236 @@ const user = () => S.user || 'anonymous';
 const pct = x => x == null ? '–' : `${Math.round(x * 100)}%`;
 
 // ------------------------------------------------------------------------------------------------ text
+const IRREG = {passes: 'pass', does: 'do', has: 'have', is: 'are', mulligans: 'mulligan', loses: 'lose', chooses: 'choose'};
 function fixText(s, names) {
   return String(s)
     .replace(/ \(Activated\(\d+\)\)/g, '')
     .replace(/#\d+/g, '')
     .replace(/\bP([01])\b/g, (m, d) => names[+d])
     .replace(/ -> /g, ' → ')
-    .replace(/winner Some\((\d)\)/, (m, d) => `${names[+d]} wins`);
+    .replace(/winner Some\((\d)\)/, (m, d) => `${names[+d]} wins`)
+    // "You draws" -> "You draw"
+    .replace(/\b(You|Network \(you\)) ([a-z]+s)\b/g, (m, w, v) => `${w} ${IRREG[v] || v.replace(/s$/, '')}`);
 }
+const OPT_WORDS = {'Activate mana abilities': 'Float mana (tap lands now)', 'Done activating mana abilities': 'Done floating mana'};
 function optText(t, names) {
   // option words name players as P1 / P2 (1-based) in targets: "Target P1"
-  return fixText(String(t).replace(/\bP([12])\b/g, (m, d) => `P${+d - 1}`), names);
+  return fixText(OPT_WORDS[t] || String(t).replace(/\bP([12])\b/g, (m, d) => `P${+d - 1}`), names);
 }
 function kindOf(name) {
   return /Dand/.test(name) ? 'fish' : /Island|Isle|Sandbar|Depths|Boilerworks|Temple|Sanctuary|Lagoon/.test(name) ? 'land' : '';
 }
 
 // ------------------------------------------------------------------------------------------------ the board
-function chip(name, cls, extra, attrs) {
-  return `<button type="button" class="chip ${cls || ''}" data-card="${esc(name)}" ${attrs || ''}>${esc(name)}${extra || ''}</button>`;
+// An MTGO-style table: each seat's hand at its edge, then its lands, then its creatures; the shared library,
+// graveyard, exile and the stack between. Cards are pictures (/card_img; a text card when there is none). A card,
+// land or player the current decision can act on glows: click it (a menu when it has more than one move, and always
+// on touch screens). Hover a card for a large view; tap one on a phone.
+const HOVER = matchMedia('(hover: hover) and (pointer: fine)').matches;
+const PHASES = [['untap', 'Untap'], ['upkeep', 'Upkeep'], ['draw', 'Draw'], ['main1', 'Main'], ['begin_combat', 'Combat'],
+  ['declare_attackers', 'Attack'], ['declare_blockers', 'Block'], ['combat_damage', 'Damage'], ['end_combat', 'End combat'],
+  ['main2', 'Main 2'], ['end', 'End'], ['cleanup', 'Cleanup']];
+const isLand = c => (c.types || []).includes('land') || /Land/.test((S.cards[c.name] || {}).type || '');
+const imgUrl = (name, size) => `/card_img/${size || 'small'}/${encodeURIComponent(name)}`;
+const costText = c => String(c || '').replace(/\{(\w)\}/g, '$1');
+
+function colorClass(name) {
+  const c = S.cards[name];
+  if (!c) return 'cl';
+  if (/Land/.test(c.type)) return 'land';
+  const cs = c.colors || [];
+  return cs.length > 1 ? 'gold' : cs[0] === 'U' ? 'blue' : cs[0] === 'R' ? 'red' : 'cl';
 }
-function perm(c, me) {
-  const isLand = (c.types || []).includes('land');
-  let extra = '';
-  if (c.pt) extra += `<span class="pt">${esc(c.pt[0])}/${esc(c.pt[1])}</span>`;
-  const tags = [];
-  if (c.sick) tags.push('sick');
-  if (c.attacking) tags.push('attacking');
-  if (c.blocking != null) tags.push('blocking');
-  if (c.damage) tags.push(`${c.damage} dmg`);
-  if (c.controller !== c.owner) tags.push(c.owner === me ? 'yours, stolen' : 'stolen');
-  for (const k of c.kw || []) tags.push(k);
-  if (tags.length) extra += `<span class="tg">${esc(tags.join(', '))}</span>`;
-  return chip(c.name, (isLand ? 'land' : kindOf(c.name)) + (c.tapped ? ' tap' : ''), extra, `data-id="${esc(c.id)}"`);
+function faceHtml(name) {
+  const c = S.cards[name];
+  if (c && c.img) return `<img src="${imgUrl(name)}" alt="" draggable="false">`;
+  return `<span class="tface ${colorClass(name)}"><span class="tn"><b>${esc(name)}</b><i>${esc(costText(c && c.cost))}</i></span>
+    <span class="tt">${esc(c ? c.type : '')}</span><span class="tx">${esc(c ? c.text : '')}</span>${c && c.pt ? `<span class="tp">${esc(c.pt)}</span>` : ''}</span>`;
 }
-function seatHtml(v, p, names, active) {
-  const pl = v.players[p], me = p === v.me;
-  const lands = pl.battlefield.filter(c => (c.types || []).includes('land'));
-  const other = pl.battlefield.filter(c => !(c.types || []).includes('land'));
-  let hand;
-  if (me) {
-    hand = pl.hand.map(c => chip(c.name, kindOf(c.name), '', `data-id="${esc(c.id)}"`)).join('') || '<span class="none">empty</span>';
-    if ((pl.known_to_opponent || []).length) hand += `<span class="none">opponent knows: ${esc(pl.known_to_opponent.join(', '))}</span>`;
-  } else {
-    const known = pl.hand_known || [];
-    hand = known.map(n => chip(n, kindOf(n), '<span class="tg">known</span>')).join('') +
-      Array.from({length: Math.max(0, pl.hand_size - known.length)}, () => '<span class="chip back">?</span>').join('') ||
-      '<span class="none">empty</span>';
+function cardHtml(o) {
+  // o: {name, id, cls, pt, ptmod, badges, known, label}
+  const badges = (o.badges || []).map(b => `<i class="b-${esc(b.split(' ')[0])}">${esc(b)}</i>`).join('');
+  return `<span class="card ${o.cls || ''}" data-name="${esc(o.name)}"${o.id != null ? ` data-id="${esc(o.id)}"` : ''} tabindex="0" role="button"
+    aria-label="${esc(o.label || o.name)}">${faceHtml(o.name)}${o.pt ? `<span class="ptb${o.ptmod ? ' mod' : ''}">${esc(o.pt)}</span>` : ''}${badges ? `<span class="bdg">${badges}</span>` : ''}${o.known ? '<span class="seen" title="The opponent knows this card">seen</span>' : ''}<span class="mark"></span></span>`;
+}
+function permHtml(c, me) {
+  const badges = [];
+  const land = isLand(c);
+  if (c.sick && !land) badges.push('sick');
+  if (c.attacking) badges.push('attacking');
+  if (c.blocking != null) badges.push('blocking');
+  if (c.damage) badges.push(`${c.damage} damage`);
+  if (c.controller !== c.owner) badges.push(c.owner === me ? 'yours' : 'stolen');
+  for (const k of c.kw || []) badges.push(k);
+  if (c.counters) for (const [k, n] of Array.isArray(c.counters) ? c.counters.map((x, i) => [x, '']) : Object.entries(c.counters)) badges.push(`${n} ${k}`.trim());
+  if (c.token) badges.push('token');
+  const base = S.cards[c.name], pt = c.pt ? `${c.pt[0]}/${c.pt[1]}` : null;
+  const label = `${c.name}${c.tapped ? ', tapped' : ''}${pt ? ', ' + pt : ''}${badges.length ? ', ' + badges.join(', ') : ''}`;
+  return `<span class="slot${c.tapped ? ' tapped' : ''}${c.attacking ? ' attacking' : ''}">${cardHtml({name: c.name, id: c.id, pt,
+    ptmod: base && base.pt && pt && base.pt !== pt, badges, label})}</span>`;
+}
+function landsHtml(lands, me) {
+  // identical lands (name, tapped, owner, controller) overlap in one pile, as on MTGO
+  const groups = [];
+  for (const c of lands) {
+    const k = [c.name, !!c.tapped, c.owner, c.controller].join('|');
+    const g = groups.find(x => x.k === k);
+    if (g) g.cs.push(c); else groups.push({k, cs: [c]});
   }
-  return `<div class="seat${active ? ' act' : ''}">
-    <div class="who"><b style="color:var(--${me ? 'me' : 'opp'})">${esc(names[p])}</b><span class="life">${esc(pl.life)}</span><span class="tag">life</span>
-      <span class="tag">Player ${p + 1}${v.active === p ? ' · their turn' : ''}${pl.mulligans ? ` · ${pl.mulligans} mulligan${pl.mulligans > 1 ? 's' : ''}` : ''}${pl.pool ? ` · pool ${esc(pl.pool)}` : ''}</span></div>
-    <div class="row"><span class="lbl">Hand (${pl.hand_size})</span>${hand}</div>
-    <div class="row"><span class="lbl">Creatures</span>${other.map(c => perm(c, v.me)).join('') || '<span class="none">none</span>'}</div>
-    <div class="row"><span class="lbl">Lands</span>${lands.map(c => perm(c, v.me)).join('') || '<span class="none">none</span>'}</div>
-  </div>`;
+  return groups.map(g => `<span class="lgroup${g.cs.length > 1 ? ' many' : ''}">${g.cs.map(c => permHtml(c, me)).join('')}${g.cs.length > 1 ? `<span class="cnt">×${g.cs.length}</span>` : ''}</span>`).join('');
 }
-function boardHtml(v, names) {
-  const opp = 1 - v.me, dp = v.decision ? v.decision.player : null;
-  const gy = v.graveyard.slice().reverse();
+function avatarHtml(v, p, names, thinking) {
+  const pl = v.players[p], me = p === v.me;
+  const extra = [];
+  if (pl.pool) extra.push(`pool ${esc(costText(pl.pool))}`);
+  if (pl.mulligans) extra.push(`${pl.mulligans} mulligan${pl.mulligans > 1 ? 's' : ''}`);
+  return `<div class="avatar ${me ? 'me' : 'opp'}${v.active === p ? ' active' : ''}" data-player="${p}" tabindex="-1" aria-label="${esc(names[p])}, ${esc(pl.life)} life">
+    <span class="nm">${esc(names[p])}${thinking ? ' <span class="dot" title="thinking"></span>' : ''}</span>
+    <span class="lf">${esc(pl.life)}</span>
+    <span class="sm">hand ${pl.hand_size}${v.active === p ? (me ? ' · your turn' : ' · their turn') : ''}${extra.length ? ' · ' + extra.join(' · ') : ''}</span>
+    <span class="mark"></span></div>`;
+}
+function handHtml(v, p) {
+  const pl = v.players[p];
+  if (p === v.me) {
+    return pl.hand.map(c => cardHtml({name: c.name, id: c.id, known: c.known, label: c.name + (c.known ? ', the opponent knows it' : '')})).join('') ||
+      '<span class="none">no cards in hand</span>';
+  }
+  const known = pl.hand_known || [];
+  return known.map(n => cardHtml({name: n, cls: 'small', badges: ['known'], label: `${n}, known card in their hand`})).join('') +
+    Array.from({length: Math.max(0, pl.hand_size - known.length)}, () => '<span class="card back small" aria-label="a card"></span>').join('');
+}
+function bfHtml(v, p) {
+  const bf = v.players[p].battlefield;
+  const lands = bf.filter(isLand), other = bf.filter(c => !isLand(c));
+  const cre = `<div class="bfrow creatures">${other.map(c => permHtml(c, v.me)).join('')}</div>`;
+  const lan = `<div class="bfrow lands">${landsHtml(lands, v.me)}</div>`;
+  return `<div class="bf ${p === v.me ? 'me' : 'opp'}">${p === v.me ? cre + lan : lan + cre}</div>`;
+}
+function pileHtml(cards, zone, title, open) {
+  const top = cards[cards.length - 1];
+  return `<button type="button" class="pile zone-${zone}${open ? ' open' : ''}" data-zone="${zone}" aria-expanded="${!!open}" title="${esc(title)}">
+    ${top ? `<span class="card small">${faceHtml(top.name)}</span>` : '<span class="card small empty"></span>'}
+    <span class="pl">${esc(title)} <b>${cards.length}</b></span></button>`;
+}
+function middleHtml(v, names) {
   const known = (v.library_known || []).slice().sort((a, b) => a.pos - b.pos)
-    .map(k => `${k.pos === 0 ? 'top' : '#' + (k.pos + 1)}: ${esc(k.name)}`).join('<br>');
-  const stack = v.stack.slice().reverse().map(x => chip(x.name, '', `<span class="pt">${esc(names[x.controller])}${x.spell ? '' : ' ability'}${x.targets.length ? ' → ' + esc(x.targets.map(t => fixText(t, names)).join(', ')) : ''}</span>`)).join('');
-  return `${seatHtml(v, opp, names, dp === opp)}
-    <div class="middle">
-      <div><div class="pile" title="Shared library">${esc(v.library)}</div>${known ? `<div class="known">you know<br>${known}</div>` : '<p class="note" style="text-align:center">library</p>'}</div>
-      <div class="zone"><h3>Shared graveyard (${v.graveyard.length})</h3><div class="row">${gy.map(c => chip(c.name, kindOf(c.name))).join('') || '<span class="none">empty</span>'}</div>
-        ${v.exile.length ? `<h3 style="margin-top:8px">Exile (${v.exile.length})</h3><div class="row">${v.exile.map(c => chip(c.name, kindOf(c.name))).join('')}</div>` : ''}</div>
-      <div class="zone stackzone"><h3>Stack</h3><div class="row">${stack || '<span class="none">empty</span>'}</div></div>
-    </div>
-    ${seatHtml(v, v.me, names, dp === v.me)}`;
+    .map(k => `<li>${k.pos === 0 ? 'top' : '#' + (k.pos + 1)}: ${esc(k.name)}</li>`).join('');
+  const stack = v.stack.slice().reverse().map((x, i) => `<div class="sitem${i === 0 ? ' top' : ''}">
+      ${cardHtml({name: x.name, id: x.id, cls: 'small', badges: x.spell ? [] : [x.ability === 'trigger' ? 'trigger' : 'ability'],
+        label: `${x.name}, ${names[x.controller]}'s ${x.spell ? 'spell' : 'ability'}`})}
+      <span class="sc"><b class="${x.controller === v.me ? 'me' : 'opp'}">${esc(names[x.controller])}</b>${x.targets.length ? ' → ' + esc(x.targets.map(t => fixText(t, names)).join(', ')) : ''}</span></div>`).join('');
+  return `<div class="mid">
+    <div class="libbox"><span class="card back small"></span><span class="pl">Library <b>${esc(v.library)}</b></span>${known ? `<ul class="known" aria-label="Library cards you know">${known}</ul>` : ''}</div>
+    ${pileHtml(v.graveyard, 'graveyard', 'Graveyard', S.open.graveyard)}
+    ${v.exile.length || S.open.exile ? pileHtml(v.exile, 'exile', 'Exile', S.open.exile) : ''}
+    <div class="stack${v.stack.length ? '' : ' empty'}" aria-label="Stack">${stack || '<span class="none">stack empty</span>'}</div>
+  </div>
+  ${['graveyard', 'exile'].filter(z => S.open[z]).map(z => `<div class="drawer" aria-label="${z}"><span class="dl">${z === 'graveyard' ? 'Shared graveyard' : 'Exile'} (oldest first)</span>
+    ${v[z].map(c => cardHtml({name: c.name, id: c.id, cls: 'small'})).join('') || '<span class="none">empty</span>'}</div>`).join('')}`;
 }
+function boardHtml(v, names, thinking) {
+  const opp = 1 - v.me;
+  return `<div class="handrow opp">${avatarHtml(v, opp, names, thinking === opp)}<div class="hand">${handHtml(v, opp)}</div></div>
+    ${bfHtml(v, opp)}
+    ${middleHtml(v, names)}
+    ${bfHtml(v, v.me)}
+    <div class="handrow me">${avatarHtml(v, v.me, names, thinking === v.me)}<div class="hand">${handHtml(v, v.me)}</div></div>`;
+}
+function phaseHtml(v, names) {
+  const i = PHASES.findIndex(p => p[0] === v.step);
+  return `<ol class="phases ${v.active === v.me ? 'mine' : 'theirs'}" aria-label="Turn ${v.turn}, ${esc(STEP[v.step] || v.step)}">
+    <li class="who">T${esc(v.turn)} · ${esc(names[v.active] || '')}</li>${PHASES.map((p, j) => `<li class="${j === i ? 'now' : j < i ? 'past' : ''}">${p[1]}</li>`).join('')}</ol>`;
+}
+function visibleIds(v) {
+  const ids = new Set();
+  for (const p of v.players) for (const c of p.battlefield) ids.add(c.id);
+  for (const c of v.players[v.me].hand || []) ids.add(c.id);
+  for (const z of ['graveyard', 'exile', 'stack']) for (const c of v[z]) ids.add(c.id);
+  return ids;
+}
+// the decision's options by what they act on: a card (by id), a player ("Target P1" is player 0), or neither
+function actionMap(v, opts) {
+  const ids = visibleIds(v), byId = new Map(), byPlayer = new Map(), rest = [];
+  for (const o of opts || []) {
+    const m = /^Target P([12])$/.exec(o.t);
+    if (o.c != null && ids.has(o.c)) { if (!byId.has(o.c)) byId.set(o.c, []); byId.get(o.c).push(o); }
+    else if (m) { const p = +m[1] - 1; if (!byPlayer.has(p)) byPlayer.set(p, []); byPlayer.get(p).push(o); }
+    else rest.push(o);
+  }
+  return {byId, byPlayer, rest};
+}
+function zonesOf(v, ids) {
+  const z = new Set();
+  for (const k of ['graveyard', 'exile']) if (v[k].some(c => ids.has(c.id))) z.add(k);
+  return z;
+}
+function markBoard(root, map, cls) {
+  // cls: 'act' (a move) or 'pick' (a quiz choice); map: id -> anything, players -> anything
+  for (const el of root.querySelectorAll('.card[data-id]')) if (map.byId.has(+el.dataset.id)) el.classList.add(cls);
+  for (const el of root.querySelectorAll('.avatar[data-player]')) if (map.byPlayer.has(+el.dataset.player)) { el.classList.add(cls); el.tabIndex = 0; }
+}
+function cardTarget(e, map) {
+  // the clicked card or player, and its options; a click on a pile of identical lands takes the pile's first one
+  const av = e.target.closest('.avatar[data-player]');
+  if (av && map && map.byPlayer.has(+av.dataset.player)) return {el: av, opts: map.byPlayer.get(+av.dataset.player), title: av.querySelector('.nm').textContent};
+  const el = e.target.closest('.card');
+  if (!el) return null;
+  let id = el.dataset.id != null ? +el.dataset.id : null;
+  if (map && (id == null || !map.byId.has(id))) {
+    const g = el.closest('.lgroup');
+    const alt = g && g.querySelector(`.card.${map.cls}`);
+    if (alt) { id = +alt.dataset.id; return {el: alt, opts: map.byId.get(id), title: alt.dataset.name}; }
+  }
+  return {el, opts: map && id != null ? map.byId.get(id) : null, title: el.dataset.name};
+}
+
+// ---- the large view of a card: hover (mouse) or tap (touch)
+function previewHtml(name) {
+  const c = S.cards[name];
+  return `${c && (c.big || c.img) ? `<img src="${imgUrl(name, c.big ? 'normal' : 'small')}" alt="">` : ''}
+    <div class="pt-body"><h3><span>${esc(name)}</span><span>${esc(costText(c && c.cost))}</span></h3>
+    <p class="ty">${esc(c ? c.type : '')}${c && c.pt ? ' · ' + esc(c.pt) : ''}</p><p>${esc(c ? c.text : 'No card text here.')}</p></div>`;
+}
+function hoverPreview(e) {
+  const el = e.target.closest('.card[data-name]');
+  const box = $('preview');
+  if (!el || el.classList.contains('back')) { box.hidden = true; return; }
+  box.innerHTML = previewHtml(el.dataset.name);
+  box.hidden = false;
+  const r = el.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
+  let x = r.right + 12;
+  if (x + w > innerWidth - 8) x = r.left - w - 12;
+  if (x < 8) x = 8;
+  const y = Math.max(8, Math.min(innerHeight - h - 8, r.top + r.height / 2 - h / 2));
+  box.style.left = `${x}px`; box.style.top = `${y}px`;
+}
+function showCard(name) {
+  const box = $('card');
+  box.innerHTML = `<button class="x" aria-label="Close">✕</button>${previewHtml(name)}`;
+  box.hidden = false;
+  box.querySelector('.x').onclick = () => { box.hidden = true; };
+}
+
+// ---- the menu of a card's moves
+function openMenu(anchor, title, opts, names, onPick) {
+  const m = $('menu');
+  const name = anchor.dataset && anchor.dataset.name;
+  m.innerHTML = `<p class="mh">${esc(title)}</p>${opts.map(o => `<button data-a="${o.a}">${esc(optText(o.t, names))}</button>`).join('')}
+    ${name ? '<button class="ghost" data-show="1">Card text</button>' : ''}<button class="ghost" data-close="1">Cancel</button>`;
+  m.hidden = false;
+  const r = anchor.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+  m.style.top = `${r.top - h - 8 > 8 ? r.top - h - 8 : Math.min(innerHeight - h - 8, r.bottom + 8)}px`;
+  for (const b of m.querySelectorAll('button')) b.onclick = ev => {
+    ev.stopPropagation();
+    m.hidden = true;
+    if (b.dataset.a != null) onPick(+b.dataset.a);
+    else if (b.dataset.show) showCard(name);
+  };
+  const first = m.querySelector('button'); if (first) first.focus();
+}
+
 function logHtml(lines, names) {
   return lines.map(l => {
     const m = /^T(\d+) (\S+) (.*)$/.exec(l);
@@ -189,18 +349,61 @@ function groupsHtml(groups, names, net, mine) {
     <span class="t">${esc(optText(g.t, names))}</span><span class="v">${pct(g.share)} of search · wins ${pct(g.q)} · prior ${pct(g.prior)}</span>
     <span class="bar"><i style="width:${(g.share * 100).toFixed(1)}%"></i></span></div>`).join('');
 }
+function cardNameIn(t) {
+  // the longest card name in an option's words ("Island on top", "Name Memory Lapse") -> its picture on the button
+  let best = '';
+  for (const n of Object.keys(S.cards)) if (n.length > best.length && t.includes(n)) best = n;
+  return best;
+}
+function optButton(o, names, cls) {
+  const n = cardNameIn(o.t), c = n && S.cards[n];
+  return `<button data-a="${o.a}" class="${cls || ''}${n ? ' withcard' : ''}">${n && c && c.img ? `<img src="${imgUrl(n)}" alt="">` : ''}<span>${esc(optText(o.t, names))}</span></button>`;
+}
+function hintMarks(root, map, hint) {
+  // the network's share of the search on each card / player it would act on
+  if (!hint || !hint.groups) return;
+  const byA = new Map();
+  for (const g of hint.groups) for (const a of g.acts || [g.a]) byA.set(a, g);
+  const put = (el, g) => {
+    const m = el.querySelector('.mark');
+    if (m && (!m.dataset.share || +m.dataset.share < g.share)) { m.dataset.share = g.share; m.textContent = pct(g.share); m.classList.add('on'); }
+  };
+  for (const [id, opts] of map.byId) for (const o of opts) {
+    const g = byA.get(o.a);
+    if (g) for (const el of root.querySelectorAll(`.card[data-id="${id}"]`)) put(el, g);
+  }
+  for (const [p, opts] of map.byPlayer) for (const o of opts) {
+    const g = byA.get(o.a), el = root.querySelector(`.avatar[data-player="${p}"]`);
+    if (g && el) put(el, g);
+  }
+}
 function drawGame() {
   const v = S.view;
   if (!v) return;
   $('setup').hidden = true; $('game').hidden = false;
+  $('menu').hidden = true; $('preview').hidden = true;
   const names = playNames(v);
-  $('board').innerHTML = boardHtml(v, names);
+  const d = v.decision || {};
+  const opts = v.your_turn ? (d.options || []) : [];
+  const map = actionMap(v, opts);
+  map.cls = 'act';
+  S.amap = map;
+  const need = zonesOf(v, new Set(map.byId.keys()));
+  S.open = {graveyard: S.userOpen.graveyard || need.has('graveyard'), exile: S.userOpen.exile || need.has('exile')};
+  const thinking = v.thinking && !v.over ? (d.player != null ? d.player : 1 - v.me) : null;
+  const board = $('board');
+  board.innerHTML = boardHtml(v, names, thinking);
+  board.classList.toggle('yours', !!v.your_turn);
+  markBoard(board, map, 'act');
+  hintMarks(board, map, S.hint);
+  $('phases').innerHTML = phaseHtml(v, names);
   const log = $('log'), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
   log.innerHTML = logHtml(v.log, names);
   if (atEnd || !log.dataset.seen) { log.scrollTop = log.scrollHeight; log.dataset.seen = 1; }
   fillSims($('gsims'), v.sims);
-  $('gstatus').textContent = `${where(v)} · you are Player ${v.me + 1} · bot: ${v.ckpt}`;
-  const d = v.decision || {};
+  $('g_auto_pass').checked = !!(v.settings || {}).auto_pass;
+  $('g_auto_mana').checked = !!(v.settings || {}).auto_mana;
+  $('gstatus').textContent = `You are Player ${v.me + 1} · bot ${v.ckpt}`;
   let h = '';
   if (v.error) h += `<p class="err">${esc(v.error)}</p>`;
   if (v.over) {
@@ -212,26 +415,51 @@ function drawGame() {
   } else if (v.thinking) {
     h += `<div class="thinking"><span class="dot"></span><span>${d.player === v.me ? 'Paying your mana…' : `The bot is thinking (${v.sims} simulations)…`}</span></div>`;
   } else if (v.your_turn) {
-    const opts = d.options || [];
-    h += `<p class="ctx"><b>${esc(KIND[d.kind] || d.kind)}</b> · ${where(v)}${v.stack.length ? ` · ${v.stack.length} on the stack` : ''}</p>
-      <div class="opts">${opts.map(o => `<button data-a="${o.a}" ${o.c != null ? `data-c="${o.c}"` : ''} class="${/^Pass/.test(o.t) ? 'pass' : ''}">${esc(optText(o.t, names))}</button>`).join('')}
-        ${S.hint ? '' : '<button id="hintbtn" class="ghost hintbtn" title="The network searches your decision from your seat">Ask the network</button>'}</div>
+    const onBoard = map.byId.size + map.byPlayer.size;
+    const rest = map.rest;
+    const pass = rest.filter(o => /^(Pass priority|Done|No \(more\) attackers|No more modes|Done activating mana abilities|Activate mana abilities|pass)$/.test(o.t) || / doesn't block$/.test(o.t));
+    const other = rest.filter(o => !pass.includes(o));
+    h += `<p class="ctx"><b>${esc(KIND[d.kind] || d.kind)}</b>${v.stack.length ? ` · ${v.stack.length} on the stack` : ''}</p>
+      ${onBoard ? `<p class="how">Click a glowing ${map.byPlayer.size && !map.byId.size ? 'player' : 'card'}${other.length || pass.length ? ', or:' : '.'}</p>` : ''}
+      <div class="opts">${other.map(o => optButton(o, names)).join('')}${pass.map(o => optButton(o, names, 'pass')).join('')}</div>
+      <div class="tail">${S.hint ? '' : '<button id="hintbtn" class="ghost hintbtn" title="The network searches your decision from your seat">Ask the network</button>'}
+        <details class="all"><summary>All ${opts.length} options</summary><div class="opts">${opts.map(o => optButton(o, names, 'plain')).join('')}</div></details></div>
       ${S.hint ? `<div class="hint">${S.hint.error ? `<p class="err">${esc(S.hint.error)}</p>` :
-        `<p class="ctx">The network from your seat (${S.hint.sims} simulations; it knows only what you know):</p>${groupsHtml(S.hint.groups, names, S.hint.groups[0] && S.hint.groups[0].t)}`}</div>` : ''}`;
+        `<p class="ctx">The network from your seat (${S.hint.sims} simulations; it knows only what you know). Its share of the search is marked on the cards.</p>${groupsHtml(S.hint.groups, names, S.hint.groups[0] && S.hint.groups[0].t)}`}</div>` : ''}`;
   } else {
     h += '<div class="thinking"><span class="dot"></span><span>Waiting…</span></div>';
   }
   $('dock').innerHTML = h;
   for (const b of document.querySelectorAll('#dock .opts button[data-a]')) {
     b.onclick = () => move(+b.dataset.a);
-    if (b.dataset.c) {
-      const hl = on => { const c = document.querySelector(`#board [data-id="${b.dataset.c}"]`); if (c) c.classList.toggle('hl', on); };
+    const o = opts.find(x => x.a === +b.dataset.a);
+    if (o && o.c != null) {
+      const hl = on => { for (const c of document.querySelectorAll(`#board [data-id="${o.c}"]`)) c.classList.toggle('hl', on); };
       b.onmouseenter = () => hl(true); b.onmouseleave = () => hl(false);
       b.onfocus = () => hl(true); b.onblur = () => hl(false);
     }
   }
   if ($('hintbtn')) $('hintbtn').onclick = hint;
   if ($('again')) $('again').onclick = leaveGame;
+}
+function boardClick(e) {
+  const pile = e.target.closest('.pile[data-zone]');
+  if (pile) { const z = pile.dataset.zone; S.userOpen[z] = !S.open[z]; S.tab === 'quiz' ? drawQuiz() : drawGame(); return; }
+  const quiz = S.tab === 'quiz';
+  const map = quiz ? S.qmap : S.amap;
+  const t = cardTarget(e, map);
+  if (!t) return;
+  if (t.opts && t.opts.length) {
+    if (quiz) { pickChoice(t.opts[0].a); return; }
+    const names = playNames(S.view);
+    if (t.opts.length === 1 && HOVER) move(t.opts[0].a);
+    else { openMenu(t.el, t.title, t.opts, names, a => move(a)); e.menuOpened = true; }
+    return;
+  }
+  if (t.el.dataset.name && !t.el.classList.contains('back') && (!HOVER || e.type === 'keydown')) showCard(t.el.dataset.name);
+}
+function boardKey(e) {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.card,.avatar')) { e.preventDefault(); boardClick(e); }
 }
 async function loadResume() {
   try {
@@ -273,13 +501,26 @@ function drawQuiz() {
   }
   const v = s.view, names = quizNames(v), d = v.decision || {};
   const answered = !!S.reveal;
-  let h = `<div class="layout"><section class="table" aria-label="Position">${boardHtml(v, names)}</section>
+  // the choices on the board: a card or player a choice acts on glows, and a click on it picks that choice
+  const byA = new Map((d.options || []).map(o => [o.a, o]));
+  // a choice merges the options with its words (two Islands: one "Discard Island"): every one of their cards picks it
+  const byT = new Map(s.choices.map(c => [c.t, c]));
+  const qopts = [];
+  for (const o of d.options || []) { const ch = byT.get(o.t); if (ch && o.c != null) qopts.push({a: ch.a, t: ch.t, c: o.c}); }
+  for (const ch of s.choices) if (!qopts.some(q => q.a === ch.a)) qopts.push({a: ch.a, t: ch.t, c: (byA.get(ch.a) || {}).c});
+  const map = actionMap(v, answered ? [] : qopts);
+  map.cls = 'pick';
+  S.qmap = map;
+  const need = zonesOf(v, new Set(map.byId.keys()));
+  S.open = {graveyard: S.userOpen.graveyard || need.has('graveyard'), exile: S.userOpen.exile || need.has('exile')};
+  let h = `<div class="layout"><section class="table" aria-label="Position"><div class="phasebar">${phaseHtml(v, names)}</div><div id="qboard" class="board">${boardHtml(v, names)}</div></section>
     <aside class="side"><div class="panel"><h2>What led here</h2><ul class="log" id="qlog">${logHtml(v.log, names)}</ul></div></aside></div>
     <div class="panel" style="margin-top:14px">
     <h2>${esc(KIND[s.kind] || s.kind)} · ${where(v)}</h2>
     <p class="note">You are the network's seat (Player ${v.me + 1}).${v.stack.length ? ` ${v.stack.length} on the stack.` : ''} Spot ${esc(s.id)} from a ${s.source === 'bot-game' ? 'network-vs-network game' : 'game against a person'}, network ${esc(s.ckpt)}.</p>`;
   if (!answered) {
-    h += `<div class="choices" role="radiogroup" aria-label="Your move">${s.choices.map(c => `<label class="choice"><input type="radio" name="pick" value="${c.a}"${S.pick === c.a ? ' checked' : ''}> <span>${esc(optText(c.t, names))}</span></label>`).join('')}</div>
+    h += `<div class="choices" role="radiogroup" aria-label="Your move">${s.choices.map(c => { const n = cardNameIn(c.t), cd = n && S.cards[n];
+      return `<label class="choice"><input type="radio" name="pick" value="${c.a}"${S.pick === c.a ? ' checked' : ''}>${cd && cd.img ? `<img src="${imgUrl(n)}" alt="">` : ''} <span>${esc(optText(c.t, names))}</span></label>`; }).join('')}</div>
       <p class="note">How sure are you?</p>
       <div class="cert" role="group" aria-label="Certainty">${(S.status ? S.status.certainties : [50, 70, 90, 100]).map(c => `<button data-cert="${c}" aria-pressed="${S.cert === c}">${c}%</button>`).join('')}</div>
       <label class="note" for="comment">Why (optional)</label><textarea id="comment" maxlength="500"></textarea>
@@ -295,8 +536,16 @@ function drawQuiz() {
   }
   h += '</div>';
   $('quiz').innerHTML = h;
+  $('preview').hidden = true;
+  markBoard($('qboard'), map, 'pick');
+  markPick();
   const ql = $('qlog'); if (ql) ql.scrollTop = ql.scrollHeight;
-  for (const i of document.querySelectorAll('input[name=pick]')) i.onchange = () => { S.pick = +i.value; $('submit').disabled = S.cert == null; };
+  for (const i of document.querySelectorAll('input[name=pick]')) i.onchange = () => pickChoice(+i.value);
+  for (const l of document.querySelectorAll('.choice')) {
+    const a = +l.querySelector('input').value, cs = qopts.filter(q => q.a === a && q.c != null).map(q => q.c);
+    const hl = on => { for (const c of cs) for (const x of document.querySelectorAll(`#qboard [data-id="${c}"]`)) x.classList.toggle('hl', on); };
+    if (cs.length) { l.onmouseenter = () => hl(true); l.onmouseleave = () => hl(false); }
+  }
   for (const b of document.querySelectorAll('[data-cert]')) b.onclick = () => {
     S.cert = +b.dataset.cert;
     for (const x of document.querySelectorAll('[data-cert]')) x.setAttribute('aria-pressed', String(x === b));
@@ -305,6 +554,20 @@ function drawQuiz() {
   if ($('submit')) $('submit').onclick = submitAnswer;
   if ($('skip')) $('skip').onclick = () => { S.skipped.push(s.id); loadSpot(); };
   if ($('nextspot')) $('nextspot').onclick = loadSpot;
+}
+function markPick() {
+  const b = $('qboard');
+  if (!b || !S.qmap) return;
+  for (const el of b.querySelectorAll('.sel')) el.classList.remove('sel');
+  for (const [id, os] of S.qmap.byId) if (os.some(o => o.a === S.pick)) for (const el of b.querySelectorAll(`.card[data-id="${id}"]`)) el.classList.add('sel');
+  for (const [p, os] of S.qmap.byPlayer) if (os.some(o => o.a === S.pick)) { const el = b.querySelector(`.avatar[data-player="${p}"]`); if (el) el.classList.add('sel'); }
+}
+function pickChoice(a) {
+  if (S.reveal) return;
+  S.pick = a;
+  for (const i of document.querySelectorAll('input[name=pick]')) i.checked = +i.value === a;
+  if ($('submit')) $('submit').disabled = S.cert == null;
+  markPick();
 }
 async function submitAnswer() {
   $('submit').disabled = true;
@@ -366,21 +629,22 @@ function showTab(t) {
   if (t === 'data') { loadStatus(); loadHistory(); }
   history.replaceState(null, '', '#' + t);
 }
-function showCard(name) {
-  const c = S.cards[name];
-  const box = $('card');
-  box.innerHTML = `<button aria-label="Close">✕</button><h3><span>${esc(name)}</span><span>${esc(c ? c.cost : '')}</span></h3>
-    <p class="ty">${esc(c ? c.type : '')}${c && c.pt ? ' · ' + esc(c.pt) : ''}</p><p>${esc(c ? c.text : 'No card text here.')}</p>`;
-  box.hidden = false;
-  box.querySelector('button').onclick = () => { box.hidden = true; };
-}
-
 document.addEventListener('click', e => {
-  const c = e.target.closest('.chip[data-card]');
-  if (c) { showCard(c.dataset.card); return; }
-  if (!e.target.closest('#card')) $('card').hidden = true;
+  if (!e.target.closest('#card') && !e.target.closest('.card')) $('card').hidden = true;
+  if (!e.menuOpened && !e.target.closest('#menu')) $('menu').hidden = true;
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') $('card').hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('card').hidden = true; $('menu').hidden = true; } });
+for (const id of ['board', 'quiz']) {
+  $(id).addEventListener('click', boardClick);
+  $(id).addEventListener('keydown', boardKey);
+  if (HOVER) {
+    $(id).addEventListener('mouseover', hoverPreview);
+    $(id).addEventListener('mouseleave', () => { $('preview').hidden = true; });
+  }
+}
+for (const k of ['auto_pass', 'auto_mana']) $('g_' + k).onchange = async () => {
+  try { S.view = await api(`/api/game/${S.gid}/settings`, {settings: {[k]: $('g_' + k).checked}}); drawGame(); schedule(); } catch (e) { alert(e.message); }
+};
 for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => showTab(b.dataset.tab);
 window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (['play', 'quiz', 'data'].includes(t) && t !== S.tab) showTab(t); });
 $('user').value = S.user;

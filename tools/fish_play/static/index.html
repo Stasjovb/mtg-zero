@@ -33,7 +33,7 @@
           <select id="sims"></select>
         </label>
         <label class="check"><input type="checkbox" id="auto_pass" checked> Pass priority for me when I can only pass or float mana</label>
-        <label class="check"><input type="checkbox" id="auto_mana" checked> Let the network pay my mana (which land to tap)</label>
+        <label class="check"><input type="checkbox" id="auto_mana" checked> Let the network pay my mana (off: click your lands to tap them)</label>
       </div>
       <div class="btns"><button id="new" class="primary">Start a game</button></div>
       <div id="resume"></div>
@@ -43,16 +43,15 @@
       <div class="gamebar">
         <span id="gstatus" class="status"></span>
         <span class="spacer"></span>
-        <label class="mini">Bot simulations <select id="gsims"></select></label>
+        <label class="mini check"><input type="checkbox" id="g_auto_pass"> Auto-pass</label>
+        <label class="mini check" title="Off: tap your lands yourself (click them)"><input type="checkbox" id="g_auto_mana"> Auto-mana</label>
+        <label class="mini"><span class="lt">Bot simulations</span><span class="st">Sims</span> <select id="gsims"></select></label>
         <button id="quit" class="ghost">New game</button>
       </div>
-      <div class="layout">
-        <section class="table" aria-label="Table" id="board"></section>
-        <aside class="side">
-          <div class="panel"><h2>Game log</h2><ul class="log" id="log"></ul></div>
-        </aside>
-      </div>
-      <div class="dock" id="dock" aria-live="polite"></div>
+      <div class="phasebar" id="phases"></div>
+      <section class="table board" aria-label="Table" id="board"></section>
+      <div class="prompt" id="dock" aria-live="polite"></div>
+      <div class="panel logpanel"><h2>Game log</h2><ul class="log" id="log"></ul></div>
     </div>
   </section>
 
@@ -97,6 +96,8 @@
 </main>
 
 <div id="card" class="cardpop" role="dialog" aria-modal="false" hidden></div>
+<div id="preview" class="preview" aria-hidden="true" hidden></div>
+<div id="menu" class="menu" role="menu" hidden></div>
 <script src="/static/app.js"></script>
 </body>
 </html>

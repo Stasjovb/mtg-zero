@@ -21,6 +21,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import core  # noqa: E402
+from cards import Cards  # noqa: E402
 from store import CERTAINTIES, Store  # noqa: E402
 
 STATIC = os.path.join(HERE, 'static')
@@ -46,28 +47,13 @@ class Ctx:
         # the machine's own actions (collecting spots, loading another checkpoint): for requests from the machine
         # itself, and only while the server is not hosted (behind a reverse proxy every visitor looks local)
         self.admin = admin
-        self.cards = cards or {}
+        # card text and pictures: a cards.Cards, or a plain {name: text} table (no pictures)
+        self.card_src = cards if hasattr(cards, 'table') else None
+        self.cards = cards.table() if self.card_src else (cards or {})
         self.games = {}
         self.games_lock = threading.Lock()
         self.job = None                                  # the collector's current / last job
         self.rng = random.Random()
-
-
-def load_cards(path=None):
-    """Card name -> {cost, type, text} from the repo's Scryfall dump of the Fish pool (ir/data/forgetful_fish.json)."""
-    path = path or os.path.join(core.REPO, 'ir', 'data', 'forgetful_fish.json')
-    if not os.path.isfile(path):
-        return {}
-    with open(path, encoding='utf-8') as f:
-        rows = json.load(f)
-    out = {}
-    for c in rows:
-        faces = c.get('card_faces') or [c]
-        out[c['name']] = {'cost': c.get('mana_cost') or faces[0].get('mana_cost', ''),
-                          'type': c.get('type_line', ''),
-                          'text': c.get('oracle_text') or '\n//\n'.join(f.get('oracle_text', '') for f in faces),
-                          'pt': f"{c['power']}/{c['toughness']}" if 'power' in c else None}
-    return out
 
 
 def clean_user(u):
@@ -136,7 +122,13 @@ def create_app(ctx):
 
     @app.get('/')
     def index():
-        return send_from_directory(STATIC, 'index.html')
+        # the page names its script and styles with their file times, so a changed one is never served from a cache
+        with open(os.path.join(STATIC, 'index.html'), encoding='utf-8') as f:
+            page = f.read()
+        for name in ('style.css', 'app.js'):
+            v = int(os.path.getmtime(os.path.join(STATIC, name)))
+            page = page.replace(f'/static/{name}"', f'/static/{name}?v={v}"')
+        return Response(page, mimetype='text/html')
 
     @app.get('/static/<path:p>')
     def static_files(p):
@@ -154,6 +146,14 @@ def create_app(ctx):
     @app.get('/api/cards')
     def cards():
         return jsonify(ctx.cards)
+
+    @app.get('/card_img/<size>/<path:name>')
+    def card_img(size, name):
+        # public card pictures (no token: an <img> sends no header); 404 -> the page draws a text card
+        p = ctx.card_src.image(name, size) if ctx.card_src else None
+        if not p:
+            abort(404)
+        return send_from_directory(os.path.dirname(p), os.path.basename(p), mimetype='image/jpeg', max_age=86400)
 
     # ---- play
     def get_game(gid):
@@ -349,7 +349,7 @@ def reveal_groups(decision, stats):
     """The search's numbers per choice for the page: words, share of the visits, Q as a win chance, prior."""
     gs = core.option_groups(decision, stats)
     tot = sum(g['n'] for g in gs) or 1
-    return [{'t': g['t'], 'a': g['acts'][0], 'share': g['n'] / tot, 'visits': g['n'], 'q': g['q'], 'prior': g['p0']}
+    return [{'t': g['t'], 'a': g['acts'][0], 'acts': g['acts'], 'share': g['n'] / tot, 'visits': g['n'], 'q': g['q'], 'prior': g['p0']}
             for g in gs]
 
 
@@ -361,6 +361,8 @@ def main(argv=None):
     ap.add_argument('--ckpt', help='a checkpoint (instead of --run)')
     ap.add_argument('--config', help="the checkpoint's run config.json (with --ckpt)")
     ap.add_argument('--data', default=os.path.join(core.REPO, 'runs', 'fish-play'))
+    ap.add_argument('--images', default=None,
+                    help='card pictures, <size>/<scryfall id>.jpg (default DATA/card_images; tools/fish_play/cards.py)')
     ap.add_argument('--engine-root', default=None, help='an engine snapshot or checkout (default: this checkout)')
     ap.add_argument('--device', default='cpu', help='cpu (default), cuda or auto')
     ap.add_argument('--host', default='127.0.0.1')
@@ -389,7 +391,8 @@ def main(argv=None):
     store = Store(os.path.join(a.data, 'fishplay.db'))
     ctx = Ctx(net, store, core.engine_id(a.engine_root),
               {'top_share': a.top_share, 'second_share': a.second_share, 'q12': a.q12}, a.token,
-              not a.no_play, not a.no_collect, a.run, a.data, a.sims, load_cards(),
+              not a.no_play, not a.no_collect, a.run, a.data, a.sims,
+              Cards(a.engine_root or core.REPO, core.REPO, a.images or os.path.join(a.data, 'card_images')),
               admin=a.admin or a.host in ('127.0.0.1', 'localhost', '::1'), pick=a.pick)
     app = create_app(ctx)
     print(f'Fish play: http://{a.host}:{a.port}/  (network {net.name}, engine {ctx.engine}, {net.device})', flush=True)

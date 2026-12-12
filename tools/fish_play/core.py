@@ -435,7 +435,7 @@ def _shared(state, zone):
             if c.get('id') in seen:
                 continue
             seen.add(c.get('id'))
-            out.append({'name': c['name'], 'owner': c.get('owner')})
+            out.append({'name': c['name'], 'owner': c.get('owner'), 'id': c.get('id')})
     return out
 
 
@@ -466,13 +466,14 @@ def seat_view(state, viewer, log=None, decides=None):
                 lib_known.append({'pos': pos, 'name': name})
     opp_known = [x[1] for x in (known[you].get('hand') or [])] if you < len(known) else []
     mine_known = [x[1] for x in (known[viewer].get('hand') or [])] if viewer < len(known) else []
+    mine_known_ids = {x[0] for x in (known[viewer].get('hand') or [])} if viewer < len(known) else set()
     stack = []
     for x in s.get('stack') or []:
         tg = []
         for y in x.get('targets') or []:
             tg.append(y.get('name') or (f'P{y["player"]}' if 'player' in y else '?'))
-        stack.append({'name': x.get('name'), 'controller': x.get('controller'), 'spell': bool(x.get('spell')),
-                      'targets': tg})
+        stack.append({'name': x.get('name'), 'controller': x.get('controller'), 'spell': not x.get('ability'),
+                      'ability': x.get('ability'), 'targets': tg, 'id': x.get('id')})
     players = []
     for p in (0, 1):
         q = pl[p]
@@ -480,7 +481,8 @@ def seat_view(state, viewer, log=None, decides=None):
              'mulligans': q.get('mulligans'), 'pool': q.get('pool', ''),
              'battlefield': [_perm(c) for c in q.get('battlefield') or []]}
         if p == viewer:
-            m['hand'] = [{'name': c['name'], 'id': c.get('id')} for c in q.get('hand') or []]
+            m['hand'] = [{'name': c['name'], 'id': c.get('id'), 'known': c.get('id') in mine_known_ids}
+                         for c in q.get('hand') or []]
             m['known_to_opponent'] = mine_known
         else:
             m['hand_known'] = opp_known

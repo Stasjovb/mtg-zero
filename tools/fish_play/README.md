@@ -3,18 +3,24 @@
 A small web app over the engine and a run's checkpoint:
 
 * **Play**: you take one seat, the network's search takes the other (the run's evaluation seat: its `c_puct`,
-  `chance_k`, `margin_w`, `redet`, the 'visits' move rule, a fresh tree at every decision). You see your hand, both
-  battlefields, the shared library's size (and the positions you know), the shared graveyard and exile, the stack and
-  your log. You never see the bot's hand: the page only receives your seat's view (`core.seat_view`), and the log
-  names a card moved between the library and a hand only to the seat that knows it (`core.SeatLogs`). The search
-  never reads the real hidden cards either: with `redet` every simulation deals them again from the bot's own
-  information. Bot strength is the simulations per decision (16 to 1024, changeable mid-game). Two conveniences, both
-  on by default and switchable: passing priority for you when you can only pass or float mana, and letting the
-  network pick your mana payments (a 16-simulation search from your seat). "Ask the network" searches your own
-  decision from your seat (your information only).
+  `chance_k`, `margin_w`, `redet`, the 'visits' move rule, a fresh tree at every decision). The table is laid out as
+  on MTGO: each seat's hand at its edge, then its lands (identical ones piled), then its creatures; the shared library
+  (with the positions you know), graveyard, exile and the stack between; a strip of the turn's steps above. Cards are
+  pictures (hover one for a large view, tap it on a phone). You act on the board: whatever the decision can act on
+  glows (a card in hand to cast or play, a land to tap, a target, an attacker, a player) and a click does it; a card
+  with more than one move, or any card on a touch screen, opens a menu of its moves. The rest (passing, modes, yes or
+  no, naming a card) are buttons in the prompt box, which also lists every option. You never see the bot's hand: the
+  page only receives your seat's view (`core.seat_view`), and the log names a card moved between the library and a
+  hand only to the seat that knows it (`core.SeatLogs`). The search never reads the real hidden cards either: with
+  `redet` every simulation deals them again from the bot's own information. Bot strength is the simulations per
+  decision (16 to 1024, changeable mid-game). Two conveniences, both on by default and switchable mid-game:
+  passing priority for you when you can only pass or float mana, and letting the network pick your mana payments (a
+  16-simulation search from your seat; off, you click your lands). "Ask the network" searches your own decision from
+  your seat (your information only) and marks its share of the search on the cards.
 * **Quiz**: decisions where the network's search had no clear favourite, shown from the deciding seat's view (its
   own hand, never the opponent's). You pick a move and a certainty (50 / 70 / 90 / 100%), optionally say why; the
-  network's numbers are shown after you answer, with everyone's answers so far. Spots come from network-vs-network
+  network's numbers are shown after you answer, with everyone's answers so far. A card a choice acts on glows on the
+  board; clicking it picks that choice. Spots come from network-vs-network
   games (`collect.py`, or "Find more spots" on the Data tab) and from the bot's decisions in games against people
   (those enter the quiz only when that game is over, or after an hour idle: they show the bot's hand).
 * **Data**: the checkpoint and engine in use, counts, JSON-lines exports, your answers.
@@ -28,6 +34,12 @@ python tools/fish_play/server.py --run runs/fish1
 python tools/fish_play/server.py --ckpt runs/fish1/models/iter_0060.pt --config runs/fish1/config.json
 # then open http://127.0.0.1:5077/
 ```
+
+Card pictures come from a local folder (`runs/fish-play/card_images/<size>/<scryfall id>.jpg`, `--images`); a card
+without one is drawn as a text card. `python tools/fish_play/cards.py status` lists what is there, `cards.py copy SRC`
+copies them from another folder of that layout, and `cards.py fetch` downloads the missing ones from Scryfall's image
+CDN (the links in the repo's Scryfall dumps; only when you run it). The card text comes from those dumps, the card
+names from the engine's decklist (`engine/src/az/fish.rs`).
 
 `--device cpu` is the default: a single game's search sends one leaf at a time, which a CPU answers faster than a GPU
 that is busy training. `--sims` sets the bot's default (256). The data lives in `runs/fish-play/` (`--data`):
@@ -97,7 +109,8 @@ Nothing is published anywhere by this tool.
 | `play.py` | a game of the page: the person's moves, the bot's searches on a background thread, its spots |
 | `collect.py` | spots from network-vs-network games; `--import-db` copies another database's spots that pass the rule, replayed |
 | `store.py` | the SQLite store and its exports |
+| `cards.py` | the Fish cards' text and local pictures; copying or downloading the pictures |
 | `server.py` | the Flask app and its API |
-| `static/` | the page (no external requests) |
+| `static/` | the page: the table, the quiz, the data tab (no external requests) |
 
 Tests: `tests/test_fish_play.py` (a uniform stand-in evaluator; no checkpoint needed).
