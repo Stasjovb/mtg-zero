@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forgetful Fish vs the network</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="band top">
+  <div class="brand">
+    <h1>Forgetful Fish</h1>
+    <p class="sub" id="netline">Loading the network…</p>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Mode">
+    <button role="tab" id="tab-play" aria-selected="true" data-tab="play">Play</button>
+    <button role="tab" id="tab-quiz" aria-selected="false" data-tab="quiz">Quiz</button>
+    <button role="tab" id="tab-data" aria-selected="false" data-tab="data">Data</button>
+  </nav>
+  <label class="who-am-i">Your name <input id="user" maxlength="40" autocomplete="nickname" placeholder="name"></label>
+</header>
+
+<main>
+  <!-- ============================================================ PLAY -->
+  <section id="pane-play" class="pane band" role="tabpanel" aria-labelledby="tab-play">
+    <div id="setup" class="panel setup">
+      <h2>New game against the network</h2>
+      <div class="form">
+        <label>Your seat
+          <select id="seat"><option value="random">Random</option><option value="0">Player 1</option><option value="1">Player 2</option></select>
+        </label>
+        <label>Bot strength (search simulations per decision)
+          <select id="sims"></select>
+        </label>
+        <label class="check"><input type="checkbox" id="auto_pass" checked> Pass priority for me when I can only pass or float mana</label>
+        <label class="check"><input type="checkbox" id="auto_mana" checked> Let the network pay my mana (which land to tap)</label>
+      </div>
+      <div class="btns"><button id="new" class="primary">Start a game</button></div>
+      <div id="resume"></div>
+    </div>
+
+    <div id="game" hidden>
+      <div class="gamebar">
+        <span id="gstatus" class="status"></span>
+        <span class="spacer"></span>
+        <label class="mini">Bot simulations <select id="gsims"></select></label>
+        <button id="quit" class="ghost">New game</button>
+      </div>
+      <div class="layout">
+        <section class="table" aria-label="Table" id="board"></section>
+        <aside class="side">
+          <div class="panel"><h2>Game log</h2><ul class="log" id="log"></ul></div>
+        </aside>
+      </div>
+      <div class="dock" id="dock" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ QUIZ -->
+  <section id="pane-quiz" class="pane band" role="tabpanel" aria-labelledby="tab-quiz" hidden>
+    <div class="panel intro">
+      <h2>What would you play?</h2>
+      <p class="note">Positions where the network's search had no clear favourite. You see what the network's seat saw: its own hand, never the opponent's. Pick the move you think is right and how sure you are. The network's numbers are shown after you answer.</p>
+      <p class="note" id="qcounts"></p>
+    </div>
+    <div id="quiz"></div>
+  </section>
+
+  <!-- ============================================================ DATA -->
+  <section id="pane-data" class="pane band" role="tabpanel" aria-labelledby="tab-data" hidden>
+    <div class="panel">
+      <h2>Network and data</h2>
+      <dl class="facts" id="facts"></dl>
+      <div class="btns" id="reloadbox"></div>
+    </div>
+    <div class="panel" id="collectbox">
+      <h2>Find more quiz spots</h2>
+      <p class="note">The network plays itself; each decision where its search was torn becomes a spot. A game takes about a minute on this machine.</p>
+      <div class="form inline">
+        <label>Games <select id="cgames"><option>2</option><option selected>4</option><option>8</option><option>16</option></select></label>
+        <label>Simulations <select id="csims"><option>64</option><option selected>128</option><option>256</option></select></label>
+        <button id="collect">Play bot games</button>
+      </div>
+      <p class="note" id="cstatus"></p>
+    </div>
+    <div class="panel">
+      <h2>Export</h2>
+      <p class="note">JSON lines. Answers carry the spot's replay data (seed, spec, moves, seat, engine) and the network's numbers.</p>
+      <div class="btns">
+        <a class="button" id="x-answers" href="/api/export/answers.jsonl">Answers</a>
+        <a class="button" id="x-spots" href="/api/export/spots.jsonl">Spots</a>
+        <a class="button" id="x-games" href="/api/export/games.jsonl">Games</a>
+      </div>
+    </div>
+    <div class="panel"><h2>Your answers</h2><ul class="hist" id="hist"></ul></div>
+  </section>
+</main>
+
+<div id="card" class="cardpop" role="dialog" aria-modal="false" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -89,6 +89,10 @@ python -m mtgz.az.h2h runs/smoke1/models/iter_0003.pt runs/smoke1/models/iter_00
 # record games of a checkpoint for the replay viewer (runs/<run>/replays/*.json.gz)
 python -m mtgz.az.replays runs/smoke1/models/iter_0003.pt --games 2
 
+# play Forgetful Fish against a run's best checkpoint in the browser, and answer the spots where its search
+# was unsure (http://127.0.0.1:5077/; tools/fish_play/README.md)
+python tools/fish_play/server.py --run runs/fish1
+
 # stop a run cleanly after its current iteration, or pause / resume it within seconds
 touch runs/smoke1/STOP
 python tools/pause_run.py runs/smoke1            # --resume, --status
