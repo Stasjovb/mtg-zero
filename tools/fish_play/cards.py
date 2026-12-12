@@ -7,7 +7,7 @@ page draws a text card for a card without one. Nothing is downloaded unless aske
 
     python tools/fish_play/cards.py status [--images DIR]
     python tools/fish_play/cards.py copy SRC [--images DIR]     # copy from another folder of the same layout
-    python tools/fish_play/cards.py fetch [--images DIR]        # download the missing ones from Scryfall's CDN
+    python tools/fish_play/cards.py fetch [--images DIR] [--sizes small]   # download the missing ones (Scryfall's CDN)
 """
 import argparse
 import glob
@@ -149,14 +149,15 @@ def main(argv=None):
     ap.add_argument('what', choices=('status', 'copy', 'fetch'))
     ap.add_argument('src', nargs='?', help='copy: a folder with <size>/<scryfall id>.jpg')
     ap.add_argument('--images', default=DEFAULT_IMAGES)
+    ap.add_argument('--sizes', nargs='+', default=list(SIZES), choices=SIZES, help='copy / fetch only these sizes')
     a = ap.parse_args(argv)
     cards = Cards(images=a.images)
     if a.what == 'copy':
         if not a.src:
             ap.error('copy needs SRC')
-        print(json.dumps(copy_images(cards, a.src)))
+        print(json.dumps(copy_images(cards, a.src, a.sizes)))
     elif a.what == 'fetch':
-        print(json.dumps(fetch_images(cards)))
+        print(json.dumps(fetch_images(cards, a.sizes)))
     for size in SIZES:
         miss = cards.missing(size)
         print(f'{size}: {len(cards.names) - len(miss)}/{len(cards.names)} cards have a picture'

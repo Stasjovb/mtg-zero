@@ -145,7 +145,8 @@ def create_app(ctx):
 
     @app.get('/api/cards')
     def cards():
-        return jsonify(ctx.cards)
+        # read again each time: pictures added to the folder (cards.py copy / fetch) show without a restart
+        return jsonify(ctx.card_src.table() if ctx.card_src else ctx.cards)
 
     @app.get('/card_img/<size>/<path:name>')
     def card_img(size, name):

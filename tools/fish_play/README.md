@@ -38,7 +38,8 @@ python tools/fish_play/server.py --ckpt runs/fish1/models/iter_0060.pt --config 
 Card pictures come from a local folder (`runs/fish-play/card_images/<size>/<scryfall id>.jpg`, `--images`); a card
 without one is drawn as a text card. `python tools/fish_play/cards.py status` lists what is there, `cards.py copy SRC`
 copies them from another folder of that layout, and `cards.py fetch` downloads the missing ones from Scryfall's image
-CDN (the links in the repo's Scryfall dumps; only when you run it). The card text comes from those dumps, the card
+CDN (the links in the repo's Scryfall dumps; only when you run it; `--sizes small` for the board's size alone). The
+page picks up new pictures without a restart. The card text comes from those dumps, the card
 names from the engine's decklist (`engine/src/az/fish.rs`).
 
 `--device cpu` is the default: a single game's search sends one leaf at a time, which a CPU answers faster than a GPU
