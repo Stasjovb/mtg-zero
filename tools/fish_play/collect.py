@@ -121,9 +121,14 @@ def collect(net, store, games=8, sims=128, seed=None, concurrency=4, spot_rule=N
         if progress:
             progress(out['games'], games, out['spots'])
 
-    with net.lock:
-        drv = _COLLECT(net, games, sims, seed, concurrency, on_spot, on_game, spot_rule or {}, engine, max_steps)
-        drive(drv, {'m': net.ev})
+    def ev(lb):
+        # the evaluator a batch at a time: a game on the play page searches between two batches, not after the
+        # whole collection
+        with net.lock:
+            return net.ev(lb)
+
+    drv = _COLLECT(net, games, sims, seed, concurrency, on_spot, on_game, spot_rule or {}, engine, max_steps)
+    drive(drv, {'m': ev})
     out['seconds'] = round(time.time() - t0, 1)
     return out
 
