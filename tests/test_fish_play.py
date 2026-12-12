@@ -318,6 +318,34 @@ def test_admin_actions_only_on_an_unhosted_server(client):
     assert c.post('/api/admin/reload', json={}).status_code == 403
 
 
+def test_a_game_of_another_engine_is_not_resumed(client):
+    c, ctx = client
+    gid = c.post('/api/game/new', json={'seat': 0, 'sims': 8}).get_json()['id']
+    wait_turn(c, gid)
+    assert c.get('/api/games').get_json()[0]['resumable'] is True
+    ctx.games.clear()
+    ctx.engine = 'another'
+    r = c.get(f'/api/game/{gid}')
+    assert r.status_code == 410 and 'engine' in r.get_json()['error']
+    assert c.get('/api/games').get_json()[0]['resumable'] is False
+
+
+def test_the_runs_checkpoint(tmp_path):
+    from server import pick_checkpoint
+    md = tmp_path / 'models'
+    md.mkdir()
+    for i, age in ((3, 600), (4, 300), (5, 5)):           # iter 5 is still being written
+        f = md / f'iter_{i:04d}.pt'
+        f.write_bytes(b'x')
+        t = time.time() - age
+        os.utime(f, (t, t))
+    (md / 'best.pt').write_bytes(b'x')
+    assert pick_checkpoint(str(tmp_path)).endswith('iter_0004.pt')
+    assert pick_checkpoint(str(tmp_path), 'best').endswith('best.pt')
+    with pytest.raises(ValueError):
+        pick_checkpoint(str(tmp_path), 'worst')
+
+
 def test_quiz_only_server(client):
     c, ctx = client
     ctx.allow_play = False

@@ -158,7 +158,7 @@ async function refresh() {
     if (changed) S.hint = null;
     drawGame();
   } catch (e) {
-    if (/404/.test(e.message)) { leaveGame(); return; }
+    if (/404|engine/.test(e.message)) { leaveGame(); return; }
   }
   schedule();
 }
@@ -235,7 +235,7 @@ function drawGame() {
 }
 async function loadResume() {
   try {
-    const rows = (await api(`/api/games?user=${encodeURIComponent(user())}`)).filter(r => !r.over);
+    const rows = (await api(`/api/games?user=${encodeURIComponent(user())}`)).filter(r => !r.over && r.resumable);
     $('resume').innerHTML = rows.length ? `<h2 style="margin-top:14px">Unfinished games</h2><div class="btns">${rows.slice(0, 6).map(r =>
       `<button data-g="${esc(r.id)}" class="ghost">Resume · ${new Date(r.updated * 1000).toLocaleString()} · ${r.n_actions} moves</button>`).join('')}</div>` : '';
     for (const b of $('resume').querySelectorAll('button')) b.onclick = async () => setGame(await api(`/api/game/${b.dataset.g}`));
@@ -327,7 +327,7 @@ async function loadStatus() {
     <dt>Spots</dt><dd>${st.counts.spots} (a spot: no choice with ${pct(st.spot_rule.top_share)} of the search's visits, or the top two with ${pct(st.spot_rule.second_share)} each and win chances within ${Math.round(st.spot_rule.q12 * 100)} points)</dd>
     <dt>Answers</dt><dd>${st.counts.answers} from everyone${st.counts.mine ? `, ${st.counts.mine.answers} yours` : ''}</dd>
     <dt>Games</dt><dd>${games.human || 0} against people, ${games.bot || 0} network vs network</dd>`;
-  $('reloadbox').innerHTML = st.can_reload ? '<button id="reload">Load the run\'s current best network</button>' : '';
+  $('reloadbox').innerHTML = st.can_reload ? '<button id="reload">Load the run\'s newest network</button>' : '';
   if ($('reload')) $('reload').onclick = async () => {
     $('reload').disabled = true;
     try { const r = await api('/api/admin/reload', {}); alert(`Network now ${r.ckpt}`); } catch (e) { alert(e.message); }

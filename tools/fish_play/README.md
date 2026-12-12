@@ -20,7 +20,9 @@ A small web app over the engine and a run's checkpoint:
 * **Data**: the checkpoint and engine in use, counts, JSON-lines exports, your answers.
 
 ```bash
-# the run's current best checkpoint (models/best.pt and config.json are copied into runs/fish-play/models)
+# the run's newest checkpoint (copied into runs/fish-play/models with the run's config.json); --pick best takes
+# models/best.pt, the run's Elo index's best (its Elo is anchored at the heuristic: after a change of the heuristic or
+# of the card pool, an old checkpoint stays there)
 python tools/fish_play/server.py --run runs/fish1
 # or a given checkpoint
 python tools/fish_play/server.py --ckpt runs/fish1/models/iter_0060.pt --config runs/fish1/config.json
@@ -73,13 +75,16 @@ Everything the page does goes through the JSON API under `/api`, so the same ser
   then needs it (header `X-Fish-Token`; the page takes `?token=SECRET` once and keeps it). Answers are tagged with the
   name each person types.
 * `--no-play` serves the quiz alone (no search per visitor: spots are precomputed), `--no-collect` turns off the Data
-  tab's collector. The collector and "Load the run's current best" only answer requests from the machine itself, and
+  tab's collector. The collector and "Load the run's newest network" only answer requests from the machine itself, and
   only while the server is bound to a loopback address (behind a reverse proxy every visitor would look local;
   `--admin` overrides it for a server that is not proxied).
 * The engine is this checkout's built `mtgz/_engine` (a host needs the build for its platform), or an engine
   snapshot given by `--engine-root` (a folder with `mtgz/`, its built `_engine`, `third_party/zero-core/` and a
-  `COMMIT.txt` naming the commit). Spots and games record the engine commit: a spot replays only on an engine that
-  plays the same, so keep the snapshot a database was made with.
+  `COMMIT.txt` naming the commit; without one the engine is named by the checkout's last commit that changed
+  `engine/`, `card_ir/`, `data/` or `py/`). Spots and games record the engine: a spot replays only on an engine that
+  plays the same, so keep a snapshot of each engine a database holds spots from (the copied `mtgz/` with its built
+  `_engine`, `data/`, `engine/src/`, `third_party/zero-core/python/`). A game against a person resumes only on the
+  engine it was played on.
 
 Nothing is published anywhere by this tool.
 

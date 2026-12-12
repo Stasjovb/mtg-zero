@@ -1,6 +1,6 @@
 """Play Forgetful Fish against the trained network, and answer quiz spots where its search had no clear favourite.
 
-  python tools/fish_play/server.py --run RUN_DIR            (the run's models/best.pt, copied, and its config.json)
+  python tools/fish_play/server.py --run RUN_DIR [--pick latest|best]   (the run's checkpoint, copied, and config.json)
   python tools/fish_play/server.py --ckpt CKPT --config RUN/config.json [--port 5077] [--host 127.0.0.1]
 
 Serves on localhost by default. Everything the page sends and stores goes through the JSON API under /api (README.md
@@ -31,7 +31,7 @@ class Ctx:
     """What the routes share: the network, the store, the live games, the collector's job."""
 
     def __init__(self, net, store, engine, spot_rule=None, token=None, allow_play=True, allow_collect=True,
-                 run_dir=None, data_dir=None, default_sims=256, cards=None, admin=True):
+                 run_dir=None, data_dir=None, default_sims=256, cards=None, admin=True, pick='latest'):
         self.net = net
         self.store = store
         self.engine = engine
@@ -40,6 +40,7 @@ class Ctx:
         self.allow_play = allow_play
         self.allow_collect = allow_collect
         self.run_dir = run_dir
+        self.pick = pick
         self.data_dir = data_dir
         self.default_sims = int(default_sims)
         # the machine's own actions (collecting spots, loading another checkpoint): for requests from the machine
@@ -74,18 +75,35 @@ def clean_user(u):
     return u or 'anonymous'
 
 
-def copy_best(run_dir, data_dir):
-    """Copy the run's models/best.pt and config.json into data_dir/models (named after the run and the
+def pick_checkpoint(run_dir, pick='latest'):
+    """The run's checkpoint to play: 'latest' (the newest models/iter_NNNN.pt, at least a minute old: never one being
+    written) or 'best' (models/best.pt: the run's Elo index's best; its Elo is anchored at the heuristic, so a change of
+    the heuristic or of the card pool leaves an old checkpoint there)."""
+    md = os.path.join(run_dir, 'models')
+    if pick == 'best':
+        return os.path.join(md, 'best.pt')
+    if pick != 'latest':
+        raise ValueError(f'pick {pick!r}: latest or best')
+    now = time.time()
+    its = sorted(f for f in os.listdir(md) if f.startswith('iter_') and f.endswith('.pt')
+                 and now - os.path.getmtime(os.path.join(md, f)) > 60)
+    if not its:
+        raise FileNotFoundError(f'no checkpoint iter_NNNN.pt in {md}')
+    return os.path.join(md, its[-1])
+
+
+def copy_best(run_dir, data_dir, pick='latest'):
+    """Copy the run's checkpoint (`pick_checkpoint`) and config.json into data_dir/models (named after the run and the
     checkpoint's iteration) -> (checkpoint path, config path, name). The run's files are only read."""
     import torch
-    src = os.path.join(run_dir, 'models', 'best.pt')
+    src = pick_checkpoint(run_dir, pick)
     run = os.path.basename(os.path.normpath(run_dir))
     md = os.path.join(data_dir, 'models')
     os.makedirs(md, exist_ok=True)
-    tmp = os.path.join(md, f'.{run}_best.tmp')
+    tmp = os.path.join(md, f'.{run}_copy.tmp')
     shutil.copyfile(src, tmp)
     it = torch.load(tmp, map_location='cpu', weights_only=False).get('extra', {}).get('iter')
-    name = f'{run}_iter_{int(it):04d}' if it is not None else f'{run}_best_{int(time.time())}'
+    name = f'{run}_iter_{int(it):04d}' if it is not None else f'{run}_{int(time.time())}'
     dst = os.path.join(md, name + '.pt')
     os.replace(tmp, dst)
     cfg = os.path.join(md, f'{run}_config.json')
@@ -145,6 +163,11 @@ def create_app(ctx):
                 row = ctx.store.game(gid)
                 if row is None or row['kind'] != 'human':
                     abort(404)
+                if row['engine'] != ctx.engine:
+                    # (another engine deals and plays it differently: its moves would not replay)
+                    abort(Response(json.dumps({'error': f'this game was played on engine {row["engine"]}; this server runs '
+                                                        f'{ctx.engine} (--engine-root a snapshot of that engine to '
+                                                        f'resume it)'}), 410, mimetype='application/json'))
                 g = ctx.games[gid] = PlayGame.load(ctx, row)
             return g
 
@@ -205,8 +228,9 @@ def create_app(ctx):
         rows = ctx.store.games('human', 30)
         if u:
             rows = [r for r in rows if r['user'] == clean_user(u)]
-        return jsonify([{k: r[k] for k in ('id', 'created', 'updated', 'human_seat', 'sims', 'over', 'result',
-                                           'n_actions', 'ckpt', 'user')} for r in rows])
+        return jsonify([dict({k: r[k] for k in ('id', 'created', 'updated', 'human_seat', 'sims', 'over', 'result',
+                                                'n_actions', 'ckpt', 'user', 'engine')},
+                             resumable=r['engine'] == ctx.engine) for r in rows])
 
     # ---- quiz
     def quiz_choices(spot):
@@ -301,7 +325,7 @@ def create_app(ctx):
     def reload_best():
         if not (ctx.run_dir and local_only()):
             return bad('reloading is off here', 403)
-        ckpt, cfg, name = copy_best(ctx.run_dir, ctx.data_dir)
+        ckpt, cfg, name = copy_best(ctx.run_dir, ctx.data_dir, ctx.pick)
         if name != ctx.net.name:
             net = core.Net(ckpt, cfg, ctx.net.device, name)
             with ctx.net.lock:
@@ -331,7 +355,9 @@ def reveal_groups(decision, stats):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--run', help='a run folder: its models/best.pt and config.json are copied and used')
+    ap.add_argument('--run', help="a run folder: its checkpoint (--pick) and config.json are copied and used")
+    ap.add_argument('--pick', default='latest', choices=('latest', 'best'),
+                    help="with --run: the newest iter_NNNN.pt (default) or models/best.pt (the run's Elo index's best)")
     ap.add_argument('--ckpt', help='a checkpoint (instead of --run)')
     ap.add_argument('--config', help="the checkpoint's run config.json (with --ckpt)")
     ap.add_argument('--data', default=os.path.join(core.REPO, 'runs', 'fish-play'))
@@ -356,7 +382,7 @@ def main(argv=None):
             ap.error('--ckpt needs --config')
         ckpt, cfg, name = a.ckpt, a.config, None
     elif a.run:
-        ckpt, cfg, name = copy_best(a.run, a.data)
+        ckpt, cfg, name = copy_best(a.run, a.data, a.pick)
     else:
         ap.error('give --run or --ckpt')
     net = core.Net(ckpt, cfg, a.device, name)
@@ -364,7 +390,7 @@ def main(argv=None):
     ctx = Ctx(net, store, core.engine_id(a.engine_root),
               {'top_share': a.top_share, 'second_share': a.second_share, 'q12': a.q12}, a.token,
               not a.no_play, not a.no_collect, a.run, a.data, a.sims, load_cards(),
-              admin=a.admin or a.host in ('127.0.0.1', 'localhost', '::1'))
+              admin=a.admin or a.host in ('127.0.0.1', 'localhost', '::1'), pick=a.pick)
     app = create_app(ctx)
     print(f'Fish play: http://{a.host}:{a.port}/  (network {net.name}, engine {ctx.engine}, {net.device})', flush=True)
     app.run(host=a.host, port=a.port, threaded=True, use_reloader=False)

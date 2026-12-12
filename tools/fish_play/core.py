@@ -44,8 +44,12 @@ def load_engine(root=None):
     return _E
 
 
+ENGINE_PATHS = ('engine', 'card_ir', 'data', 'py', 'Cargo.toml', 'Cargo.lock')
+
+
 def engine_id(root=None):
-    """A short name of the engine in use: the commit in the snapshot's COMMIT.txt, else the checkout's HEAD."""
+    """A short name of the engine in use: the commit in the snapshot's COMMIT.txt, else the checkout's last commit that
+    changed the engine (its Rust, card data or bindings: what the built `_engine` is made from)."""
     root = os.path.abspath(root or REPO)
     p = os.path.join(root, 'COMMIT.txt')
     if os.path.isfile(p):
@@ -53,8 +57,9 @@ def engine_id(root=None):
             return f.read().split()[0][:12]
     try:
         import subprocess
-        return subprocess.run(['git', '-C', root, 'rev-parse', '--short=12', 'HEAD'], capture_output=True,
-                              text=True, check=True).stdout.strip()
+        out = subprocess.run(['git', '-C', root, 'log', '-1', '--format=%H', '--', *ENGINE_PATHS], capture_output=True,
+                             text=True, check=True).stdout.strip()
+        return out[:12] or 'unknown'
     except Exception:
         return 'unknown'
 
