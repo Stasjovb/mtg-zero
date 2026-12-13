@@ -489,7 +489,9 @@ def seat_view(state, viewer, log=None, decides=None):
         players.append(m)
     dec = None
     if d:
-        dec = {'player': d.get('player'), 'kind': d.get('kind'), 'task': d.get('task')}
+        dec = {'player': d.get('player'), 'kind': d.get('kind'), 'task': d.get('task'),
+               # the spell a mode or land type question is about (both public: on the stack; app.js nameOption)
+               'source': d.get('source'), 'for': d.get('for')}
         if decides:
             dec['options'] = [{'a': int(o['a']), 't': o.get('t'), **({'c': o['c']} if 'c' in o else {})}
                               for o in d.get('options') or []]

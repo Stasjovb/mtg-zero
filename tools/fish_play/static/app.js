@@ -24,6 +24,7 @@ const S = {
   tab: 'play', status: null, cards: {}, gid: localStorage.getItem('fishGame') || null, view: null, poll: null,
   hint: null, spot: null, pick: null, cert: null, skipped: [], reveal: null,
   open: {}, userOpen: {}, amap: null, qmap: null,
+  zones: JSON.parse(localStorage.getItem('fishZones') || '{}'),
 };
 {
   const t = new URLSearchParams(location.search).get('token');
@@ -59,6 +60,40 @@ const OPT_WORDS = {'Activate mana abilities': 'Float mana (tap lands now)', 'Don
 function optText(t, names) {
   // option words name players as P1 / P2 (1-based) in targets: "Target P1"
   return fixText(OPT_WORDS[t] || String(t).replace(/\bP([12])\b/g, (m, d) => `P${+d - 1}`), names);
+}
+// Options the engine words as numbers. A modal spell's modes ("Mode 2") are the bullets of its rules text; a land type
+// question as a spell resolves (Vision Charm, Crystal Spray, Mind Bend) lists the engine's land types by number, its
+// "No more modes" is Crystal Spray's other word (a colour word: no change), and its colour question asks for a basic
+// land type (W U B R G: Plains, Island, Swamp, Mountain, Forest; docs/ENGINE.md, Crystal Spray).
+const LAND_TYPES = ['Cave', 'Cloud', 'Desert', 'Forest', 'Gate', 'Island', 'Lair', 'Locus', 'Mine', 'Mountain', 'Plains',
+  'Planet', 'Power-Plant', 'Sphere', 'Swamp', 'Tower', 'Town', "Urza's"];  // engine/src/eoe_w2.rs LAND_TYPES
+const BASIC_OF = {white: 'Plains', blue: 'Island', black: 'Swamp', red: 'Mountain', green: 'Forest'};
+function decisionCard(v, d) {
+  if (d.source) return d.source;
+  // while a spell is cast (its modes chosen): the stack's top (d.for is the stack entry's id, not the card's)
+  const top = d.for != null && v.stack[v.stack.length - 1];
+  return top ? top.name : '';
+}
+const landQuestion = (v, d) => !!d.source && /land type/i.test((S.cards[decisionCard(v, d)] || {}).text || '');
+function nameOption(t, d, v) {
+  const text = (S.cards[decisionCard(v, d)] || {}).text || '', land = landQuestion(v, d), m = /^Mode (\d+)$/.exec(t);
+  if (d.kind === 'ChooseMode' && m) {
+    if (land) return LAND_TYPES[+m[1] - 1] || t;
+    if (/draws? up to/i.test(text)) return `Draw ${+m[1] - 1}`;  // Diminishing Returns' "draws up to seven"
+    const modes = text.split('\n').filter(l => /^\s*•/.test(l)).map(l => l.replace(/^\s*•\s*/, ''));
+    return modes[+m[1] - 1] || t;
+  }
+  if (land && d.kind === 'ChooseMode' && t === 'No more modes') return /color word/i.test(text) ? 'A colour word (changes nothing)' : 'Another land type';
+  if (land && d.kind === 'ChooseColor' && BASIC_OF[t]) return BASIC_OF[t];
+  return t;
+}
+function kindLabel(v, d) {
+  if (landQuestion(v, d) && d.kind === 'ChooseMode') return /replacing/i.test((S.cards[decisionCard(v, d)] || {}).text || '')
+    ? `${decisionCard(v, d)}: the land type word to change` : `${decisionCard(v, d)}: choose a land type`;
+  if (landQuestion(v, d) && d.kind === 'ChooseColor') return `${decisionCard(v, d)}: choose the new basic land type`;
+  if (d.kind === 'ChooseMode' && /draws? up to/i.test((S.cards[decisionCard(v, d)] || {}).text || '')) return `${decisionCard(v, d)}: how many cards to draw`;
+  if (d.kind === 'ChooseMode' && decisionCard(v, d)) return `${decisionCard(v, d)}: choose a mode`;
+  return KIND[d.kind] || d.kind;
 }
 function kindOf(name) {
   return /Dand/.test(name) ? 'fish' : /Island|Isle|Sandbar|Depths|Boilerworks|Temple|Sanctuary|Lagoon/.test(name) ? 'land' : '';
@@ -160,7 +195,7 @@ function middleHtml(v, names) {
   const known = (v.library_known || []).slice().sort((a, b) => a.pos - b.pos)
     .map(k => `<li>${k.pos === 0 ? 'top' : '#' + (k.pos + 1)}: ${esc(k.name)}</li>`).join('');
   const stack = v.stack.slice().reverse().map((x, i) => `<div class="sitem${i === 0 ? ' top' : ''}">
-      ${cardHtml({name: x.name, id: x.id, cls: 'small', badges: x.spell ? [] : [x.ability === 'trigger' ? 'trigger' : 'ability'],
+      ${cardHtml({name: x.name, id: x.id, badges: x.spell ? [] : [x.ability === 'trigger' ? 'trigger' : 'ability'],
         label: `${x.name}, ${names[x.controller]}'s ${x.spell ? 'spell' : 'ability'}`})}
       <span class="sc"><b class="${x.controller === v.me ? 'me' : 'opp'}">${esc(names[x.controller])}</b>${x.targets.length ? ' → ' + esc(x.targets.map(t => fixText(t, names)).join(', ')) : ''}</span></div>`).join('');
   return `<div class="mid">
@@ -172,18 +207,69 @@ function middleHtml(v, names) {
   ${['graveyard', 'exile'].filter(z => S.open[z]).map(z => `<div class="drawer" aria-label="${z}"><span class="dl">${z === 'graveyard' ? 'Shared graveyard' : 'Exile'} (oldest first)</span>
     ${v[z].map(c => cardHtml({name: c.name, id: c.id, cls: 'small'})).join('') || '<span class="none">empty</span>'}</div>`).join('')}`;
 }
+// Zone sizes: drag a zone's bottom edge (the side column's left edge) to resize it; its cards follow. Kept in the
+// browser (localStorage 'fishZones'); a double click puts a zone back.
+const ZONES = {oppbf: [36, 220, 0.5, '.bf.opp', '--ch'], mid: [40, 300, 1, '.mid', '--stk'], mebf: [36, 220, 0.5, '.bf.me', '--ch'],
+  hand: [50, 260, 1, '.handrow.me', '--hh'], side: [240, 720, -1, '#dock', 'width']};
+const rz = k => `<div class="rz" data-z="${k}" title="Drag to resize; double-click to reset" aria-hidden="true"></div>`;
+function applyZones() {
+  const r = document.documentElement.style;
+  for (const k of Object.keys(ZONES)) S.zones[k] ? r.setProperty('--z-' + k, S.zones[k] + 'px') : r.removeProperty('--z-' + k);
+}
+function zoneNow(k) {
+  const [, , , sel, prop] = ZONES[k], el = document.querySelector(sel);
+  if (!el) return ZONES[k][0];
+  return prop === 'width' ? el.offsetWidth : parseFloat(getComputedStyle(el).getPropertyValue(prop)) || ZONES[k][0];
+}
+function startResize(e) {
+  const h = e.target.closest && e.target.closest('.rz');
+  if (!h || e.button > 0) return;
+  e.preventDefault();
+  const k = h.dataset.z, [lo, hi, per] = ZONES[k], x0 = e.clientX, y0 = e.clientY, v0 = zoneNow(k);
+  document.body.classList.add('resizing');
+  const mv = ev => {
+    S.zones[k] = Math.round(Math.max(lo, Math.min(hi, v0 + per * (k === 'side' ? ev.clientX - x0 : ev.clientY - y0))));
+    applyZones();
+  };
+  const up = () => {
+    document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up);
+    document.removeEventListener('pointercancel', up); document.body.classList.remove('resizing');
+    localStorage.setItem('fishZones', JSON.stringify(S.zones));
+  };
+  document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+}
+function resetZone(e) {
+  const h = e.target.closest && e.target.closest('.rz');
+  if (!h) return;
+  delete S.zones[h.dataset.z]; applyZones(); localStorage.setItem('fishZones', JSON.stringify(S.zones));
+}
+// Yielding (play.py PlayGame._yields): until a spell is put onto the stack (or your next turn starts), and to stops,
+// a step of your or the bot's turn where you pass unless a spell is on the stack.
+const stopKey = (v, step) => `${v.active === v.me ? 'my' : 'their'}:${step}`;
+const yielded = (v, step) => ((v.settings || {}).stops || []).includes(stopKey(v, step));
+async function setSettings(s) {
+  try { S.view = await api(`/api/game/${S.gid}/settings`, {settings: s}); drawGame(); schedule(); } catch (e) { alert(e.message); }
+}
+function toggleStop(step) {
+  const v = S.view, st = new Set((v.settings || {}).stops || []), k = stopKey(v, step);
+  st.has(k) ? st.delete(k) : st.add(k);
+  setSettings({stops: [...st]});
+}
 function boardHtml(v, names, thinking) {
   const opp = 1 - v.me;
   return `<div class="handrow opp">${avatarHtml(v, opp, names, thinking === opp)}<div class="hand">${handHtml(v, opp)}</div></div>
-    ${bfHtml(v, opp)}
-    ${middleHtml(v, names)}
-    ${bfHtml(v, v.me)}
-    <div class="handrow me">${avatarHtml(v, v.me, names, thinking === v.me)}<div class="hand">${handHtml(v, v.me)}</div></div>`;
+    ${bfHtml(v, opp)}${rz('oppbf')}
+    ${middleHtml(v, names)}${rz('mid')}
+    ${bfHtml(v, v.me)}${rz('mebf')}
+    <div class="handrow me">${avatarHtml(v, v.me, names, thinking === v.me)}<div class="hand">${handHtml(v, v.me)}</div></div>${rz('hand')}`;
 }
 function phaseHtml(v, names) {
   const i = PHASES.findIndex(p => p[0] === v.step);
   return `<ol class="phases ${v.active === v.me ? 'mine' : 'theirs'}" aria-label="Turn ${v.turn}, ${esc(STEP[v.step] || v.step)}">
-    <li class="who">T${esc(v.turn)} · ${esc(names[v.active] || '')}</li>${PHASES.map((p, j) => `<li class="${j === i ? 'now' : j < i ? 'past' : ''}">${p[1]}</li>`).join('')}</ol>`;
+    <li class="who">T${esc(v.turn)} · ${esc(names[v.active] || '')}</li>${PHASES.map((p, j) => {
+      const y = yielded(v, p[0]);
+      return `<li data-step="${p[0]}" class="${j === i ? 'now' : j < i ? 'past' : ''}${y ? ' yielded' : ''}" title="${y ? 'You yield to this stop (unless a spell is on the stack); click to stop here again' : 'Click to yield to this stop: pass here unless a spell is on the stack'}">${p[1]}</li>`;
+    }).join('')}</ol>`;
 }
 function visibleIds(v) {
   const ids = new Set();
@@ -384,7 +470,7 @@ function drawGame() {
   $('menu').hidden = true; $('preview').hidden = true;
   const names = playNames(v);
   const d = v.decision || {};
-  const opts = v.your_turn ? (d.options || []) : [];
+  const opts = (v.your_turn ? (d.options || []) : []).map(o => ({...o, t: nameOption(o.t, d, v)}));
   const map = actionMap(v, opts);
   map.cls = 'act';
   S.amap = map;
@@ -412,6 +498,9 @@ function drawGame() {
     const res = mine > theirs ? 'You win!' : mine < theirs ? 'The bot wins.' : 'A draw.';
     h += `<p class="result">${res}</p><p class="ctx">${esc(v.spots)} of the bot's decisions in this game were uncertain spots; they are in the quiz now.</p>
       <div class="btns"><button class="primary" id="again">New game</button></div>`;
+  } else if (v.thinking && (v.settings || {}).yield) {
+    h += `<div class="thinking"><span class="dot"></span><span>Yielding until a spell is cast…</span></div>
+      <div class="btns"><button id="unyield" class="ghost">Stop yielding</button></div>`;
   } else if (v.thinking) {
     h += `<div class="thinking"><span class="dot"></span><span>${d.player === v.me ? 'Paying your mana…' : `The bot is thinking (${v.sims} simulations)…`}</span></div>`;
   } else if (v.your_turn) {
@@ -419,9 +508,12 @@ function drawGame() {
     const rest = map.rest;
     const pass = rest.filter(o => /^(Pass priority|Done|No \(more\) attackers|No more modes|Done activating mana abilities|Activate mana abilities|pass)$/.test(o.t) || / doesn't block$/.test(o.t));
     const other = rest.filter(o => !pass.includes(o));
-    h += `<p class="ctx"><b>${esc(KIND[d.kind] || d.kind)}</b>${v.stack.length ? ` · ${v.stack.length} on the stack` : ''}</p>
+    h += `<p class="ctx"><b>${esc(kindLabel(v, d))}</b>${v.stack.length ? ` · ${v.stack.length} on the stack` : ''}</p>
       ${onBoard ? `<p class="how">Click a glowing ${map.byPlayer.size && !map.byId.size ? 'player' : 'card'}${other.length || pass.length ? ', or:' : '.'}</p>` : ''}
       <div class="opts">${other.map(o => optButton(o, names)).join('')}${pass.map(o => optButton(o, names, 'pass')).join('')}</div>
+      ${d.kind === 'Priority' ? `<div class="btns yields"><button id="yieldspell" class="pass" title="Pass now and keep passing until a spell is put onto the stack (or your next turn starts)">Pass: yield until a spell</button>
+        <button id="yieldstop" class="ghost" title="Pass here now, and at this step of ${v.active === v.me ? 'your' : "the bot's"} turn from now on, unless a spell is on the stack (click the step above to stop here again)">Yield to this stop</button></div>` : ''}
+      ${((v.settings || {}).stops || []).length ? `<p class="ctx">You yield to ${v.settings.stops.length} stop${v.settings.stops.length > 1 ? 's' : ''} (struck out above). <button id="unstops" class="ghost">Stop at every step again</button></p>` : ''}
       <div class="tail">${S.hint ? '' : '<button id="hintbtn" class="ghost hintbtn" title="The network searches your decision from your seat">Ask the network</button>'}
         <details class="all"><summary>All ${opts.length} options</summary><div class="opts">${opts.map(o => optButton(o, names, 'plain')).join('')}</div></details></div>
       ${S.hint ? `<div class="hint">${S.hint.error ? `<p class="err">${esc(S.hint.error)}</p>` :
@@ -440,6 +532,10 @@ function drawGame() {
     }
   }
   if ($('hintbtn')) $('hintbtn').onclick = hint;
+  if ($('yieldspell')) $('yieldspell').onclick = () => setSettings({yield: true});
+  if ($('yieldstop')) $('yieldstop').onclick = () => toggleStop(v.step);
+  if ($('unyield')) $('unyield').onclick = () => setSettings({yield: false});
+  if ($('unstops')) $('unstops').onclick = () => setSettings({stops: []});
   if ($('again')) $('again').onclick = leaveGame;
 }
 function boardClick(e) {
@@ -660,6 +756,10 @@ $('new').onclick = newGame;
 $('quit').onclick = () => { if (S.view && (S.view.over || confirm('Leave this game? You can resume it later.'))) leaveGame(); };
 $('gsims').onchange = async () => { try { S.view = await api(`/api/game/${S.gid}/settings`, {sims: +$('gsims').value}); drawGame(); } catch (e) { alert(e.message); } };
 $('collect').onclick = collect;
+applyZones();
+document.addEventListener('pointerdown', startResize);
+document.addEventListener('dblclick', resetZone);
+$('phases').onclick = e => { const li = e.target.closest('li[data-step]'); if (li && S.view && !S.view.over) toggleStop(li.dataset.step); };
 
 (async function init() {
   fillSims($('sims'), 256);

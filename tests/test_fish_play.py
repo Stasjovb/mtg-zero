@@ -417,3 +417,37 @@ def test_quiz_only_server(client):
     assert c.post('/api/game/new', json={}).status_code == 403
     st = c.get('/api/status').get_json()
     assert st['allow_play'] is False and st['ckpt'] == 'uniform'
+
+
+def test_yielding_until_a_spell_and_to_stops(client):
+    """'Pass: yield until a spell' passes the person's priority until a spell not on the stack when they yielded is on
+    it, or their next turn starts; a stop they yield to passes that step while no spell is on the stack."""
+    c, ctx = client
+    gid = c.post('/api/game/new', json={'seat': 0, 'sims': 8, 'settings': {'auto_pass': False}}).get_json()['id']
+    rng = random.Random(1)
+    stops = c.post(f'/api/game/{gid}/settings', json={'settings': {'stops': ['my:upkeep', 'their:end', 'my:upkeep']}})
+    assert stops.get_json()['settings']['stops'] == ['my:upkeep', 'their:end']
+    yields = 0
+    for _ in range(150):
+        v = wait_turn(c, gid)
+        if v['over']:
+            break
+        d = v['decision']
+        spells = {x['id'] for x in v['stack'] if x['spell']}
+        side = 'my' if v['active'] == v['me'] else 'their'
+        if d['kind'] == 'Priority':
+            assert spells or f'{side}:{v["step"]}' not in ('my:upkeep', 'their:end'), 'a yielded stop stopped'
+        if d['kind'] == 'Priority' and yields < 3 and rng.random() < 0.3:
+            before = (v['turn'], v['active'], spells)
+            yields += 1
+            v = c.post(f'/api/game/{gid}/settings', json={'settings': {'yield': True}}).get_json()
+            v = wait_turn(c, gid)
+            if v['over']:
+                break
+            now = {x['id'] for x in v['stack'] if x['spell']}
+            assert (v['decision']['kind'] != 'Priority' or now - before[2]
+                    or (v['active'] == v['me'] and v['turn'] != before[0])), 'the yield stopped early'
+            continue
+        c.post(f'/api/game/{gid}/move', json={'a': rng.choice(d['options'])['a']})
+    assert yields
+    assert c.post(f'/api/game/{gid}/settings', json={'settings': {'yield': False}}).get_json()['settings']['yield'] is None

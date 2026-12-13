@@ -17,6 +17,16 @@ A small web app over the engine and a run's checkpoint:
   passing priority for you when you can only pass or float mana, and letting the network pick your mana payments (a
   16-simulation search from your seat; off, you click your lands). "Ask the network" searches your own decision from
   your seat (your information only) and marks its share of the search on the cards.
+  Options the engine words as numbers get their names on the page (`app.js` `nameOption`): a modal spell's modes are
+  its rules text's bullets (Vision Charm), a land type question as a spell resolves names the land types (Vision Charm,
+  Crystal Spray, Mind Bend; Crystal Spray's other word is "a colour word", which changes nothing) and its colour
+  question the basic land types, and Diminishing Returns' "draws up to seven" the number of cards. Two yields, as on
+  MTGO (`play.py` `PlayGame._yields`): "Pass: yield until a spell" passes your priority until a spell is put onto the
+  stack (one that was not there when you yielded) or your next turn starts; "Yield to this stop" passes at this step
+  of your or the bot's turn from now on while no spell is on the stack (yielded steps are struck out in the step strip;
+  click one to stop there again). Each zone of the table (the battlefields, the middle with the stack, your hand, the
+  side column) can be resized by dragging its bottom edge (the side column's left edge); its cards follow, the sizes
+  stay in the browser, and a double click puts a zone back.
 * **Quiz**: decisions where the network's search had no clear favourite, shown from the deciding seat's view (its
   own hand, never the opponent's). You pick a move and a certainty (50 / 70 / 90 / 100%), optionally say why; the
   network's numbers are shown after you answer, with everyone's answers so far. A card a choice acts on glows on the
