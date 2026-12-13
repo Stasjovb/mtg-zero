@@ -17,6 +17,7 @@ import mtgz.az  # noqa: E402,F401
 import core  # noqa: E402
 from store import CERTAINTIES, Store, q_range  # noqa: E402
 from zero.infer import UniformEvaluator  # noqa: E402
+import cards as C  # noqa: E402
 
 CFG = {'game': 'mtg', 'c_puct': 1.0, 'chance_k': 0, 'margin_w': 0.0, 'redet': 1}
 
@@ -91,6 +92,43 @@ def test_hidden_moves_are_named_for_the_seat_that_drew():
         mine = [x for x in lines[v] if re.search(rf'P{v} draws (?!a card)', x)]
         theirs = [x for x in lines[v] if f'P{1 - v} draws a card' in x]
         assert len(mine) == len(theirs) == 7            # the opening hands: 7 each, own named, the other's not
+
+
+def test_the_view_names_cards_by_id_for_the_page():
+    tr = to_real_choice(5)
+    v = tr.view(tr.state['decision']['player'])
+    ids = {c['id'] for p in v['players'] for c in p['battlefield']} | {c['id'] for c in v['players'][v['me']]['hand']}
+    ids |= {c['id'] for z in ('graveyard', 'exile', 'stack') for c in v[z]}
+    assert None not in ids
+    assert all('known' in c for c in v['players'][v['me']]['hand'])
+    # every option that names a card names one the page shows (or a card it is looking at, e.g. Brainstorm's)
+    seen = [o for o in v['decision']['options'] if 'c' in o]
+    assert all(o['c'] in ids for o in seen if o['t'].startswith(('Cast', 'Play', 'Target', 'Tap', 'Activate')))
+    for x in v['stack']:
+        assert set(x) >= {'id', 'name', 'controller', 'spell', 'targets'}
+
+
+# ------------------------------------------------------------------------------------------------ cards
+
+def test_the_fish_cards_and_their_pictures(tmp_path):
+    names = C.fish_names()
+    assert len(names) == 23 and 'Dand\u00e2n' in names and 'Island' in names and 'Memory Lapse' in names
+    cards = C.Cards(images=str(tmp_path / 'img'))
+    t = cards.table()
+    assert set(t) == set(names)
+    assert t['Island']['type'].startswith('Basic Land') and t['Brainstorm']['cost'] == '{U}'
+    assert t['Dand\u00e2n']['pt'] == '4/1' and not t['Island']['img']
+    # any printing's picture will do; copy finds them by Scryfall id, fetch downloads the rest
+    src = tmp_path / 'src' / 'small'
+    src.mkdir(parents=True)
+    (src / (cards.ids['Island'][-1] + '.jpg')).write_bytes(b'jpg')
+    r = C.copy_images(cards, str(tmp_path / 'src'), sizes=('small',))
+    assert r['copied'] == 1 and cards.image('Island') and cards.table()['Island']['img']
+    assert cards.image('Island', 'huge') is None
+    got = []
+    r = C.fetch_images(cards, sizes=('small',), fetch=lambda url: got.append(url) or b'jpg', pause=0)
+    assert r['fetched'] == len(names) - 1 and all(u.startswith('https://') for u in got)
+    assert cards.missing() == []
 
 
 # ------------------------------------------------------------------------------------------------ uncertainty
@@ -356,9 +394,60 @@ def test_the_runs_checkpoint(tmp_path):
         pick_checkpoint(str(tmp_path), 'worst')
 
 
+def test_card_pictures_and_the_page(tmp_path):
+    from server import Ctx, create_app
+    cards = C.Cards(images=str(tmp_path / 'img'))
+    (tmp_path / 'img' / 'small').mkdir(parents=True)
+    (tmp_path / 'img' / 'small' / (cards.ids['Island'][0] + '.jpg')).write_bytes(b'\xff\xd8jpg')
+    ctx = Ctx(net(), Store(str(tmp_path / 's.db')), 'test', default_sims=8, cards=cards, token='t')
+    c = create_app(ctx).test_client()
+    r = c.get('/card_img/small/Island')                      # no token needed: an <img> sends none
+    assert r.status_code == 200 and r.mimetype == 'image/jpeg' and r.data == b'\xff\xd8jpg'
+    assert c.get('/card_img/small/Portent').status_code == 404
+    assert c.get('/card_img/huge/Island').status_code == 404
+    t = c.get('/api/cards', headers={'X-Fish-Token': 't'}).get_json()
+    assert t['Island']['img'] is True and t['Portent']['img'] is False
+    page = c.get('/').get_data(as_text=True)
+    assert re.search(r'/static/app\.js\?v=\d+"', page) and re.search(r'/static/style\.css\?v=\d+"', page)
+
+
 def test_quiz_only_server(client):
     c, ctx = client
     ctx.allow_play = False
     assert c.post('/api/game/new', json={}).status_code == 403
     st = c.get('/api/status').get_json()
     assert st['allow_play'] is False and st['ckpt'] == 'uniform'
+
+
+def test_yielding_until_a_spell_and_to_stops(client):
+    """'Pass: yield until a spell' passes the person's priority until a spell not on the stack when they yielded is on
+    it, or their next turn starts; a stop they yield to passes that step while no spell is on the stack."""
+    c, ctx = client
+    gid = c.post('/api/game/new', json={'seat': 0, 'sims': 8, 'settings': {'auto_pass': False}}).get_json()['id']
+    rng = random.Random(1)
+    stops = c.post(f'/api/game/{gid}/settings', json={'settings': {'stops': ['my:upkeep', 'their:end', 'my:upkeep']}})
+    assert stops.get_json()['settings']['stops'] == ['my:upkeep', 'their:end']
+    yields = 0
+    for _ in range(150):
+        v = wait_turn(c, gid)
+        if v['over']:
+            break
+        d = v['decision']
+        spells = {x['id'] for x in v['stack'] if x['spell']}
+        side = 'my' if v['active'] == v['me'] else 'their'
+        if d['kind'] == 'Priority':
+            assert spells or f'{side}:{v["step"]}' not in ('my:upkeep', 'their:end'), 'a yielded stop stopped'
+        if d['kind'] == 'Priority' and yields < 3 and rng.random() < 0.3:
+            before = (v['turn'], v['active'], spells)
+            yields += 1
+            v = c.post(f'/api/game/{gid}/settings', json={'settings': {'yield': True}}).get_json()
+            v = wait_turn(c, gid)
+            if v['over']:
+                break
+            now = {x['id'] for x in v['stack'] if x['spell']}
+            assert (v['decision']['kind'] != 'Priority' or now - before[2]
+                    or (v['active'] == v['me'] and v['turn'] != before[0])), 'the yield stopped early'
+            continue
+        c.post(f'/api/game/{gid}/move', json={'a': rng.choice(d['options'])['a']})
+    assert yields
+    assert c.post(f'/api/game/{gid}/settings', json={'settings': {'yield': False}}).get_json()['settings']['yield'] is None

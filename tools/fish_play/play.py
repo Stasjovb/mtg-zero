@@ -13,6 +13,11 @@ import traceback
 import core
 
 DEFAULT_SETTINGS = {'auto_pass': True, 'auto_mana': True}
+
+
+def _spells(state):
+    """The ids of the spells (not abilities) on the stack."""
+    return [x.get('id') for x in state.get('stack') or [] if not x.get('ability')]
 AUTO_MANA_SIMS = 16
 
 
@@ -124,6 +129,11 @@ class PlayGame:
                 self.sims = max(1, min(int(sims), 4096))
             if settings:
                 self.settings.update({k: bool(v) for k, v in settings.items() if k in DEFAULT_SETTINGS})
+                if 'yield' in settings:                     # from now: the spells on the stack now do not end it
+                    s = self.tr.state
+                    self.settings['yield'] = {'seen': _spells(s), 'turn': s.get('turn')} if settings['yield'] else None
+                if 'stops' in settings:
+                    self.settings['stops'] = sorted({str(x)[:40] for x in settings['stops'] or ()})[:64]
             self.save()
         self.kick()
 
@@ -149,6 +159,21 @@ class PlayGame:
                 self.thinking = False
                 self.save()
 
+    def _yields(self):
+        """Pass this priority for the person? Their yield ("Pass: yield until a spell") holds until a spell not on the
+        stack when they yielded is on it, or their next turn starts; a stop they yield to ('my:upkeep', 'their:end':
+        a step of their or the bot's turn) passes while no spell is on the stack."""
+        s = self.tr.state
+        spells = _spells(s)
+        y = self.settings.get('yield')
+        if y:
+            if set(spells) - set(y.get('seen') or ()) or (s.get('active') == self.human and s.get('turn') != y.get('turn')):
+                self.settings['yield'] = None
+            else:
+                return True
+        side = 'my' if s.get('active') == self.human else 'their'
+        return not spells and f'{side}:{s.get("step")}' in (self.settings.get('stops') or ())
+
     def _advance_one(self):
         """One step of play on: -> False when the person decides next or the game is over."""
         with self.lock:
@@ -162,6 +187,11 @@ class PlayGame:
             d = self.tr.state['decision']
             p = g.to_move
             if p == self.human:
+                if d.get('kind') == 'Priority' and self._yields():
+                    pas = [int(o['a']) for o in d['options'] if (o.get('t') or '').startswith('Pass')]
+                    if pas:
+                        self.tr.step(pas[0])
+                        return True
                 if self.settings.get('auto_pass') and d.get('kind') == 'Priority' and \
                         all(core.trivial(o.get('t')) for o in d['options']):
                     pas = [int(o['a']) for o in d['options'] if (o.get('t') or '').startswith('Pass')]
