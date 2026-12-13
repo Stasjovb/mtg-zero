@@ -50583,7 +50583,14 @@ it (no land played this turn and none in hand: a spell that draws now); Izzet Bo
 first and never its last Island while it controls a Dandan (`fish_land_to_return`); it attacks only while winning the
 damage race (`fish_winning_race`: its life at least the opponent's, removal in hand, or the faster clock), else
 holds back to block; Mind Bend and Crystal Spray go in its main phase while the opponent has a Dandan, at that Dandan
-(else an opponent's Island; `fish_text_target`).
+(else an opponent's Island; `fish_text_target`). Its counters (Memory Lapse) on its own turn only at a threat
+(`fish_threat`: a creature spell, or one aimed at its permanents or spells; countered card draw would go on top of the
+shared library for the opponent's draw), any spell on the opponent's turn. `FISH_TIMED` (`fish_timed_score`):
+Unsubstantiate at the opponent's creature in its own upkeep or draw step, its main phase or the opponent's end step;
+Metamorphose (the tucked creature goes on top of the shared library) when it draws next - the opponent's end step or
+its own upkeep; Vision Charm only as a Dandan wipe, while the opponent controls more Dandans than it does: the second
+mode (`fish_charm_modes`), Island as the land type and Plains as the basic land type
+(`Game::fish_choosing_land_types`); held otherwise.
 
 The `Ext::Fish` group (`engine/src/fish_ops.rs`) and the lowering module `lower/fish.rs` hold what the Fish cards add.
 Every card of the list is ported (`tests/fish.rs` prints any blocker).
@@ -50618,7 +50625,8 @@ returner's; a viewer's worlds deal the other hand from the whole pool (the pool'
 regular mulligan; the spec, its default list and its refusals; the identity registry; each ported card (Dandan's attack
 restriction and state trigger, Accumulated Knowledge's count, Unsubstantiate on a spell and on a creature, Izzet
 Boilerworks' return, Diminishing Returns' refill, the heuristic's Fish rules (its draws, Dandan first and card draw held, Boilerworks'
-return, the race, Mind Bend at the opponent's Dandan), Mind Bend on a Dandan, on an Island and on its own Dandan (its
+return, the race, Mind Bend at the opponent's Dandan, Unsubstantiate's and Metamorphose's timing, Memory Lapse at threats on
+its own turn, the Vision Charm wipe), Mind Bend on a Dandan, on an Island and on its own Dandan (its
 attack restriction reads the new type), Crystal Spray until end of turn and at a spell, Predict's two draws on a hit and one on a miss, Dance of the Skywise's 4/4 flying Dragon Illusion until end of turn,
 Metamorphose's tuck and the put from hand, Vision Charm's Islands made Mountains until end of turn, Supplant Form's
 bounce and token copy, Ray of Command's control until end of turn and its tap as control is lost). `tests/test_fish.py`: the presets, and random games through the

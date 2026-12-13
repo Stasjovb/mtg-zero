@@ -1057,3 +1057,123 @@ fn the_fish_heuristic_mind_bends_the_opponents_dandan() {
     let theirs = g.card(1, DANDAN, Zone::Battlefield);
     assert_eq!(heuristic_choice(&g), g.tgt(theirs), "{:?}", g.options_desc());
 }
+
+/// The heuristic's Unsubstantiate in Forgetful Fish (H3 of the heuristic review): the opponent's creature, in its own
+/// upkeep (a Memory Lapse on it puts it back on top for its own draw) or at the opponent's end step; not in the
+/// opponent's main phase, and not without a creature to bounce.
+#[test]
+fn the_fish_heuristic_unsubstantiates_in_its_upkeep_or_at_their_end_step() {
+    let scen = |theirs: &[&str], step: Step, active: u8| {
+        text_scenario()
+            .battlefield(0, &["Island", "Island"])
+            .hand(0, &["Unsubstantiate"])
+            .battlefield(1, theirs)
+            .library(0, &["Island"; 6])
+            .at(step, active)
+            .start()
+    };
+    let g = scen(&[DANDAN, "Island"], Step::Upkeep, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Cast(g.card(0, "Unsubstantiate", Zone::Hand)), "in its upkeep");
+    let g = scen(&["Island"], Step::Upkeep, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Pass, "no creature to bounce");
+    for (step, want) in [(Step::Main1, false), (Step::End, true)] {
+        let mut g = scen(&[DANDAN, "Island"], step, 1);
+        let un = g.card(0, "Unsubstantiate", Zone::Hand);
+        g.pass_until(|g| g.has_option(Choice::Cast(un)));
+        assert_eq!(heuristic_choice(&g), if want { Choice::Cast(un) } else { Choice::Pass }, "{step:?} of the opponent");
+    }
+}
+
+/// The heuristic's Memory Lapse in Forgetful Fish (H4): on the opponent's turn it counters any spell (it draws next);
+/// on its own turn only a threat - a creature spell, or one aimed at its permanents or spells - not card draw, which
+/// would go on top of the shared library for the opponent's draw.
+#[test]
+fn the_fish_heuristic_lapses_only_threats_on_its_own_turn() {
+    let lapse = |active: u8, theirs: &str| {
+        let mut g = text_scenario()
+            .battlefield(0, &[DANDAN, "Island", "Island"])
+            .hand(0, &["Memory Lapse"])
+            .battlefield(1, &["Island", "Island"])
+            .hand(1, &[theirs])
+            .library(0, &["Island"; 10])
+            .at(Step::Main1, active)
+            .start();
+        let (ml, c) = (g.card(0, "Memory Lapse", Zone::Hand), g.card(1, theirs, Zone::Hand));
+        g.pass_until(|g| g.has_option(Choice::Cast(c)));
+        g.choose(Choice::Cast(c));
+        if theirs == "Unsubstantiate" {
+            g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+            let d = g.card(0, DANDAN, Zone::Battlefield);
+            g.choose(g.tgt(d));
+        }
+        drive_paying(&mut g, |g| !g.stack().is_empty() && at_priority(g));
+        g.pass_until(|g| g.has_option(Choice::Cast(ml)));
+        heuristic_choice(&g) == Choice::Cast(ml)
+    };
+    assert!(lapse(1, "Brainstorm"), "the opponent's turn: any spell");
+    assert!(!lapse(0, "Brainstorm"), "its own turn: card draw is let through");
+    assert!(lapse(0, "Unsubstantiate"), "its own turn: a spell aimed at its Dandan");
+}
+
+/// The heuristic's Vision Charm in Forgetful Fish (N1): a Dandan wipe - its second mode, Islands become Plains - while
+/// the opponent controls more Dandans than it does; otherwise held (its mill hurts both players alike).
+#[test]
+fn the_fish_heuristic_vision_charms_away_more_dandans_than_it_loses() {
+    let scen = |mine: &[&str]| {
+        text_scenario()
+            .battlefield(0, mine)
+            .hand(0, &["Vision Charm"])
+            .battlefield(1, &[DANDAN, DANDAN, "Island", "Island"])
+            .library(0, &["Island"; 6])
+            .at(Step::Main1, 0)
+            .start()
+    };
+    let g = scen(&[DANDAN, DANDAN, "Island", "Island"]);
+    assert_eq!(heuristic_choice(&g), Choice::Pass, "as many Dandans as theirs: held");
+    let mut g = scen(&[DANDAN, "Island", "Island"]);
+    let vc = g.card(0, "Vision Charm", Zone::Hand);
+    assert_eq!(heuristic_choice(&g), Choice::Cast(vc));
+    g.choose(Choice::Cast(vc));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::ChooseMode));
+    assert_eq!(heuristic_choice(&g), Choice::Number(1), "the land types: {:?}", g.options_desc());
+    g.choose(Choice::Number(1));
+    drive_paying(&mut g, |g| g.kind() == Some(DecisionKind::ChooseMode));
+    assert_eq!(heuristic_choice(&g), Choice::Number(5), "Island: {:?}", g.options_desc());
+    g.choose(Choice::Number(5));
+    assert_eq!(g.kind(), Some(DecisionKind::ChooseColor));
+    assert_eq!(heuristic_choice(&g), Choice::Number(0), "Plains, not Island");
+    g.choose(Choice::Number(0));
+    // (The heuristic answers the rest: both players' sacrifice triggers, their order, priority.)
+    for _ in 0..50 {
+        if !g.battlefield().iter().any(|&c| g.name(c) == DANDAN) || g.turn().step == Step::End {
+            break;
+        }
+        let c = heuristic_choice(&g);
+        g.choose(c);
+    }
+    assert!(!g.battlefield().iter().any(|&c| g.name(c) == DANDAN), "every Dandan sacrificed");
+}
+
+/// The heuristic's Metamorphose in Forgetful Fish (N2): the opponent's creature goes on top of the shared library, so
+/// it casts it when it draws next - at the opponent's end step or in its own upkeep - not in its main phase, where the
+/// opponent would draw the card back.
+#[test]
+fn the_fish_heuristic_metamorphoses_when_it_draws_next() {
+    let scen = |step: Step, active: u8| {
+        text_scenario()
+            .battlefield(0, &["Island", "Island", "Island"])
+            .hand(0, &["Metamorphose"])
+            .battlefield(1, &[DANDAN, "Island", "Island"])
+            .library(0, &["Island"; 6])
+            .at(step, active)
+            .start()
+    };
+    let g = scen(Step::Main1, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Pass, "not in its main phase");
+    let g = scen(Step::Upkeep, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Cast(g.card(0, "Metamorphose", Zone::Hand)), "in its upkeep");
+    let mut g = scen(Step::End, 1);
+    let m = g.card(0, "Metamorphose", Zone::Hand);
+    g.pass_until(|g| g.has_option(Choice::Cast(m)));
+    assert_eq!(heuristic_choice(&g), Choice::Cast(m), "at the opponent's end step");
+}

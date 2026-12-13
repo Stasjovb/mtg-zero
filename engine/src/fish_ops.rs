@@ -282,6 +282,14 @@ impl Game {
                 Some(crate::program::Op::Ext(crate::program::Ext::Fish(FishOp::EachDrawsUpTo { .. })))))
     }
 
+    /// Is the pending decision [`FishOp::LandTypeBecomesBasic`]'s land type
+    /// or basic land type (Vision Charm; the heuristic's answer, `az::bots`)?
+    pub(crate) fn fish_choosing_land_types(&self) -> bool {
+        matches!(self.agenda.last(), Some(Task::Run(f))
+            if matches!(self.db.ability(f.ability).program.get(f.pc as usize),
+                Some(crate::program::Op::Ext(crate::program::Ext::Fish(FishOp::LandTypeBecomesBasic)))))
+    }
+
     /// Ask `p` for [`FishOp::NameMillDraw`]'s name: page `f.i` of the names
     /// ([`nameable_defs`](Self::nameable_defs)) and `PASS`.
     fn ask_fish_name(&mut self, f: &mut Frame, p: PlayerId) -> Flow {
