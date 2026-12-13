@@ -22,7 +22,7 @@ A small web app over the engine and a run's checkpoint:
   Crystal Spray, Mind Bend; Crystal Spray's other word is "a colour word", which changes nothing) and its colour
   question the basic land types, and Diminishing Returns' "draws up to seven" the number of cards. Two yields, as on
   MTGO (`play.py` `PlayGame._yields`): "Pass: yield until a spell" passes your priority until a spell is put onto the
-  stack (one that was not there when you yielded) or your next turn starts; "Yield to this stop" passes at this step
+  stack (one that was not there when you yielded) or the turn ends; "Yield to this stop" passes at this step
   of your or the bot's turn from now on while no spell is on the stack (yielded steps are struck out in the step strip;
   click one to stop there again). Each zone of the table (the battlefields, the middle with the stack, your hand, the
   side column) can be resized by dragging its bottom edge (the side column's left edge); its cards follow, the sizes

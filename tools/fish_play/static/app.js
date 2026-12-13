@@ -243,7 +243,7 @@ function resetZone(e) {
   if (!h) return;
   delete S.zones[h.dataset.z]; applyZones(); localStorage.setItem('fishZones', JSON.stringify(S.zones));
 }
-// Yielding (play.py PlayGame._yields): until a spell is put onto the stack (or your next turn starts), and to stops,
+// Yielding (play.py PlayGame._yields): until a spell is put onto the stack, for the rest of this turn, and to stops,
 // a step of your or the bot's turn where you pass unless a spell is on the stack.
 const stopKey = (v, step) => `${v.active === v.me ? 'my' : 'their'}:${step}`;
 const yielded = (v, step) => ((v.settings || {}).stops || []).includes(stopKey(v, step));
@@ -511,7 +511,7 @@ function drawGame() {
     h += `<p class="ctx"><b>${esc(kindLabel(v, d))}</b>${v.stack.length ? ` · ${v.stack.length} on the stack` : ''}</p>
       ${onBoard ? `<p class="how">Click a glowing ${map.byPlayer.size && !map.byId.size ? 'player' : 'card'}${other.length || pass.length ? ', or:' : '.'}</p>` : ''}
       <div class="opts">${other.map(o => optButton(o, names)).join('')}${pass.map(o => optButton(o, names, 'pass')).join('')}</div>
-      ${d.kind === 'Priority' ? `<div class="btns yields"><button id="yieldspell" class="pass" title="Pass now and keep passing until a spell is put onto the stack (or your next turn starts)">Pass: yield until a spell</button>
+      ${d.kind === 'Priority' ? `<div class="btns yields"><button id="yieldspell" class="pass" title="Pass now and keep passing for the rest of this turn, until a spell is put onto the stack">Pass: yield until a spell</button>
         <button id="yieldstop" class="ghost" title="Pass here now, and at this step of ${v.active === v.me ? 'your' : "the bot's"} turn from now on, unless a spell is on the stack (click the step above to stop here again)">Yield to this stop</button></div>` : ''}
       ${((v.settings || {}).stops || []).length ? `<p class="ctx">You yield to ${v.settings.stops.length} stop${v.settings.stops.length > 1 ? 's' : ''} (struck out above). <button id="unstops" class="ghost">Stop at every step again</button></p>` : ''}
       <div class="tail">${S.hint ? '' : '<button id="hintbtn" class="ghost hintbtn" title="The network searches your decision from your seat">Ask the network</button>'}
