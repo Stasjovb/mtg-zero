@@ -494,7 +494,7 @@ def test_quiz_only_server(client):
 
 
 def test_yielding_until_a_spell_and_to_stops(client):
-    """'Pass: yield until a spell' passes the person's priority until a spell not on the stack when they yielded is on
+    """'Pass until a spell is cast' passes the person's priority until a spell not on the stack when they yielded is on
     it, or the turn ends; a stop they yield to passes that step while no spell is on the stack."""
     c, ctx = client
     gid = c.post('/api/game/new', json={'seat': 0, 'sims': 8, 'settings': {'auto_pass': False}}).get_json()['id']
@@ -562,6 +562,36 @@ def test_turns_are_shown_by_round():
     got = json.loads(subprocess.run(['node', '-e', prog, js], capture_output=True, check=True).stdout)
     assert got['r'] == [0, 1, 1, 2, 2, 30, 30]
     assert got['l'] == ['Turn 3 - You', 'Turn 3 - Bot', 'P0 draws a card', 'Turn 6 - Bot x']
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason="node runs the page's log rows (static/names.js)")
+def test_the_log_reads_as_a_game():
+    # a zone move another line tells is dropped, a spell leaving the stack resolves (or was countered), other moves
+    # are worded, a cast takes its target, a run of one seat's mana abilities is one row
+    js = os.path.join(ROOT, 'tools', 'fish_play', 'static', 'names.js')
+    lines = ['T5 Untap turn 5: P0', 'T5 Main1 Island Hand -> Battlefield', 'T5 Main1 P0 plays Island',
+             'T5 Main1 Metamorphose Hand -> Stack', 'T5 Main1 P0 casts Metamorphose (Hand)', 'T5 Main1 target Izzet Boilerworks#45',
+             'T5 Main1 P0 activates a mana ability of Island', 'T5 Main1 P0 activates a mana ability of Island',
+             'T5 Main1 Izzet Boilerworks Battlefield -> Library', 'T5 Main1 Metamorphose Stack -> Graveyard',
+             'T6 Untap turn 6: P1', 'T6 Main1 trigger of Izzet Boilerworks goes on the stack',
+             'T6 Main1 P1 returns Svyelunite Temple to its owner\'s hand', 'T6 Main1 Svyelunite Temple Battlefield -> Hand',
+             'T6 Main1 P0 casts Memory Lapse (Hand)', 'T6 Main1 counters Dandân', 'T6 Main1 Dandân Stack -> Graveyard',
+             'T6 Main1 P1 activates a mana ability of Island', 'T6 Main1 P0 activates a mana ability of Island',
+             'T7 Draw P0 names a card no card of the game is', 'T8 Main1 Dandân Stack -> Battlefield']
+    prog = ('const N = require(process.argv[1]);'
+            'process.stdout.write(JSON.stringify({rows: N.logRows(JSON.parse(process.argv[2])), s: ["Main1", "BeginCombat", "Upkeep"].map(N.stepWord)}));')
+    got = json.loads(subprocess.run(['node', '-e', prog, js, json.dumps(lines)], capture_output=True, check=True).stdout)
+    assert [(r['turn'], r['who'], r['text']) for r in got['rows']] == [
+        (True, 0, 'turn 5: P0'), (False, 0, 'P0 plays Island'), (False, 0, 'P0 casts Metamorphose → Izzet Boilerworks#45'),
+        (False, 0, 'P0 taps Island, Island for mana'), (False, None, 'Izzet Boilerworks: battlefield → library'),
+        (False, None, 'Metamorphose resolves'),
+        (True, 1, 'turn 6: P1'), (False, None, 'Izzet Boilerworks triggers'),
+        (False, 1, "P1 returns Svyelunite Temple to its owner's hand"),
+        (False, 0, 'P0 casts Memory Lapse'), (False, None, 'counters Dandân'),
+        (False, 1, 'P1 taps Island for mana'), (False, 0, 'P0 taps Island for mana'),
+        (False, 0, 'P0 names a card not in this game'), (False, None, 'Dandân resolves and enters the battlefield')]
+    assert got['rows'][2]['step'] == 'Main1'
+    assert got['s'] == ['Main 1', 'Begin combat', 'Upkeep']
 
 
 # ------------------------------------------------------------------------------------------------ who's winning?

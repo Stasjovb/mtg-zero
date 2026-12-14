@@ -109,9 +109,9 @@ function kindOf(name) {
 // land or player the current decision can act on glows: click it (a menu when it has more than one move, and always
 // on touch screens). Hover a card for a large view; tap one on a phone.
 const HOVER = matchMedia('(hover: hover) and (pointer: fine)').matches;
-const PHASES = [['untap', 'Untap'], ['upkeep', 'Upkeep'], ['draw', 'Draw'], ['main1', 'Main'], ['begin_combat', 'Combat'],
-  ['declare_attackers', 'Attack'], ['declare_blockers', 'Block'], ['combat_damage', 'Damage'], ['end_combat', 'End combat'],
-  ['main2', 'Main 2'], ['end', 'End'], ['cleanup', 'Cleanup']];
+const PHASES = [['untap', 'Untap'], ['upkeep', 'Upkeep'], ['draw', 'Draw'], ['main1', 'Main 1'], ['begin_combat', 'Begin'],
+  ['declare_attackers', 'Attackers'], ['declare_blockers', 'Blockers'], ['combat_damage', 'Damage'], ['end_combat', 'End'],
+  ['main2', 'Main 2'], ['end', 'End step'], ['cleanup', 'Cleanup']];
 const isLand = c => (c.types || []).includes('land') || /Land/.test((S.cards[c.name] || {}).type || '');
 const imgUrl = (name, size) => `/card_img/${size || 'small'}/${encodeURIComponent(name)}`;
 const costText = c => String(c || '').replace(/\{(\w)\}/g, '$1');
@@ -123,17 +123,18 @@ function colorClass(name) {
   const cs = c.colors || [];
   return cs.length > 1 ? 'gold' : cs[0] === 'U' ? 'blue' : cs[0] === 'R' ? 'red' : 'cl';
 }
-function faceHtml(name) {
+function faceHtml(name, big) {
+  // big: a card drawn large (your hand, the stack) takes the large picture when there is one
   const c = S.cards[name];
-  if (c && c.img) return `<img src="${imgUrl(name)}" alt="" draggable="false">`;
+  if (c && c.img) return `<img src="${imgUrl(name, big && c.big ? 'normal' : 'small')}" alt="" draggable="false">`;
   return `<span class="tface ${colorClass(name)}"><span class="tn"><b>${esc(name)}</b><i>${esc(costText(c && c.cost))}</i></span>
     <span class="tt">${esc(c ? c.type : '')}</span><span class="tx">${esc(c ? c.text : '')}</span>${c && c.pt ? `<span class="tp">${esc(c.pt)}</span>` : ''}</span>`;
 }
 function cardHtml(o) {
-  // o: {name, id, cls, pt, ptmod, badges, known, label}
+  // o: {name, id, cls, pt, ptmod, badges, known, label, big}
   const badges = (o.badges || []).map(b => `<i class="b-${esc(b.split(' ')[0])}">${esc(b)}</i>`).join('');
   return `<span class="card ${o.cls || ''}" data-name="${esc(o.name)}"${o.id != null ? ` data-id="${esc(o.id)}"` : ''} tabindex="0" role="button"
-    aria-label="${esc(o.label || o.name)}">${faceHtml(o.name)}${o.pt ? `<span class="ptb${o.ptmod ? ' mod' : ''}">${esc(o.pt)}</span>` : ''}${badges ? `<span class="bdg">${badges}</span>` : ''}${o.known ? '<span class="seen" title="The opponent knows this card">seen</span>' : ''}<span class="mark"></span></span>`;
+    aria-label="${esc(o.label || o.name)}">${faceHtml(o.name, o.big)}${o.pt ? `<span class="ptb${o.ptmod ? ' mod' : ''}">${esc(o.pt)}</span>` : ''}${badges ? `<span class="bdg">${badges}</span>` : ''}${o.known ? '<span class="seen" title="The opponent knows this card">seen</span>' : ''}<span class="mark"></span></span>`;
 }
 function permHtml(c, me) {
   const badges = [];
@@ -175,11 +176,13 @@ function avatarHtml(v, p, names, thinking) {
 function handHtml(v, p) {
   const pl = v.players[p];
   if (p === v.me || (v.both && pl.hand)) {   // (a Who's winning? position shows both hands)
-    return pl.hand.map(c => cardHtml({name: c.name, id: c.id, known: c.known, label: c.name + (c.known ? ', the opponent knows it' : '')})).join('') ||
+    return pl.hand.map(c => cardHtml({name: c.name, id: c.id, known: c.known, big: p === v.me,
+      label: c.name + (c.known ? ', the opponent knows it' : '')})).join('') ||
       '<span class="none">no cards in hand</span>';
   }
   const known = pl.hand_known || [];
-  return known.map(n => cardHtml({name: n, cls: 'small', badges: ['known'], label: `${n}, known card in their hand`})).join('') +
+  // the cards of their hand you know are face up, outlined in their colour
+  return known.map(n => cardHtml({name: n, cls: 'small kn', label: `${n}, known card in their hand`})).join('') +
     Array.from({length: Math.max(0, pl.hand_size - known.length)}, () => '<span class="card back small" aria-label="a card"></span>').join('');
 }
 function bfHtml(v, p) {
@@ -187,6 +190,7 @@ function bfHtml(v, p) {
   const lands = bf.filter(isLand), other = bf.filter(c => !isLand(c));
   const cre = `<div class="bfrow creatures">${other.map(c => permHtml(c, v.me)).join('')}</div>`;
   const lan = `<div class="bfrow lands">${landsHtml(lands, v.me)}</div>`;
+  // lands in the row nearest their player (yours at the bottom, the bot's at the top), creatures toward the middle
   return `<div class="bf ${p === v.me ? 'me' : 'opp'}">${p === v.me ? cre + lan : lan + cre}</div>`;
 }
 function pileHtml(cards, zone, title, open) {
@@ -198,16 +202,10 @@ function pileHtml(cards, zone, title, open) {
 function middleHtml(v, names) {
   const known = (v.library_known || []).slice().sort((a, b) => a.pos - b.pos)
     .map(k => `<li>${k.pos === 0 ? 'top' : '#' + (k.pos + 1)}: ${esc(k.name)}</li>`).join('');
-  const stack = v.stack.slice().reverse().map((x, i) => `<div class="sitem${i === 0 ? ' top' : ''}" title="${i === 0 ? 'Resolves first' : `Resolves ${i + 1}${['st', 'nd', 'rd'][i] || 'th'}`}">
-      <span class="sorder">${i === 0 ? '1 · resolves first' : i + 1}</span>
-      ${cardHtml({name: x.name, id: x.id, badges: x.spell ? [] : [x.ability === 'trigger' ? 'trigger' : 'ability'],
-        label: `${x.name}, ${names[x.controller]}'s ${x.spell ? 'spell' : 'ability'}`})}
-      <span class="sc"><b class="${x.controller === v.me ? 'me' : 'opp'}">${esc(names[x.controller])}</b>${x.targets.length ? ' → ' + esc(x.targets.map(t => fixText(t, names)).join(', ')) : ''}</span></div>`).join('');
   return `<div class="mid">
     <div class="libbox"><span class="card back small"></span><span class="pl">Library <b>${esc(v.library)}</b></span>${known ? `<ul class="known" aria-label="Library cards you know">${known}</ul>` : ''}</div>
     ${pileHtml(v.graveyard, 'graveyard', 'Graveyard', S.open.graveyard)}
-    ${v.exile.length || S.open.exile ? pileHtml(v.exile, 'exile', 'Exile', S.open.exile) : ''}
-    <div class="stack${v.stack.length ? '' : ' empty'}" aria-label="Stack">${stack || '<span class="none">stack empty</span>'}</div>
+    ${pileHtml(v.exile, 'exile', 'Exile', S.open.exile)}
   </div>
   ${['graveyard', 'exile'].filter(z => S.open[z]).map(z => `<div class="drawer" aria-label="${z}"><span class="dl">${z === 'graveyard' ? 'Shared graveyard' : 'Exile'} (oldest first)</span>
     ${v[z].map(c => cardHtml({name: c.name, id: c.id, cls: 'small'})).join('') || '<span class="none">empty</span>'}</div>`).join('')}`;
@@ -260,21 +258,77 @@ function toggleStop(step) {
   st.has(k) ? st.delete(k) : st.add(k);
   setSettings({stops: [...st]});
 }
+// The stack (the user, 2026-12-14: "a floating box on the battlefield that is moving and show the cards stacked
+// indicating which will resolve first"): a box over the table while the stack holds something; drag it by its title
+// (where it goes stays in the browser, 'fishStackPos'; a double click puts it back). Its cards are piled oldest at the
+// back, newest in front: the stack is last in, first out, so the front card (1) resolves first.
+S.stackPos = JSON.parse(localStorage.getItem('fishStackPos') || 'null');
+function stackBoxHtml(v, names) {
+  const n = v.stack.length;
+  if (!n) return '';
+  const tgt = x => x.targets.length ? ` → ${x.targets.map(t => fixText(t, names)).join(', ')}` : '';
+  const cards = v.stack.map((x, i) => `<div class="spi${i === n - 1 ? ' first' : ''}" style="--i:${i}"><span class="sord">${n - i}</span>
+    ${cardHtml({name: x.name, id: x.id, big: true, badges: x.spell ? [] : [x.ability === 'trigger' ? 'trigger' : 'ability'],
+      label: `${x.name}, ${names[x.controller]}'s ${x.spell ? 'spell' : 'ability'}, resolves ${n - i === 1 ? 'first' : `number ${n - i}`}`})}</div>`).join('');
+  const list = v.stack.slice().reverse().map((x, i) => `<li${i === 0 ? ' class="first"' : ''}><b class="${x.controller === v.me ? 'me' : 'opp'}">${esc(names[x.controller])}</b>
+    ${esc(x.name)}${x.spell ? '' : ' (ability)'}${esc(tgt(x))}${i === 0 ? ' <i>resolves first</i>' : ''}</li>`).join('');
+  const pos = S.stackPos ? ` style="left:${(S.stackPos.x * 100).toFixed(2)}%;top:${(S.stackPos.y * 100).toFixed(2)}%;right:auto"` : '';
+  return `<div class="stackbox" aria-label="The stack"${pos}><div class="sh" title="Drag to move it; double-click to put it back">Stack · ${n} · last in, first out</div>
+    <div class="spile" style="--n:${n}">${cards}</div><ol class="slist">${list}</ol></div>`;
+}
+function startStackDrag(e) {
+  const h = e.target.closest && e.target.closest('.stackbox .sh');
+  if (!h || e.button > 0) return;
+  e.preventDefault();
+  const box = h.closest('.stackbox'), br = box.offsetParent.getBoundingClientRect(), r = box.getBoundingClientRect();
+  const dx = e.clientX - r.left, dy = e.clientY - r.top;
+  document.body.classList.add('resizing');
+  const mv = ev => {
+    const x = Math.max(0, Math.min(br.width - r.width, ev.clientX - br.left - dx)), y = Math.max(0, Math.min(br.height - 40, ev.clientY - br.top - dy));
+    S.stackPos = {x: x / br.width, y: y / br.height};
+    const b = document.querySelector('.stackbox');   // (the table may have been drawn again meanwhile)
+    if (b) { b.style.left = `${S.stackPos.x * 100}%`; b.style.top = `${S.stackPos.y * 100}%`; b.style.right = 'auto'; }
+  };
+  const up = () => {
+    document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up);
+    document.removeEventListener('pointercancel', up); document.body.classList.remove('resizing');
+    localStorage.setItem('fishStackPos', JSON.stringify(S.stackPos));
+  };
+  document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+}
+function resetStackBox(e) {
+  if (!(e.target.closest && e.target.closest('.stackbox .sh'))) return;
+  S.stackPos = null; localStorage.removeItem('fishStackPos');
+  for (const b of document.querySelectorAll('.stackbox')) b.removeAttribute('style');
+}
 function boardHtml(v, names, thinking) {
   const opp = 1 - v.me;
   return `<div class="handrow opp">${avatarHtml(v, opp, names, thinking === opp)}<div class="hand">${handHtml(v, opp)}</div></div>
     ${bfHtml(v, opp)}${rz('oppbf')}
     ${middleHtml(v, names)}${rz('mid')}
     ${bfHtml(v, v.me)}${rz('mebf')}
-    <div class="handrow me">${avatarHtml(v, v.me, names, thinking === v.me)}<div class="hand">${handHtml(v, v.me)}</div></div>${rz('hand')}`;
+    ${stackBoxHtml(v, names)}
+    <div class="handrow me">${avatarHtml(v, v.me, names, thinking === v.me)}<div class="hand" style="--n:${(v.players[v.me].hand || []).length || 1}">${handHtml(v, v.me)}</div></div>${rz('hand')}`;
 }
+// The strip of the turn's steps: whose turn (in their colour), then the steps in their phases (combat's labelled), the
+// current one filled. A step you always pass at is struck out; click a step to switch that (play only).
+const PHASE_GROUPS = [['', ['untap', 'upkeep', 'draw']], ['', ['main1']],
+  ['Combat', ['begin_combat', 'declare_attackers', 'declare_blockers', 'combat_damage', 'end_combat']], ['', ['main2']], ['', ['end', 'cleanup']]];
+const turnOf = name => name === 'You' ? 'Your turn' : name === 'Bot' ? "Bot's turn" : name;
 function phaseHtml(v, names) {
   const i = PHASES.findIndex(p => p[0] === v.step);
-  return `<ol class="phases ${v.active === v.me ? 'mine' : 'theirs'}" aria-label="Turn ${roundOf(v.turn)} - ${esc(names[v.active] || '')}, ${esc(STEP[v.step] || v.step)}">
-    <li class="who">Turn ${roundOf(v.turn)} · ${esc(names[v.active] || '')}</li>${PHASES.map((p, j) => {
-      const y = yielded(v, p[0]);
-      return `<li data-step="${p[0]}" class="${j === i ? 'now' : j < i ? 'past' : ''}${y ? ' yielded' : ''}" title="${y ? 'You yield to this stop (unless a spell is on the stack); click to stop here again' : 'Click to yield to this stop: pass here unless a spell is on the stack'}">${p[1]}</li>`;
-    }).join('')}</ol>`;
+  const pill = st => {
+    const j = PHASES.findIndex(p => p[0] === st), y = yielded(v, st);
+    return `<li data-step="${st}" class="${j === i ? 'now' : j < i ? 'past' : ''}${y ? ' yielded' : ''}"${j === i ? ' aria-current="step"' : ''} title="${y ? 'You always pass at this step (unless a spell is on the stack); click to stop here again' : 'Click to always pass at this step unless a spell is on the stack'}">${PHASES[j][1]}</li>`;
+  };
+  return `<div class="phases ${v.active === v.me ? 'mine' : 'theirs'}" aria-label="Turn ${roundOf(v.turn)} - ${esc(names[v.active] || '')}, ${esc(STEP[v.step] || v.step)}">
+    <span class="who">Turn ${roundOf(v.turn)} · ${esc(turnOf(names[v.active] || ''))}</span>
+    <ol class="steps">${PHASE_GROUPS.map(([g, sts]) => `<li class="grp">${g ? `<span class="gl">${g}</span>` : ''}<ol>${sts.map(pill).join('')}</ol></li>`).join('')}</ol></div>`;
+}
+function centerStep(root) {
+  // a narrow strip scrolls: keep the current step in view
+  const now = root && root.querySelector('.steps li.now'), sc = now && now.closest('.steps');
+  if (sc && sc.scrollWidth > sc.clientWidth) sc.scrollLeft = now.offsetLeft - sc.clientWidth / 2 + now.offsetWidth / 2;
 }
 function visibleIds(v) {
   const ids = new Set();
@@ -327,7 +381,7 @@ function previewHtml(name) {
     <p class="ty">${esc(c ? c.type : '')}${c && c.pt ? ' · ' + esc(c.pt) : ''}</p><p>${esc(c ? c.text : 'No card text here.')}</p></div>`;
 }
 function hoverPreview(e) {
-  const el = e.target.closest('.card[data-name]');
+  const el = e.target.closest('.card[data-name],.cn[data-name]');
   const box = $('preview');
   if (!el || el.classList.contains('back')) { box.hidden = true; return; }
   box.innerHTML = previewHtml(el.dataset.name);
@@ -365,12 +419,32 @@ function openMenu(anchor, title, opts, names, onPick) {
   const first = m.querySelector('button'); if (first) first.focus();
 }
 
-function logHtml(lines, names) {
-  return lines.map(l => {
-    const m = /^T(\d+) (\S+) (.*)$/.exec(l);
-    const body = turnLine(m ? m[3] : l, names);
-    const turn = /^Turn \d+ - /.test(body);
-    return `<li${turn ? ' class="turn"' : ''}>${esc(fixText(body, names))}</li>`;
+// The log (names.js logRows): a turn's heading in its player's colour, each row marked with the colour of the seat it
+// is about, the step named where it changes, card names you can hover (or tap) for the card.
+let CARD_RE = null;
+function withCards(text) {
+  if (!CARD_RE) {
+    const ns = Object.keys(S.cards).sort((a, b) => b.length - a.length).map(reLit);
+    if (!ns.length) return esc(text);
+    CARD_RE = new RegExp(`(?<![A-Za-z])(?:${ns.join('|')})(?![A-Za-z])`, 'g');
+  }
+  let out = '', k = 0;
+  for (const m of text.matchAll(CARD_RE)) {
+    out += `${esc(text.slice(k, m.index))}<span class="cn" data-name="${esc(m[0])}">${esc(m[0])}</span>`;
+    k = m.index + m[0].length;
+  }
+  return out + esc(text.slice(k));
+}
+function logHtml(lines, names, me) {
+  let step = null;
+  return logRows(lines).map(r => {
+    const side = r.who == null ? 'sys' : r.who === me ? 'me' : 'opp';
+    if (r.turn) { step = null; return `<li class="turn ${side}">${esc(turnLine(r.text, names))}</li>`; }
+    let text = fixText(r.text, names);
+    if (/^You /.test(text)) text = text.replace(/ their hand\b/, ' your hand');
+    const tag = r.step && r.step !== step ? `<span class="lst">${esc(stepWord(r.step))}</span>` : '';
+    step = r.step;
+    return `<li class="${side}">${tag}${withCards(text)}</li>`;
   }).join('') || '<li>(nothing yet)</li>';
 }
 function where(v, names) {
@@ -549,6 +623,75 @@ function hintMarks(root, map, hint) {
     if (g && el) put(el, g);
   }
 }
+// ---- the prompt box: where the game is and what is asked (one line each), then the answers: the cards to click on the
+// board glow, the main pass-like answer comes first and stands out, the other answers next to it; floating mana and
+// the two yields below a line, then "Ask the network" and every option.
+const PASS_RE = /^(Pass priority|Done|No \(more\) attackers|No more modes|Done activating mana abilities|Activate mana abilities|pass)$/;
+const isPassOpt = o => PASS_RE.test(o.t) || / doesn't block$/.test(o.t);
+// the step a pass goes on to, where the turn always goes there next (combat steps may be skipped: not named)
+const NEXT = {untap: 'upkeep', upkeep: 'draw', draw: 'main1', main1: 'begin_combat', begin_combat: 'declare_attackers', main2: 'end', end: 'cleanup'};
+function situation(v, names) {
+  if (v.step === 'setup') return STEP.setup;
+  const who = v.active === v.me ? 'Your' : `${names[v.active]}'s`;
+  const st = STEP[v.step] || v.step;
+  return `${who} ${st.charAt(0).toLowerCase()}${st.slice(1)}`;
+}
+function passSub(v, names) {
+  // the small words under the main pass button: what passing does
+  const top = v.stack[v.stack.length - 1];
+  if (top) return `${top.name} resolves`;
+  if (NEXT[v.step]) return `to the ${(STEP[NEXT[v.step]] || '').toLowerCase()}${/main|step|combat/i.test(STEP[NEXT[v.step]]) ? '' : ' step'}`;
+  return '';
+}
+function answers(map) {
+  // the options not on the board: pass-like ones (the main answer first; floating mana a side door when there is
+  // another way to pass) and the rest
+  const pass = map.rest.filter(isPassOpt), other = map.rest.filter(o => !isPassOpt(o));
+  const extra = pass.length > 1 ? pass.filter(o => o.t === 'Activate mana abilities') : [];
+  return {pass, other, extra, main: pass.filter(o => !extra.includes(o))};
+}
+// The next-step button beside your hand (the user, 2026-12-14: "mix arena and modo"): the prompt's main answer once more,
+// big, where your eyes are; the bot thinking or nothing to pass: a quiet label. Not on a phone (the prompt is there).
+function nextStepHtml(v, d, map, names) {
+  if (v.over) return '';
+  if (!v.your_turn) return `<div class="nextstep"><span class="wait">${v.thinking && d.player !== v.me ? 'Bot is thinking…' : 'Waiting…'}</span></div>`;
+  const o = answers(map).main[0];
+  if (!o) return `<div class="nextstep"><span class="wait">${esc(KIND[d.kind] || 'Your choice')}</span></div>`;
+  const sub = d.kind === 'Priority' && o.t === 'Pass priority' ? passSub(v, names) : '';
+  return `<div class="nextstep"><button data-next="${o.a}" class="primary"><span>${esc(optText(o.t, names))}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</button></div>`;
+}
+function promptHtml(v, d, opts, map, names) {
+  const onBoard = map.byId.size + map.byPlayer.size;
+  const {pass, other, extra, main} = answers(map);
+  const naming = d.kind === 'NameCard' && other.filter(o => cardNameIn(o.t)).length > 1;
+  const top = v.stack[v.stack.length - 1];
+  const glow = onBoard ? `click a glowing ${map.byPlayer.size && !map.byId.size ? 'player' : 'card'}` : '';
+  let q;
+  if (d.kind === 'Priority') {
+    q = top ? `${top.name} (${names[top.controller] === 'You' ? 'your' : `${names[top.controller]}'s`} ${top.spell ? 'spell' : 'ability'}) is on the stack. Respond${glow ? ` (${glow})` : ''}, or pass to let it resolve.`
+      : `You have priority. ${glow ? `${glow.charAt(0).toUpperCase()}${glow.slice(1)} to play it, or pass.` : 'Pass, or pick an option.'}`;
+  } else {
+    q = `${kindLabel(v, d)}${glow ? `: ${glow}${other.length || pass.length ? ', or pick below' : ''}` : ''}.`;
+  }
+  const mainBtn = (o, k) => {
+    const sub = d.kind === 'Priority' && o.t === 'Pass priority' ? passSub(v, names) : '';
+    return `<button data-a="${o.a}" class="${k === 0 ? 'primary ' : ''}pass"><span>${esc(optText(o.t, names))}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
+  };
+  const stops = (v.settings || {}).stops || [];
+  return `<p class="sit">${esc(situation(v, names))}${v.stack.length ? ` <span class="onstack">· ${v.stack.length} on the stack</span>` : ''}</p>
+    <p class="q">${esc(q)}</p>
+    ${orderOpts(d, other).length > 1 ? orderHtml(orderOpts(d, other)) : ''}
+    ${naming ? nameSearchHtml('gname') : ''}
+    <div class="opts mainopts" id="dockopts">${main.map(mainBtn).join('')}${other.map(o => optButton(o, names)).join('')}</div>
+    ${extra.length || d.kind === 'Priority' ? `<div class="more"><div class="opts">${extra.map(o => optButton(o, names, 'ghost small')).join('')}</div>
+      ${d.kind === 'Priority' ? `<button id="yieldspell" class="ghost small" title="Pass now and keep passing for the rest of this turn, until a spell is put onto the stack">Pass until a spell is cast</button>
+      <button id="yieldstop" class="ghost small" title="Pass here now, and at this step of ${v.active === v.me ? 'your' : "the bot's"} turn from now on, unless a spell is on the stack (click the step in the strip to stop here again)">Always pass at ${v.active === v.me ? 'your' : "the bot's"} ${esc((STEP[v.step] || v.step).toLowerCase())}</button>` : ''}</div>` : ''}
+    ${stops.length ? `<p class="ctx">You always pass at ${stops.length} step${stops.length > 1 ? 's' : ''} (struck out in the strip). <button id="unstops" class="ghost small">Stop at every step again</button></p>` : ''}
+    <div class="tail">${S.hint ? '' : '<button id="hintbtn" class="ghost hintbtn small" title="The network searches your decision from your seat">Ask the network</button>'}
+      <details class="all"><summary>All ${opts.length} options</summary><div class="opts">${opts.map(o => optButton(o, names, 'plain')).join('')}</div></details></div>
+    ${S.hint ? `<div class="hint">${S.hint.error ? `<p class="err">${esc(S.hint.error)}</p>` :
+      `<p class="ctx">The network from your seat (${S.hint.sims} simulations; it knows only what you know). Its share of the search is marked on the cards.</p>${groupsHtml(S.hint.groups, names, S.hint.groups[0] && S.hint.groups[0].t)}`}</div>` : ''}`;
+}
 function drawGame() {
   const v = S.view;
   if (!v) return;
@@ -566,11 +709,21 @@ function drawGame() {
   const board = $('board');
   board.innerHTML = boardHtml(v, names, thinking);
   board.classList.toggle('yours', !!v.your_turn);
+  // how many battlefield rows the cards share the window's height with (a battlefield's creature row once it has one)
+  board.style.setProperty('--bfrows', [...board.querySelectorAll('.bf')]
+    .reduce((n, bf) => n + Math.max(1, [...bf.querySelectorAll('.bfrow')].filter(r => r.children.length).length), 0) || 2);
+  // choosing a target or a permanent glows in another colour than a card to play
+  board.classList.toggle('targeting', !!v.your_turn && /^(Target|ChoosePermanent|DeclareAttackers|DeclareBlockers)$/.test(d.kind || ''));
+  const hr = board.querySelector('.handrow.me');
+  if (hr) hr.insertAdjacentHTML('beforeend', nextStepHtml(v, d, map, names));
+  const nb = board.querySelector('.nextstep button[data-next]');
+  if (nb) nb.onclick = ev => { ev.stopPropagation(); nb.disabled = true; move(+nb.dataset.next); };
   markBoard(board, map, 'act');
   hintMarks(board, map, S.hint);
   $('phases').innerHTML = phaseHtml(v, names);
+  centerStep($('phases'));
   const log = $('log'), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
-  log.innerHTML = logHtml(v.log, names);
+  log.innerHTML = logHtml(v.log, names, v.me);
   if (atEnd || !log.dataset.seen) { log.scrollTop = log.scrollHeight; log.dataset.seen = 1; }
   fillSims($('gsims'), v.sims);
   $('g_auto_pass').checked = !!(v.settings || {}).auto_pass;
@@ -590,23 +743,7 @@ function drawGame() {
   } else if (v.thinking) {
     h += `<div class="thinking"><span class="dot"></span><span>${d.player === v.me ? 'Paying your mana…' : `The bot is thinking (${v.sims} simulations)…`}</span></div>`;
   } else if (v.your_turn) {
-    const onBoard = map.byId.size + map.byPlayer.size;
-    const rest = map.rest;
-    const pass = rest.filter(o => /^(Pass priority|Done|No \(more\) attackers|No more modes|Done activating mana abilities|Activate mana abilities|pass)$/.test(o.t) || / doesn't block$/.test(o.t));
-    const other = rest.filter(o => !pass.includes(o));
-    const naming = d.kind === 'NameCard' && other.filter(o => cardNameIn(o.t)).length > 1;
-    h += `<p class="ctx"><b>${esc(kindLabel(v, d))}</b>${v.stack.length ? ` · ${v.stack.length} on the stack` : ''}</p>
-      ${onBoard ? `<p class="how">Click a glowing ${map.byPlayer.size && !map.byId.size ? 'player' : 'card'}${other.length || pass.length ? ', or:' : '.'}</p>` : ''}
-      ${orderOpts(d, other).length > 1 ? orderHtml(orderOpts(d, other)) : ''}
-      ${naming ? nameSearchHtml('gname') : ''}
-      <div class="opts" id="dockopts">${other.map(o => optButton(o, names)).join('')}${pass.map(o => optButton(o, names, 'pass')).join('')}</div>
-      ${d.kind === 'Priority' ? `<div class="btns yields"><button id="yieldspell" class="pass" title="Pass now and keep passing for the rest of this turn, until a spell is put onto the stack">Pass: yield until a spell</button>
-        <button id="yieldstop" class="ghost" title="Pass here now, and at this step of ${v.active === v.me ? 'your' : "the bot's"} turn from now on, unless a spell is on the stack (click the step above to stop here again)">Yield to this stop</button></div>` : ''}
-      ${((v.settings || {}).stops || []).length ? `<p class="ctx">You yield to ${v.settings.stops.length} stop${v.settings.stops.length > 1 ? 's' : ''} (struck out above). <button id="unstops" class="ghost">Stop at every step again</button></p>` : ''}
-      <div class="tail">${S.hint ? '' : '<button id="hintbtn" class="ghost hintbtn" title="The network searches your decision from your seat">Ask the network</button>'}
-        <details class="all"><summary>All ${opts.length} options</summary><div class="opts">${opts.map(o => optButton(o, names, 'plain')).join('')}</div></details></div>
-      ${S.hint ? `<div class="hint">${S.hint.error ? `<p class="err">${esc(S.hint.error)}</p>` :
-        `<p class="ctx">The network from your seat (${S.hint.sims} simulations; it knows only what you know). Its share of the search is marked on the cards.</p>${groupsHtml(S.hint.groups, names, S.hint.groups[0] && S.hint.groups[0].t)}`}</div>` : ''}`;
+    h += promptHtml(v, d, opts, map, names);
   } else {
     h += '<div class="thinking"><span class="dot"></span><span>Waiting…</span></div>';
   }
@@ -630,6 +767,8 @@ function drawGame() {
   if ($('again')) $('again').onclick = leaveGame;
 }
 function boardClick(e) {
+  const cn = e.target.closest('.cn[data-name]');   // a card's name in the log: its card (hover shows it already)
+  if (cn) { if (!HOVER) showCard(cn.dataset.name); return; }
   const pile = e.target.closest('.pile[data-zone]');
   if (pile) { const z = pile.dataset.zone; S.userOpen[z] = !S.open[z]; S.tab === 'quiz' ? drawQuiz() : S.tab === 'who' ? drawWho() : drawGame(); return; }
   const quiz = S.tab === 'quiz';
@@ -793,7 +932,7 @@ function drawQuiz() {
   const need = zonesOf(v, new Set(map.byId.keys()));
   S.open = {graveyard: S.userOpen.graveyard || need.has('graveyard'), exile: S.userOpen.exile || need.has('exile')};
   let h = `<div class="layout"><section class="table" aria-label="Position"><div class="phasebar">${phaseHtml(v, names)}</div><div id="qboard" class="board">${boardHtml(v, names)}</div></section>
-    <aside class="side"><div class="panel"><h2>What led here</h2><ul class="log" id="qlog">${logHtml(v.log, names)}</ul></div></aside></div>
+    <aside class="side"><div class="panel"><h2>What led here</h2><ul class="log" id="qlog">${logHtml(v.log, names, v.me)}</ul></div></aside></div>
     <div class="panel" style="margin-top:14px">
     <h2>${esc(KIND[s.kind] || s.kind)} · ${where(v, names)}${S.qgame && s.place ? ` · spot ${s.place[0]} of ${s.place[1]} in this game` : ''}</h2>
     <p class="note">You are the network's seat (Player ${v.me + 1}).${v.stack.length ? ` ${v.stack.length} on the stack.` : ''} Spot ${esc(s.id)} from a ${s.source === 'bot-game' ? 'network-vs-network game' : 'game against a person'}, network ${esc(s.ckpt)}.</p>`;
@@ -916,7 +1055,7 @@ document.addEventListener('click', e => {
   if (!e.menuOpened && !e.target.closest('#menu')) $('menu').hidden = true;
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('card').hidden = true; $('menu').hidden = true; } });
-for (const id of ['board', 'quiz', 'who']) {
+for (const id of ['board', 'quiz', 'who', 'log']) {
   $(id).addEventListener('click', boardClick);
   $(id).addEventListener('keydown', boardKey);
   if (HOVER) {
@@ -948,6 +1087,8 @@ $('qgame').onchange = () => { S.qgame = $('qgame').value; S.skipped = []; loadSp
 applyZones();
 document.addEventListener('pointerdown', startResize);
 document.addEventListener('dblclick', resetZone);
+document.addEventListener('pointerdown', startStackDrag);
+document.addEventListener('dblclick', resetStackBox);
 $('phases').onclick = e => { const li = e.target.closest('li[data-step]'); if (li && S.view && !S.view.over) toggleStop(li.dataset.step); };
 
 (async function init() {

@@ -5,14 +5,34 @@ A small web app over the engine and a run's checkpoint:
 * **Play**: you take one seat, the network's search takes the other (the run's evaluation seat: its `c_puct`,
   `chance_k`, `margin_w`, `redet`, the 'visits' move rule, a fresh tree at every decision; with nothing to do but pass
   or float mana it passes, `core.bot_move`, docs/shortcuts.md "The Fish play bot"). The table is laid out as
-  on MTGO: each seat's hand at its edge, then its lands (identical ones piled), then its creatures; the shared library
-  (with the positions you know), graveyard, exile and the stack between; a strip of the turn's steps above. Cards are
-  pictures (hover one for a large view, tap it on a phone). You act on the board: whatever the decision can act on
+  on MTGO: each seat's hand at its edge, then its battlefield: its lands (identical ones piled) in the row nearest it
+  (yours at the bottom, the bot's at the top), its creatures and other permanents in the row toward the middle; the shared library (with the positions you know), graveyard and exile
+  between, in a thin strip with each count beside its pile; a strip of the turn's steps above. Cards are pictures (hover
+  one for a large view, tap it on a phone) sized to the window's height: the battlefield rows shown and your hand share
+  it (fewer rows, bigger cards), the piles are a thin strip and the stack floats, so the whole table fits the window; a big hand overlaps to fit its row, and the cards you know in the bot's hand are face up,
+  outlined in its colour. The stack is a box floating over the table while it holds something (the user: "a floating
+  box on the battlefield that is moving and show the cards stacked indicating which will resolve first"): its cards
+  are piled, the oldest at the back and the newest in front, numbered in the order they resolve, with a list of who
+  cast what at what below. Magic's stack is last in, first out, so the front card (1, "resolves first") is the newest.
+  Drag the box by its title to move it (where it goes stays in the browser; a double click puts it back). You act on the board: whatever the decision can act on
   glows (a card in hand to cast or play, a land to tap, a target, an attacker, a player) and a click does it; a card
   with more than one move, or any card on a touch screen, opens a menu of its moves. Turns are counted by round, as
-  the user asked: both players have turn 1, then both turn 2 ("Turn 3 · You" is the engine's turn 5 or 6; `names.js`
-  `roundOf`), in the step strip, the log and the quiz headers; the engine's own counter is unchanged. The rest (passing, modes, yes or
-  no, naming a card) are buttons in the prompt box, which also lists every option. You never see the bot's hand: the
+  the user asked: both players have turn 1, then both turn 2 ("Turn 3 · Your turn" is the engine's turn 5 or 6;
+  `names.js` `roundOf`), in the step strip, the log and the quiz headers; the engine's own counter is unchanged. The
+  step strip names whose turn it is in their colour, then the steps by phase (combat's labelled), the current one
+  filled. The rest (passing, modes, yes or no, naming a card) are buttons in the prompt box (`app.js` `promptHtml`):
+  its first line says where the game is ("Your upkeep · 1 on the stack"), the next what is asked ("Vision Charm (your
+  spell) is on the stack. Respond, or pass to let it resolve."); the main answer comes first and stands out, with what
+  it does under it ("Vision Charm resolves", "to the draw step"); floating mana and the yields sit below a line; it
+  also lists every option. The game log reads as a game (`names.js` `logRows`): each turn is a heading in its
+  player's colour, each row is marked with the colour of the seat it is about and names its step where the step
+  changes; zone moves another line already tells are left out ("Predict Hand -> Stack" beside "You cast Predict"), a
+  spell leaving the stack says it resolved, other moves are worded ("Memory Lapse: library → graveyard"), a cast shows
+  its target ("You cast Metamorphose → Izzet Boilerworks") and a run of mana abilities is one row ("You tap Island,
+  Island for mana"). Card names in the log show the card on hover (tap on a phone). The look mixes Arena's clarity with MTGO's control, as the user asked
+  ("mix arena and modo"; own layout and styling, nothing copied): the main answer is also a big button beside your hand
+  (not on a phone, where the prompt sits at the bottom), choosing a target or a permanent glows in your colour rather
+  than the coral of a card to play, and every zone is always on the table (an empty exile too). You never see the bot's hand: the
   page only receives your seat's view (`core.seat_view`), and the log names a card moved between the library and a
   hand only to the seat that knows it (`core.SeatLogs`). The search never reads the real hidden cards either: with
   `redet` every simulation deals them again from the bot's own information. Bot strength is the simulations per
@@ -24,10 +44,10 @@ A small web app over the engine and a run's checkpoint:
   its rules text's bullets (Vision Charm), a land type question as a spell resolves names the land types (Vision Charm,
   Crystal Spray, Mind Bend; Crystal Spray's other word is "a colour word", which changes nothing) and its colour
   question the basic land types, and Diminishing Returns' "draws up to seven" the number of cards. Two yields, as on
-  MTGO (`play.py` `PlayGame._yields`): "Pass: yield until a spell" passes your priority until a spell is put onto the
-  stack (one that was not there when you yielded) or the turn ends; "Yield to this stop" passes at this step
-  of your or the bot's turn from now on while no spell is on the stack (yielded steps are struck out in the step strip;
-  click one to stop there again). Each zone of the table (the battlefields, the middle with the stack, your hand, the
+  MTGO (`play.py` `PlayGame._yields`): "Pass until a spell is cast" passes your priority until a spell is put onto the
+  stack (one that was not there when you yielded) or the turn ends; "Always pass at your upkeep" (at this step of
+  your or the bot's turn) passes there from now on while no spell is on the stack (such steps are struck out in the
+  step strip; click one to stop there again). Each zone of the table (the battlefields, the middle with the piles and the stack, your hand, the
   side column) can be resized by dragging its bottom edge (the side column's left edge); its cards follow, the sizes
   stay in the browser, and a double click puts a zone back.
   Naming a card (Predict) shows a search box over the names, in the Quiz too (`static/names.js`): typing filters
