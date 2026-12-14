@@ -195,8 +195,15 @@ button.small,.opts button.small{min-height:34px;padding:0 10px;font-size:13px;fo
 .opts button.pass{background:transparent}
 .opts button.plain img{display:none}
 .side{display:grid;gap:14px}
-.log{font-size:14px;color:var(--mute);max-height:min(60vh,520px);overflow:auto;margin:0;padding:0;list-style:none}
-.log li{margin:2px 0}.log li.turn{color:var(--ink);font-weight:600;margin-top:8px}
+/* the log (app.js logHtml): rows marked with the colour of the seat they are about, turns as headings, card names to hover */
+.log{font-size:14px;color:#cfe3e1;max-height:min(60vh,520px);overflow:auto;margin:0;padding:0;list-style:none}
+.log li{margin:1px 0;padding:1px 0 1px 8px;border-left:3px solid transparent}
+.log li.me{border-left-color:color-mix(in srgb,var(--me) 70%,transparent)}.log li.opp{border-left-color:color-mix(in srgb,var(--opp) 70%,transparent)}
+.log li.sys{color:var(--mute)}
+.log li.turn{font-weight:800;font-size:15px;margin-top:10px;padding:2px 8px;border-left-width:0;border-radius:6px;background:rgba(0,0,0,.2)}
+.log li.turn.me{color:var(--me)}.log li.turn.opp{color:var(--opp)}
+.log .lst{display:inline-block;margin-right:6px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--mute)}
+.log .cn{font-weight:600;color:var(--ink);text-decoration:underline dotted color-mix(in srgb,var(--ink) 40%,transparent);text-underline-offset:3px;cursor:help}
 .hintbtn{border-style:dashed;color:var(--mute)}
 .thinking{display:flex;gap:10px;align-items:center;color:var(--mute)}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--coral);animation:pulse 1s infinite alternate}

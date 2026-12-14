@@ -342,7 +342,7 @@ function previewHtml(name) {
     <p class="ty">${esc(c ? c.type : '')}${c && c.pt ? ' · ' + esc(c.pt) : ''}</p><p>${esc(c ? c.text : 'No card text here.')}</p></div>`;
 }
 function hoverPreview(e) {
-  const el = e.target.closest('.card[data-name]');
+  const el = e.target.closest('.card[data-name],.cn[data-name]');
   const box = $('preview');
   if (!el || el.classList.contains('back')) { box.hidden = true; return; }
   box.innerHTML = previewHtml(el.dataset.name);
@@ -380,12 +380,32 @@ function openMenu(anchor, title, opts, names, onPick) {
   const first = m.querySelector('button'); if (first) first.focus();
 }
 
-function logHtml(lines, names) {
-  return lines.map(l => {
-    const m = /^T(\d+) (\S+) (.*)$/.exec(l);
-    const body = turnLine(m ? m[3] : l, names);
-    const turn = /^Turn \d+ - /.test(body);
-    return `<li${turn ? ' class="turn"' : ''}>${esc(fixText(body, names))}</li>`;
+// The log (names.js logRows): a turn's heading in its player's colour, each row marked with the colour of the seat it
+// is about, the step named where it changes, card names you can hover (or tap) for the card.
+let CARD_RE = null;
+function withCards(text) {
+  if (!CARD_RE) {
+    const ns = Object.keys(S.cards).sort((a, b) => b.length - a.length).map(reLit);
+    if (!ns.length) return esc(text);
+    CARD_RE = new RegExp(`(?<![A-Za-z])(?:${ns.join('|')})(?![A-Za-z])`, 'g');
+  }
+  let out = '', k = 0;
+  for (const m of text.matchAll(CARD_RE)) {
+    out += `${esc(text.slice(k, m.index))}<span class="cn" data-name="${esc(m[0])}">${esc(m[0])}</span>`;
+    k = m.index + m[0].length;
+  }
+  return out + esc(text.slice(k));
+}
+function logHtml(lines, names, me) {
+  let step = null;
+  return logRows(lines).map(r => {
+    const side = r.who == null ? 'sys' : r.who === me ? 'me' : 'opp';
+    if (r.turn) { step = null; return `<li class="turn ${side}">${esc(turnLine(r.text, names))}</li>`; }
+    let text = fixText(r.text, names);
+    if (/^You /.test(text)) text = text.replace(/ their hand\b/, ' your hand');
+    const tag = r.step && r.step !== step ? `<span class="lst">${esc(stepWord(r.step))}</span>` : '';
+    step = r.step;
+    return `<li class="${side}">${tag}${withCards(text)}</li>`;
   }).join('') || '<li>(nothing yet)</li>';
 }
 function where(v, names) {
@@ -641,7 +661,7 @@ function drawGame() {
   $('phases').innerHTML = phaseHtml(v, names);
   centerStep($('phases'));
   const log = $('log'), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
-  log.innerHTML = logHtml(v.log, names);
+  log.innerHTML = logHtml(v.log, names, v.me);
   if (atEnd || !log.dataset.seen) { log.scrollTop = log.scrollHeight; log.dataset.seen = 1; }
   fillSims($('gsims'), v.sims);
   $('g_auto_pass').checked = !!(v.settings || {}).auto_pass;
@@ -685,6 +705,8 @@ function drawGame() {
   if ($('again')) $('again').onclick = leaveGame;
 }
 function boardClick(e) {
+  const cn = e.target.closest('.cn[data-name]');   // a card's name in the log: its card (hover shows it already)
+  if (cn) { if (!HOVER) showCard(cn.dataset.name); return; }
   const pile = e.target.closest('.pile[data-zone]');
   if (pile) { const z = pile.dataset.zone; S.userOpen[z] = !S.open[z]; S.tab === 'quiz' ? drawQuiz() : S.tab === 'who' ? drawWho() : drawGame(); return; }
   const quiz = S.tab === 'quiz';
@@ -848,7 +870,7 @@ function drawQuiz() {
   const need = zonesOf(v, new Set(map.byId.keys()));
   S.open = {graveyard: S.userOpen.graveyard || need.has('graveyard'), exile: S.userOpen.exile || need.has('exile')};
   let h = `<div class="layout"><section class="table" aria-label="Position"><div class="phasebar">${phaseHtml(v, names)}</div><div id="qboard" class="board">${boardHtml(v, names)}</div></section>
-    <aside class="side"><div class="panel"><h2>What led here</h2><ul class="log" id="qlog">${logHtml(v.log, names)}</ul></div></aside></div>
+    <aside class="side"><div class="panel"><h2>What led here</h2><ul class="log" id="qlog">${logHtml(v.log, names, v.me)}</ul></div></aside></div>
     <div class="panel" style="margin-top:14px">
     <h2>${esc(KIND[s.kind] || s.kind)} · ${where(v, names)}${S.qgame && s.place ? ` · spot ${s.place[0]} of ${s.place[1]} in this game` : ''}</h2>
     <p class="note">You are the network's seat (Player ${v.me + 1}).${v.stack.length ? ` ${v.stack.length} on the stack.` : ''} Spot ${esc(s.id)} from a ${s.source === 'bot-game' ? 'network-vs-network game' : 'game against a person'}, network ${esc(s.ckpt)}.</p>`;
@@ -971,7 +993,7 @@ document.addEventListener('click', e => {
   if (!e.menuOpened && !e.target.closest('#menu')) $('menu').hidden = true;
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('card').hidden = true; $('menu').hidden = true; } });
-for (const id of ['board', 'quiz', 'who']) {
+for (const id of ['board', 'quiz', 'who', 'log']) {
   $(id).addEventListener('click', boardClick);
   $(id).addEventListener('keydown', boardKey);
   if (HOVER) {

@@ -19,7 +19,12 @@ A small web app over the engine and a run's checkpoint:
   its first line says where the game is ("Your upkeep · 1 on the stack"), the next what is asked ("Vision Charm (your
   spell) is on the stack. Respond, or pass to let it resolve."); the main answer comes first and stands out, with what
   it does under it ("Vision Charm resolves", "to the draw step"); floating mana and the yields sit below a line; it
-  also lists every option. You never see the bot's hand: the
+  also lists every option. The game log reads as a game (`names.js` `logRows`): each turn is a heading in its
+  player's colour, each row is marked with the colour of the seat it is about and names its step where the step
+  changes; zone moves another line already tells are left out ("Predict Hand -> Stack" beside "You cast Predict"), a
+  spell leaving the stack says it resolved, other moves are worded ("Memory Lapse: library → graveyard"), a cast shows
+  its target ("You cast Metamorphose → Izzet Boilerworks") and a run of mana abilities is one row ("You tap Island,
+  Island for mana"). Card names in the log show the card on hover (tap on a phone). You never see the bot's hand: the
   page only receives your seat's view (`core.seat_view`), and the log names a card moved between the library and a
   hand only to the seat that knows it (`core.SeatLogs`). The search never reads the real hidden cards either: with
   `redet` every simulation deals them again from the bot's own information. Bot strength is the simulations per
