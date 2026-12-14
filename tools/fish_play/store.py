@@ -140,25 +140,50 @@ class Store:
         r = self._q('SELECT * FROM spots WHERE id=?', (sid,))
         return _decode_spot(r[0]) if r else None
 
-    def next_spot(self, user, exclude=(), stale_after=3600.0, rng=None, prefer_ckpt=None):
+    def next_spot(self, user, exclude=(), stale_after=3600.0, rng=None, prefer_ckpt=None, game=None):
         """A spot `user` has not answered: from a bot game or a finished (or long-idle) game of the page - never
         from a game still being played, whose bot hand it would show. The spots of checkpoint `prefer_ckpt` (the one
         being served) come first; then spots where the choice matters (the choices' win chances `MATTERS` apart or
-        more), then the least sure (lowest top share), with a little shuffle among the first few."""
+        more), then the least sure (lowest top share), with a little shuffle among the first few. With `game`: that
+        game's spots only, in the order they came up (move number), no shuffle."""
         now = time.time()
-        rows = self._q("""SELECT s.id, s.top_share FROM spots s LEFT JOIN games g ON g.id = s.game_id
+        order = ('s.n_actions ASC' if game else
+                 '(s.ckpt IS ?) DESC, (COALESCE(s.q_range, 0) >= ?) DESC, s.top_share ASC, s.created ASC')
+        rows = self._q(f"""SELECT s.id, s.top_share FROM spots s LEFT JOIN games g ON g.id = s.game_id
                           WHERE s.retired = 0
                             AND (g.id IS NULL OR g.kind != 'human' OR g.over = 1 OR g.updated < ?)
                             AND s.id NOT IN (SELECT spot_id FROM answers WHERE user = ?)
-                          ORDER BY (s.ckpt IS ?) DESC, (COALESCE(s.q_range, 0) >= ?) DESC, s.top_share ASC,
-                                   s.created ASC LIMIT 200""",
-                       (now - stale_after, user, prefer_ckpt, MATTERS))
+                            {'AND s.game_id = ?' if game else ''}
+                          ORDER BY {order} LIMIT 200""",
+                       (now - stale_after, user, game) if game else (now - stale_after, user, prefer_ckpt, MATTERS))
         rows = [r for r in rows if r['id'] not in set(exclude)]
         if not rows:
             return None
+        if game:
+            return self.spot(rows[0]['id'])
         k = min(len(rows), 5)
         pick = rows[(rng.randrange(k) if rng else 0)]
         return self.spot(pick['id'])
+
+    def spot_games(self, user, stale_after=3600.0):
+        """The games with quiz spots (those next_spot may give), `user`'s own games first, then the newest: per game
+        its id, kind, player, checkpoint, when, its spots and how many of them `user` answered."""
+        rows = self._q("""SELECT s.game_id id, g.kind kind, g.user player, g.ckpt ckpt, MIN(s.created) created,
+                                 COUNT(*) spots,
+                                 SUM(s.id IN (SELECT spot_id FROM answers WHERE user = ?)) answered
+                          FROM spots s LEFT JOIN games g ON g.id = s.game_id
+                          WHERE s.retired = 0 AND s.game_id IS NOT NULL
+                            AND (g.id IS NULL OR g.kind != 'human' OR g.over = 1 OR g.updated < ?)
+                          GROUP BY s.game_id
+                          ORDER BY (g.kind = 'human' AND g.user = ?) DESC, created DESC LIMIT 100""",
+                       (user, time.time() - stale_after, user))
+        return rows
+
+    def spot_place(self, s):
+        """Where spot `s` lies in its game: (its number in move order from 1, the game's spots)."""
+        r = self._q("""SELECT SUM(n_actions < ?) before, COUNT(*) n FROM spots WHERE game_id = ? AND retired = 0""",
+                    (s['n_actions'], s['game_id']))[0]
+        return (r['before'] or 0) + 1, r['n']
 
     def counts(self, user=None):
         out = {'spots': self._q('SELECT COUNT(*) n FROM spots WHERE retired=0')[0]['n'],
