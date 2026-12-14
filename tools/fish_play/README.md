@@ -9,7 +9,9 @@ A small web app over the engine and a run's checkpoint:
   (with the positions you know), graveyard, exile and the stack between; a strip of the turn's steps above. Cards are
   pictures (hover one for a large view, tap it on a phone). You act on the board: whatever the decision can act on
   glows (a card in hand to cast or play, a land to tap, a target, an attacker, a player) and a click does it; a card
-  with more than one move, or any card on a touch screen, opens a menu of its moves. The rest (passing, modes, yes or
+  with more than one move, or any card on a touch screen, opens a menu of its moves. Turns are counted by round, as
+  the user asked: both players have turn 1, then both turn 2 ("Turn 3 · You" is the engine's turn 5 or 6; `names.js`
+  `roundOf`), in the step strip, the log and the quiz headers; the engine's own counter is unchanged. The rest (passing, modes, yes or
   no, naming a card) are buttons in the prompt box, which also lists every option. You never see the bot's hand: the
   page only receives your seat's view (`core.seat_view`), and the log names a card moved between the library and a
   hand only to the seat that knows it (`core.SeatLogs`). The search never reads the real hidden cards either: with
