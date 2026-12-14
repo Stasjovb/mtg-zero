@@ -23,7 +23,7 @@ const S = {
   token: localStorage.getItem('fishToken') || '',
   tab: 'play', status: null, cards: {}, gid: localStorage.getItem('fishGame') || null, view: null, poll: null,
   hint: null, spot: null, pick: null, cert: null, skipped: [], reveal: null,
-  open: {}, userOpen: {}, amap: null, qmap: null,
+  open: {}, userOpen: {}, amap: null, qmap: null, nameQ: {key: null, q: ''},
   zones: JSON.parse(localStorage.getItem('fishZones') || '{}'),
 };
 {
@@ -85,6 +85,8 @@ function nameOption(t, d, v) {
   }
   if (land && d.kind === 'ChooseMode' && t === 'No more modes') return /color word/i.test(text) ? 'A colour word (changes nothing)' : 'Another land type';
   if (land && d.kind === 'ChooseColor' && BASIC_OF[t]) return BASIC_OF[t];
+  // naming a card: "pass" names a card no card of the game has (engine: Game::nameable_defs)
+  if (d.kind === 'NameCard' && t === 'pass') return 'Name a card not in this game';
   return t;
 }
 function kindLabel(v, d) {
@@ -476,6 +478,36 @@ function wireOrder() {
     setGame(S.view);
   };
 }
+// Naming a card (Predict, ...): a search box over the named options. Typing filters them, the name starting with the
+// text first, then a word of it, then anywhere (names.js: case and accents ignored, so "d" shows Dandan); Enter takes
+// the first match. The text stays across redraws of the same decision (key). id: the play dock's box or the quiz's.
+const nameSearchHtml = id => `<label class="namesearch"><span>Search</span><input id="${id}" type="search" autocomplete="off"
+  spellcheck="false" placeholder="Type a card name…" aria-describedby="${id}hits"></label><p class="how namehits" id="${id}hits" aria-live="polite"></p>`;
+function wireNameSearch(id, box, items, key, onEnter) {
+  const input = $(id), hits = $(id + 'hits');
+  if (!input || !box) return;
+  const named = items.filter(el => el.dataset.n);
+  const tail = items.find(el => !el.dataset.n);  // "Name a card not in this game" stays last, never filtered
+  const apply = () => {
+    const q = input.value;
+    S.nameQ = {key, q};
+    const shown = filterNames(q, named, el => el.dataset.n);
+    for (const el of named) { el.hidden = !shown.includes(el); el.classList.remove('first'); }
+    for (const el of shown) box.insertBefore(el, tail && tail.parentNode === box ? tail : null);
+    if (q.trim() && shown[0]) shown[0].classList.add('first');
+    hits.textContent = !q.trim() ? '' : shown.length ? `${shown.length} match${shown.length > 1 ? 'es' : ''}; Enter takes ${shown[0].dataset.n}.`
+      : 'No card name has that in it.';
+  };
+  input.oninput = apply;
+  input.onkeydown = e => {
+    if (e.key === 'Enter') { e.preventDefault(); const f = named.find(el => !el.hidden && el.classList.contains('first')); if (f) onEnter(f); }
+    else if (e.key === 'Escape' && input.value) { e.preventDefault(); input.value = ''; apply(); }
+  };
+  const again = S.nameQ.key === key;
+  if (again) input.value = S.nameQ.q;
+  apply();
+  if (HOVER || again) input.focus({preventScroll: true});
+}
 async function hint() {
   const b = $('hintbtn');
   b.disabled = true; b.textContent = 'The network is thinking…';
@@ -495,7 +527,7 @@ function cardNameIn(t) {
 }
 function optButton(o, names, cls) {
   const n = cardNameIn(o.t), c = n && S.cards[n];
-  return `<button data-a="${o.a}" class="${cls || ''}${n ? ' withcard' : ''}">${n && c && c.img ? `<img src="${imgUrl(n)}" alt="">` : ''}<span>${esc(optText(o.t, names))}</span></button>`;
+  return `<button data-a="${o.a}"${n ? ` data-n="${esc(n)}"` : ''} class="${cls || ''}${n ? ' withcard' : ''}">${n && c && c.img ? `<img src="${imgUrl(n)}" alt="">` : ''}<span>${esc(optText(o.t, names))}</span></button>`;
 }
 function hintMarks(root, map, hint) {
   // the network's share of the search on each card / player it would act on
@@ -560,10 +592,12 @@ function drawGame() {
     const rest = map.rest;
     const pass = rest.filter(o => /^(Pass priority|Done|No \(more\) attackers|No more modes|Done activating mana abilities|Activate mana abilities|pass)$/.test(o.t) || / doesn't block$/.test(o.t));
     const other = rest.filter(o => !pass.includes(o));
+    const naming = d.kind === 'NameCard' && other.filter(o => cardNameIn(o.t)).length > 1;
     h += `<p class="ctx"><b>${esc(kindLabel(v, d))}</b>${v.stack.length ? ` · ${v.stack.length} on the stack` : ''}</p>
       ${onBoard ? `<p class="how">Click a glowing ${map.byPlayer.size && !map.byId.size ? 'player' : 'card'}${other.length || pass.length ? ', or:' : '.'}</p>` : ''}
       ${orderOpts(d, other).length > 1 ? orderHtml(orderOpts(d, other)) : ''}
-      <div class="opts">${other.map(o => optButton(o, names)).join('')}${pass.map(o => optButton(o, names, 'pass')).join('')}</div>
+      ${naming ? nameSearchHtml('gname') : ''}
+      <div class="opts" id="dockopts">${other.map(o => optButton(o, names)).join('')}${pass.map(o => optButton(o, names, 'pass')).join('')}</div>
       ${d.kind === 'Priority' ? `<div class="btns yields"><button id="yieldspell" class="pass" title="Pass now and keep passing for the rest of this turn, until a spell is put onto the stack">Pass: yield until a spell</button>
         <button id="yieldstop" class="ghost" title="Pass here now, and at this step of ${v.active === v.me ? 'your' : "the bot's"} turn from now on, unless a spell is on the stack (click the step above to stop here again)">Yield to this stop</button></div>` : ''}
       ${((v.settings || {}).stops || []).length ? `<p class="ctx">You yield to ${v.settings.stops.length} stop${v.settings.stops.length > 1 ? 's' : ''} (struck out above). <button id="unstops" class="ghost">Stop at every step again</button></p>` : ''}
@@ -585,6 +619,7 @@ function drawGame() {
     }
   }
   wireOrder();
+  if ($('gname')) wireNameSearch('gname', $('dockopts'), [...$('dockopts').children], `game ${S.gid} ${v.n_actions}`, b => b.click());
   if ($('hintbtn')) $('hintbtn').onclick = hint;
   if ($('yieldspell')) $('yieldspell').onclick = () => setSettings({yield: true});
   if ($('yieldstop')) $('yieldstop').onclick = () => toggleStop(v.step);
@@ -669,8 +704,9 @@ function drawQuiz() {
     <h2>${esc(KIND[s.kind] || s.kind)} · ${where(v)}</h2>
     <p class="note">You are the network's seat (Player ${v.me + 1}).${v.stack.length ? ` ${v.stack.length} on the stack.` : ''} Spot ${esc(s.id)} from a ${s.source === 'bot-game' ? 'network-vs-network game' : 'game against a person'}, network ${esc(s.ckpt)}.</p>`;
   if (!answered) {
-    h += `<div class="choices" role="radiogroup" aria-label="Your move">${s.choices.map(c => { const n = cardNameIn(c.t), cd = n && S.cards[n];
-      return `<label class="choice"><input type="radio" name="pick" value="${c.a}"${S.pick === c.a ? ' checked' : ''}>${cd && cd.img ? `<img src="${imgUrl(n)}" alt="">` : ''} <span>${esc(optText(c.t, names))}</span></label>`; }).join('')}</div>
+    const naming = s.kind === 'NameCard' && s.choices.filter(c => cardNameIn(c.t)).length > 1;
+    h += `${naming ? nameSearchHtml('qname') : ''}<div class="choices" id="qchoices" role="radiogroup" aria-label="Your move">${s.choices.map(c => { const n = cardNameIn(c.t), cd = n && S.cards[n];
+      return `<label class="choice"${n ? ` data-n="${esc(n)}"` : ''}><input type="radio" name="pick" value="${c.a}"${S.pick === c.a ? ' checked' : ''}>${cd && cd.img ? `<img src="${imgUrl(n)}" alt="">` : ''} <span>${esc(optText(s.kind === 'NameCard' && c.t === 'pass' ? 'Name a card not in this game' : c.t, names))}</span></label>`; }).join('')}</div>
       <p class="note">How sure are you?</p>
       <div class="cert" role="group" aria-label="Certainty">${(S.status ? S.status.certainties : [50, 70, 90, 100]).map(c => `<button data-cert="${c}" aria-pressed="${S.cert === c}">${c}%</button>`).join('')}</div>
       <label class="note" for="comment">Why (optional)</label><textarea id="comment" maxlength="500"></textarea>
@@ -691,6 +727,7 @@ function drawQuiz() {
   markPick();
   const ql = $('qlog'); if (ql) ql.scrollTop = ql.scrollHeight;
   for (const i of document.querySelectorAll('input[name=pick]')) i.onchange = () => pickChoice(+i.value);
+  if ($('qname')) wireNameSearch('qname', $('qchoices'), [...$('qchoices').children], `spot ${s.id}`, l => pickChoice(+l.querySelector('input').value));
   for (const l of document.querySelectorAll('.choice')) {
     const a = +l.querySelector('input').value, cs = qopts.filter(q => q.a === a && q.c != null).map(q => q.c);
     const hl = on => { for (const c of cs) for (const x of document.querySelectorAll(`#qboard [data-id="${c}"]`)) x.classList.toggle('hl', on); };

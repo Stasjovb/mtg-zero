@@ -125,7 +125,7 @@ def create_app(ctx):
         # the page names its script and styles with their file times, so a changed one is never served from a cache
         with open(os.path.join(STATIC, 'index.html'), encoding='utf-8') as f:
             page = f.read()
-        for name in ('style.css', 'app.js'):
+        for name in ('style.css', 'names.js', 'app.js'):
             v = int(os.path.getmtime(os.path.join(STATIC, name)))
             page = page.replace(f'/static/{name}"', f'/static/{name}?v={v}"')
         return Response(page, mimetype='text/html')
