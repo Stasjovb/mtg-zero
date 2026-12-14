@@ -28,6 +28,9 @@ A small web app over the engine and a run's checkpoint:
   click one to stop there again). Each zone of the table (the battlefields, the middle with the stack, your hand, the
   side column) can be resized by dragging its bottom edge (the side column's left edge); its cards follow, the sizes
   stay in the browser, and a double click puts a zone back.
+  Naming a card (Predict) shows a search box over the names, in the Quiz too (`static/names.js`): typing filters
+  them, names that start with the text first, then a word of the name, then anywhere, ignoring case and accents
+  ("d" shows Dandân); Enter takes the first match. "Name a card not in this game" (the engine's pass) stays below.
 * **Quiz**: decisions where the network's search had no clear favourite, shown from the deciding seat's view (its
   own hand, never the opponent's). You pick a move and a certainty (50 / 70 / 90 / 100%), optionally say why; the
   network's numbers are shown after you answer, with everyone's answers so far. A card a choice acts on glows on the

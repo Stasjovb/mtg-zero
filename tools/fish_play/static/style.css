@@ -239,3 +239,9 @@ body.resizing{user-select:none;cursor:grabbing}
 .oitem.dragging{opacity:.4}
 .oitem:focus-visible{outline:2px solid var(--coral);border-radius:6px}
 .onum{font:700 11px var(--font);color:var(--mute)}
+/* naming a card: the search box over the names (app.js wireNameSearch) */
+.namesearch{display:flex;gap:8px;align-items:center;margin:0 0 4px;color:var(--mute);font-size:14px}
+.namesearch input{flex:1;min-width:0}
+.namehits:empty{display:none}
+.opts [hidden],.choices [hidden]{display:none!important}
+.opts button.first,.choice.first{box-shadow:0 0 0 3px var(--coral)}

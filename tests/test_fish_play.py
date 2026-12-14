@@ -5,6 +5,8 @@ import json
 import os
 import random
 import re
+import shutil
+import subprocess
 import sys
 import time
 
@@ -434,7 +436,8 @@ def test_card_pictures_and_the_page(tmp_path):
     t = c.get('/api/cards', headers={'X-Fish-Token': 't'}).get_json()
     assert t['Island']['img'] is True and t['Portent']['img'] is False
     page = c.get('/').get_data(as_text=True)
-    assert re.search(r'/static/app\.js\?v=\d+"', page) and re.search(r'/static/style\.css\?v=\d+"', page)
+    assert re.search(r'/static/app\.js\?v=\d+"', page) and re.search(r'/static/names\.js\?v=\d+"', page) \
+        and re.search(r'/static/style\.css\?v=\d+"', page)
 
 
 def test_quiz_only_server(client):
@@ -479,3 +482,25 @@ def test_yielding_until_a_spell_and_to_stops(client):
         c.post(f'/api/game/{gid}/move', json={'a': rng.choice(d['options'])['a']})
     assert yields
     assert c.post(f'/api/game/{gid}/settings', json={'settings': {'yield': False}}).get_json()['settings']['yield'] is None
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='node runs the page\'s name search (static/names.js)')
+def test_naming_a_card_search():
+    # Predict's name-a-card box: the name starting with the text first, then a word of it, then anywhere; case and
+    # accents ignored ("d" shows Dandan, "DANDAN" too); the order inside a rank is the options' own
+    names = ['Brainstorm', 'Island', 'Accumulated Knowledge', 'Dance of the Skywise', 'Dand\u00e2n', 'Diminishing Returns',
+             'Halimar Depths', 'Mind Bend', 'Predict', 'Svyelunite Temple', 'Temple of Epiphany']
+    js = os.path.join(ROOT, 'tools', 'fish_play', 'static', 'names.js')
+    prog = ('const N = require(process.argv[1]); const names = JSON.parse(process.argv[2]);'
+            'const out = {}; for (const q of JSON.parse(process.argv[3])) out[q] = N.filterNames(q, names, x => x);'
+            'process.stdout.write(JSON.stringify(out));')
+    qs = ['d', 'DANDAN', 'dand\u00e2n', '  te', 'temple', 'ict', '', 'zzz']
+    r = subprocess.run(['node', '-e', prog, js, json.dumps(names), json.dumps(qs)], capture_output=True, check=True)
+    got = json.loads(r.stdout.decode('utf-8'))
+    assert got['d'] == ['Dance of the Skywise', 'Dand\u00e2n', 'Diminishing Returns', 'Halimar Depths',
+                        'Island', 'Accumulated Knowledge', 'Mind Bend', 'Predict']
+    assert got['DANDAN'] == got['dand\u00e2n'] == ['Dand\u00e2n']
+    assert got['  te'] == ['Temple of Epiphany', 'Svyelunite Temple', 'Accumulated Knowledge']
+    assert got['temple'] == ['Temple of Epiphany', 'Svyelunite Temple']
+    assert got['ict'] == ['Predict']
+    assert got[''] == names and got['zzz'] == []
