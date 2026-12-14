@@ -6,6 +6,9 @@
   deciding seat, the position as that seat saw it, its options, the search's numbers per option, the checkpoint.
 * `answers`: a person's answer to a spot - who, the option picked (its words and action ids), how sure (50-100%),
   the network's move and checkpoint, when.
+* `who_answers`: a person's answer to a "Who's winning?" position (who.py) - the position (a bot game and a move
+  count), the player picked and how sure, player 1's win chance by the person, the network's value head and its
+  full-information search, and player 1's real result; `who_net`: the network's numbers per position and checkpoint.
 
   python tools/fish_play/store.py export --db runs/fish-play/fishplay.db --what answers --out answers.jsonl
 """
@@ -38,6 +41,15 @@ CREATE TABLE IF NOT EXISTS answers (
   net_action INTEGER, net_text TEXT, ckpt TEXT, engine TEXT, agrees INTEGER, comment TEXT
 );
 CREATE INDEX IF NOT EXISTS answers_spot ON answers(spot_id);
+CREATE TABLE IF NOT EXISTS who_answers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, pos_id TEXT NOT NULL, game_id TEXT NOT NULL, n_actions INTEGER NOT NULL,
+  user TEXT NOT NULL, created REAL NOT NULL, pick INTEGER NOT NULL, certainty INTEGER NOT NULL,
+  person REAL NOT NULL, value REAL NOT NULL, search REAL NOT NULL, result REAL NOT NULL, ckpt TEXT, sims INTEGER
+);
+CREATE INDEX IF NOT EXISTS who_answers_user ON who_answers(user);
+CREATE TABLE IF NOT EXISTS who_net (
+  pos_id TEXT NOT NULL, ckpt TEXT NOT NULL, numbers TEXT NOT NULL, PRIMARY KEY (pos_id, ckpt)
+);
 CREATE INDEX IF NOT EXISTS answers_user ON answers(user);
 CREATE INDEX IF NOT EXISTS spots_game ON spots(game_id);
 """
@@ -182,6 +194,28 @@ class Store:
             return self._q('SELECT * FROM answers WHERE user=? ORDER BY id', (user,))
         return self._q('SELECT * FROM answers ORDER BY id')
 
+    # ---- who's winning
+    def who_net(self, pos_id, ckpt):
+        r = self._q('SELECT numbers FROM who_net WHERE pos_id=? AND ckpt=?', (pos_id, ckpt))
+        return json.loads(r[0]['numbers']) if r else None
+
+    def set_who_net(self, pos_id, ckpt, numbers):
+        self._x('INSERT OR REPLACE INTO who_net (pos_id, ckpt, numbers) VALUES (?,?,?)', (pos_id, ckpt, json.dumps(numbers)))
+
+    def add_who_answer(self, a):
+        """Store an answer (a dict of the who_answers columns) -> its id."""
+        cur = self._x("""INSERT INTO who_answers (pos_id, game_id, n_actions, user, created, pick, certainty, person,
+                         value, search, result, ckpt, sims) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                      (a['pos_id'], a['game_id'], int(a['n_actions']), a['user'], a.get('created', time.time()),
+                       int(a['pick']), int(a['certainty']), float(a['person']), float(a['value']), float(a['search']),
+                       float(a['result']), a.get('ckpt'), a.get('sims')))
+        return cur.lastrowid
+
+    def who_answers(self, user=None):
+        if user:
+            return self._q('SELECT * FROM who_answers WHERE user=? ORDER BY id', (user,))
+        return self._q('SELECT * FROM who_answers ORDER BY id')
+
     # ---- export
     def export(self, what='answers'):
         """-> rows to write as JSON lines. 'answers': each answer with its spot's replay data (seed, spec, moves,
@@ -189,10 +223,12 @@ class Store:
         'spots': every spot; 'games': every game."""
         if what == 'games':
             return self._q('SELECT * FROM games ORDER BY created')
+        if what == 'who':
+            return self.who_answers()
         if what == 'spots':
             return [_decode_spot(r) for r in self._q('SELECT * FROM spots ORDER BY created')]
         if what != 'answers':
-            raise ValueError(f'export {what!r}: answers, spots or games')
+            raise ValueError(f'export {what!r}: answers, spots, games or who')
         out = []
         spots = {}
         for a in self.answers():
@@ -222,7 +258,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest='cmd', required=True)
     p = sub.add_parser('export')
     p.add_argument('--db', default=os.path.join('runs', 'fish-play', 'fishplay.db'))
-    p.add_argument('--what', default='answers', choices=('answers', 'spots', 'games'))
+    p.add_argument('--what', default='answers', choices=('answers', 'spots', 'games', 'who'))
     p.add_argument('--out', default='-')
     p = sub.add_parser('counts')
     p.add_argument('--db', default=os.path.join('runs', 'fish-play', 'fishplay.db'))

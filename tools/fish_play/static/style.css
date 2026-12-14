@@ -185,6 +185,10 @@ textarea{padding:8px;min-height:60px;width:100%}
 .cert button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .verdict{font-weight:800;font-size:18px;margin:0 0 6px}
 .verdict.yes{color:var(--ok)}.verdict.no{color:var(--coral)}
+/* who's winning? the answers side by side (app.js drawWho) */
+.whonums{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin:8px 0}
+.whonums div{display:grid;gap:2px;background:var(--felt);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.whonums span{font-size:17px;font-weight:700}.whonums small{color:var(--mute);font-size:13px}
 .facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:0}
 .facts dt{color:var(--mute)}.facts dd{margin:0;overflow-wrap:anywhere}
 .hist{list-style:none;margin:0;padding:0;font-size:14px}.hist li{padding:6px 0;border-top:1px solid var(--line)}
