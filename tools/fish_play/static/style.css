@@ -108,6 +108,22 @@ button.small,.opts button.small{min-height:34px;padding:0 10px;font-size:13px;fo
 .drawer{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px;border-radius:12px;background:rgba(0,0,0,.2)}
 .drawer .dl{flex-basis:100%;color:var(--mute);font-size:13px}
 
+/* ---- the floating stack (app.js stackBoxHtml): over the table while the stack holds something, cards piled oldest at
+   the back, the newest in front (last in, first out: it resolves first) */
+.board{position:relative}
+.stackbox{--stk:var(--z-mid,calc(var(--bch) * .85));--ch:var(--stk);--cw:calc(var(--stk) * .718);position:absolute;z-index:4;right:14px;
+  top:calc(50% - 120px);width:max-content;max-width:min(380px,80%);padding:0 12px 10px;border:2px solid var(--coral);border-radius:14px;
+  background:color-mix(in srgb,var(--felt2) 94%,transparent);box-shadow:0 12px 30px rgba(0,0,0,.55)}
+.stackbox .sh{margin:0 -12px 12px;padding:6px 12px;cursor:grab;touch-action:none;user-select:none;font:800 13px var(--font);color:var(--coral);
+  border-bottom:1px solid var(--line)}
+.spile{position:relative;margin-left:6px;width:calc(var(--cw) * (1 + (var(--n) - 1) * .32));height:calc(var(--ch) + (var(--n) - 1) * 16px)}
+.spi{position:absolute;left:calc(var(--i) * var(--cw) * .32);top:calc(var(--i) * 16px);z-index:calc(var(--i) + 1)}
+.spi.first .card{box-shadow:0 0 0 3px var(--coral),0 6px 14px rgba(0,0,0,.6)}
+.sord{position:absolute;z-index:3;left:-8px;top:-9px;min-width:20px;padding:0 5px;border-radius:10px;background:var(--cink);color:var(--card);
+  font:800 12px/1.5 var(--font);text-align:center;pointer-events:none}
+.spi.first .sord{background:var(--coral);color:#1b1410}
+.slist{margin:10px 0 0;padding:0 0 0 20px;font-size:13px;color:var(--mute)}.slist li.first{color:var(--ink)}
+.slist i{font-style:normal;font-weight:700;color:var(--coral)}.slist b.me{color:var(--me)}.slist b.opp{color:var(--opp)}
 /* ---- a card */
 .card{position:relative;display:inline-block;flex:none;width:var(--cw);height:var(--ch);border-radius:6px;background:#111;
   box-shadow:0 2px 4px rgba(0,0,0,.45);cursor:default;outline:none;transition:translate .12s,box-shadow .12s;vertical-align:middle}

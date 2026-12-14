@@ -202,16 +202,10 @@ function pileHtml(cards, zone, title, open) {
 function middleHtml(v, names) {
   const known = (v.library_known || []).slice().sort((a, b) => a.pos - b.pos)
     .map(k => `<li>${k.pos === 0 ? 'top' : '#' + (k.pos + 1)}: ${esc(k.name)}</li>`).join('');
-  const stack = v.stack.slice().reverse().map((x, i) => `<div class="sitem${i === 0 ? ' top' : ''}" title="${i === 0 ? 'Resolves first' : `Resolves ${i + 1}${['st', 'nd', 'rd'][i] || 'th'}`}">
-      <span class="sorder">${i === 0 ? '1 · resolves first' : i + 1}</span>
-      ${cardHtml({name: x.name, id: x.id, big: true, badges: x.spell ? [] : [x.ability === 'trigger' ? 'trigger' : 'ability'],
-        label: `${x.name}, ${names[x.controller]}'s ${x.spell ? 'spell' : 'ability'}`})}
-      <span class="sc"><b class="${x.controller === v.me ? 'me' : 'opp'}">${esc(names[x.controller])}</b>${x.targets.length ? ' → ' + esc(x.targets.map(t => fixText(t, names)).join(', ')) : ''}</span></div>`).join('');
   return `<div class="mid">
     <div class="libbox"><span class="card back small"></span><span class="pl">Library <b>${esc(v.library)}</b></span>${known ? `<ul class="known" aria-label="Library cards you know">${known}</ul>` : ''}</div>
     ${pileHtml(v.graveyard, 'graveyard', 'Graveyard', S.open.graveyard)}
     ${pileHtml(v.exile, 'exile', 'Exile', S.open.exile)}
-    <div class="stack${v.stack.length ? '' : ' empty'}" aria-label="Stack">${stack || '<span class="none">The stack is empty</span>'}</div>
   </div>
   ${['graveyard', 'exile'].filter(z => S.open[z]).map(z => `<div class="drawer" aria-label="${z}"><span class="dl">${z === 'graveyard' ? 'Shared graveyard' : 'Exile'} (oldest first)</span>
     ${v[z].map(c => cardHtml({name: c.name, id: c.id, cls: 'small'})).join('') || '<span class="none">empty</span>'}</div>`).join('')}`;
@@ -264,12 +258,56 @@ function toggleStop(step) {
   st.has(k) ? st.delete(k) : st.add(k);
   setSettings({stops: [...st]});
 }
+// The stack (the user, 2026-12-14: "a floating box on the battlefield that is moving and show the cards stacked
+// indicating which will resolve first"): a box over the table while the stack holds something; drag it by its title
+// (where it goes stays in the browser, 'fishStackPos'; a double click puts it back). Its cards are piled oldest at the
+// back, newest in front: the stack is last in, first out, so the front card (1) resolves first.
+S.stackPos = JSON.parse(localStorage.getItem('fishStackPos') || 'null');
+function stackBoxHtml(v, names) {
+  const n = v.stack.length;
+  if (!n) return '';
+  const tgt = x => x.targets.length ? ` → ${x.targets.map(t => fixText(t, names)).join(', ')}` : '';
+  const cards = v.stack.map((x, i) => `<div class="spi${i === n - 1 ? ' first' : ''}" style="--i:${i}"><span class="sord">${n - i}</span>
+    ${cardHtml({name: x.name, id: x.id, big: true, badges: x.spell ? [] : [x.ability === 'trigger' ? 'trigger' : 'ability'],
+      label: `${x.name}, ${names[x.controller]}'s ${x.spell ? 'spell' : 'ability'}, resolves ${n - i === 1 ? 'first' : `number ${n - i}`}`})}</div>`).join('');
+  const list = v.stack.slice().reverse().map((x, i) => `<li${i === 0 ? ' class="first"' : ''}><b class="${x.controller === v.me ? 'me' : 'opp'}">${esc(names[x.controller])}</b>
+    ${esc(x.name)}${x.spell ? '' : ' (ability)'}${esc(tgt(x))}${i === 0 ? ' <i>resolves first</i>' : ''}</li>`).join('');
+  const pos = S.stackPos ? ` style="left:${(S.stackPos.x * 100).toFixed(2)}%;top:${(S.stackPos.y * 100).toFixed(2)}%;right:auto"` : '';
+  return `<div class="stackbox" aria-label="The stack"${pos}><div class="sh" title="Drag to move it; double-click to put it back">Stack · ${n} · last in, first out</div>
+    <div class="spile" style="--n:${n}">${cards}</div><ol class="slist">${list}</ol></div>`;
+}
+function startStackDrag(e) {
+  const h = e.target.closest && e.target.closest('.stackbox .sh');
+  if (!h || e.button > 0) return;
+  e.preventDefault();
+  const box = h.closest('.stackbox'), br = box.offsetParent.getBoundingClientRect(), r = box.getBoundingClientRect();
+  const dx = e.clientX - r.left, dy = e.clientY - r.top;
+  document.body.classList.add('resizing');
+  const mv = ev => {
+    const x = Math.max(0, Math.min(br.width - r.width, ev.clientX - br.left - dx)), y = Math.max(0, Math.min(br.height - 40, ev.clientY - br.top - dy));
+    S.stackPos = {x: x / br.width, y: y / br.height};
+    const b = document.querySelector('.stackbox');   // (the table may have been drawn again meanwhile)
+    if (b) { b.style.left = `${S.stackPos.x * 100}%`; b.style.top = `${S.stackPos.y * 100}%`; b.style.right = 'auto'; }
+  };
+  const up = () => {
+    document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up);
+    document.removeEventListener('pointercancel', up); document.body.classList.remove('resizing');
+    localStorage.setItem('fishStackPos', JSON.stringify(S.stackPos));
+  };
+  document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+}
+function resetStackBox(e) {
+  if (!(e.target.closest && e.target.closest('.stackbox .sh'))) return;
+  S.stackPos = null; localStorage.removeItem('fishStackPos');
+  for (const b of document.querySelectorAll('.stackbox')) b.removeAttribute('style');
+}
 function boardHtml(v, names, thinking) {
   const opp = 1 - v.me;
   return `<div class="handrow opp">${avatarHtml(v, opp, names, thinking === opp)}<div class="hand">${handHtml(v, opp)}</div></div>
     ${bfHtml(v, opp)}${rz('oppbf')}
     ${middleHtml(v, names)}${rz('mid')}
     ${bfHtml(v, v.me)}${rz('mebf')}
+    ${stackBoxHtml(v, names)}
     <div class="handrow me">${avatarHtml(v, v.me, names, thinking === v.me)}<div class="hand" style="--n:${(v.players[v.me].hand || []).length || 1}">${handHtml(v, v.me)}</div></div>${rz('hand')}`;
 }
 // The strip of the turn's steps: whose turn (in their colour), then the steps in their phases (combat's labelled), the
@@ -1046,6 +1084,8 @@ $('qgame').onchange = () => { S.qgame = $('qgame').value; S.skipped = []; loadSp
 applyZones();
 document.addEventListener('pointerdown', startResize);
 document.addEventListener('dblclick', resetZone);
+document.addEventListener('pointerdown', startStackDrag);
+document.addEventListener('dblclick', resetStackBox);
 $('phases').onclick = e => { const li = e.target.closest('li[data-step]'); if (li && S.view && !S.view.over) toggleStop(li.dataset.step); };
 
 (async function init() {

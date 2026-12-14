@@ -5,11 +5,15 @@ A small web app over the engine and a run's checkpoint:
 * **Play**: you take one seat, the network's search takes the other (the run's evaluation seat: its `c_puct`,
   `chance_k`, `margin_w`, `redet`, the 'visits' move rule, a fresh tree at every decision). The table is laid out as
   on MTGO: each seat's hand at its edge, then its battlefield: its lands (identical ones piled) in the row nearest it
-  (yours at the bottom, the bot's at the top), its creatures and other permanents in the row toward the middle; the shared library (with the positions you know), graveyard, exile and
-  the stack between (a small label while it is empty); a strip of the turn's steps above. Cards are pictures (hover
+  (yours at the bottom, the bot's at the top), its creatures and other permanents in the row toward the middle; the shared library (with the positions you know), graveyard and exile
+  between; a strip of the turn's steps above. Cards are pictures (hover
   one for a large view, tap it on a phone) sized to the window's height, so the whole table fits a 900 px high window
   with a spell on the stack; a big hand overlaps to fit its row, and the cards you know in the bot's hand are face up,
-  outlined in its colour. You act on the board: whatever the decision can act on
+  outlined in its colour. The stack is a box floating over the table while it holds something (the user: "a floating
+  box on the battlefield that is moving and show the cards stacked indicating which will resolve first"): its cards
+  are piled, the oldest at the back and the newest in front, numbered in the order they resolve, with a list of who
+  cast what at what below. Magic's stack is last in, first out, so the front card (1, "resolves first") is the newest.
+  Drag the box by its title to move it (where it goes stays in the browser; a double click puts it back). You act on the board: whatever the decision can act on
   glows (a card in hand to cast or play, a land to tap, a target, an attacker, a player) and a click does it; a card
   with more than one move, or any card on a touch screen, opens a menu of its moves. Turns are counted by round, as
   the user asked: both players have turn 1, then both turn 2 ("Turn 3 · Your turn" is the engine's turn 5 or 6;
@@ -42,7 +46,7 @@ A small web app over the engine and a run's checkpoint:
   MTGO (`play.py` `PlayGame._yields`): "Pass until a spell is cast" passes your priority until a spell is put onto the
   stack (one that was not there when you yielded) or the turn ends; "Always pass at your upkeep" (at this step of
   your or the bot's turn) passes there from now on while no spell is on the stack (such steps are struck out in the
-  step strip; click one to stop there again). Each zone of the table (the battlefields, the middle with the stack, your hand, the
+  step strip; click one to stop there again). Each zone of the table (the battlefields, the middle with the piles and the stack, your hand, the
   side column) can be resized by dragging its bottom edge (the side column's left edge); its cards follow, the sizes
   stay in the browser, and a double click puts a zone back.
   Naming a card (Predict) shows a search box over the names, in the Quiz too (`static/names.js`): typing filters
