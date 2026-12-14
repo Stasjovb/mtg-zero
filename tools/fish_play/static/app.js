@@ -709,6 +709,9 @@ function drawGame() {
   const board = $('board');
   board.innerHTML = boardHtml(v, names, thinking);
   board.classList.toggle('yours', !!v.your_turn);
+  // how many battlefield rows the cards share the window's height with (a battlefield's creature row once it has one)
+  board.style.setProperty('--bfrows', [...board.querySelectorAll('.bf')]
+    .reduce((n, bf) => n + Math.max(1, [...bf.querySelectorAll('.bfrow')].filter(r => r.children.length).length), 0) || 2);
   // choosing a target or a permanent glows in another colour than a card to play
   board.classList.toggle('targeting', !!v.your_turn && /^(Target|ChoosePermanent|DeclareAttackers|DeclareBlockers)$/.test(d.kind || ''));
   const hr = board.querySelector('.handrow.me');
