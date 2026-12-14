@@ -51,6 +51,15 @@ textarea{padding:8px;min-height:60px;width:100%}
 #game>.prompt{grid-area:prompt;position:sticky;top:8px;z-index:3}#game>.logpanel{grid-area:log;margin-top:12px}
 .prompt{background:var(--felt2);border:1px solid var(--line);border-top:3px solid var(--coral);border-radius:14px;padding:12px;max-height:calc(100vh - 24px);overflow:auto}
 .prompt .ctx{color:var(--mute);font-size:14px;margin:0 0 6px}.prompt .ctx b{color:var(--ink);font-size:17px}
+/* where the game is, then what is asked (app.js promptHtml) */
+.prompt .sit{margin:0;font-weight:800;font-size:19px;line-height:1.2}.prompt .sit .onstack{font-weight:600;font-size:14px;color:var(--coral)}
+.prompt .q{margin:4px 0 10px;font-size:15px;color:var(--ink)}
+.opts.mainopts button.primary,.opts.mainopts button.primary.pass{background:var(--coral);border-color:var(--coral);color:#1b1410}
+.opts.mainopts button.primary{min-height:52px;padding:4px 18px;flex-direction:column;align-items:flex-start;justify-content:center;gap:0}
+.opts.mainopts button.primary small{font-weight:600;font-size:12px;opacity:.8}
+.prompt .more{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.prompt .more .opts{display:contents}
+button.small,.opts button.small{min-height:34px;padding:0 10px;font-size:13px;font-weight:600}
 .prompt .how{margin:0 0 8px;font-weight:600;color:var(--coral)}
 .prompt details.all{margin:8px 0 0;color:var(--mute);font-size:14px}.prompt details.all summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
 .prompt .btns{margin-top:8px}
@@ -154,13 +163,21 @@ textarea{padding:8px;min-height:60px;width:100%}
 .avatar .lf{font-weight:800;font-size:30px;line-height:1.05;font-variant-numeric:tabular-nums}
 .avatar .sm{font-size:12px;line-height:1.25;color:var(--mute)}
 
-/* ---- the turn's steps */
-.phasebar{margin:0 0 8px}
-.phases{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:0;font-size:12px}
-.phases li{padding:2px 7px;border-radius:999px;background:rgba(0,0,0,.2);color:var(--mute)}
-.phases li.past{opacity:.6}
-.phases li.who{background:transparent;font-weight:700;color:var(--ink);padding-left:0}
-.phases.mine li.now{background:var(--me);color:#1b1410;font-weight:700}.phases.theirs li.now{background:var(--opp);color:#06222e;font-weight:700}
+/* ---- the turn's steps (app.js phaseHtml): whose turn, then the steps grouped by phase */
+.phasebar{margin:0 0 10px}
+.phases{display:flex;align-items:center;gap:10px 14px;font-size:13px}
+.phases .who{flex:none;font-weight:800;font-size:15px;padding:4px 12px;border-radius:999px;border:2px solid currentColor}
+.phases.mine .who{color:var(--me)}.phases.theirs .who{color:var(--opp)}
+.phases ol{list-style:none;margin:0;padding:0;display:flex;gap:4px;align-items:center}
+.phases .steps{position:relative;flex:1;gap:6px 10px;flex-wrap:wrap}
+.phases .grp{display:flex;align-items:center;gap:6px}
+.phases .grp,.phases .grp>ol,.phases .grp li{flex:none}
+.phases .grp+.grp{border-left:1px solid var(--line);padding-left:10px}
+.phases .gl{color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.phases .steps ol li{padding:3px 9px;border-radius:999px;background:rgba(0,0,0,.22);color:var(--mute);white-space:nowrap}
+.phases .steps li.past{opacity:.55}
+.phases.mine li.now{background:var(--me);color:#1b1410;font-weight:800;box-shadow:0 0 10px color-mix(in srgb,var(--me) 60%,transparent)}
+.phases.theirs li.now{background:var(--opp);color:#06222e;font-weight:800;box-shadow:0 0 10px color-mix(in srgb,var(--opp) 60%,transparent)}
 
 /* ---- the card preview (hover), the card sheet (tap) and a card's move menu */
 .preview{position:fixed;z-index:15;width:250px;pointer-events:none;background:var(--card);color:var(--cink);border-radius:12px;overflow:hidden;
@@ -242,8 +259,9 @@ body.resizing{user-select:none;cursor:grabbing}
   .opts button{min-height:38px;padding:0 10px;font-size:14px}.opts{gap:6px}
   .top{align-items:center;padding-top:6px;gap:6px 12px}.tabs{order:3;width:100%}.tabs button{flex:1;min-height:38px}
   h1{font-size:22px}.brand .sub{display:none}.who-am-i input{width:7em;min-height:34px}
-  .log{max-height:40vh}.phases{font-size:12px}
-  .phases li:not(.who):not(.now){display:none}
+  .log{max-height:40vh}.phases{font-size:12px;gap:8px}.phases .who{font-size:13px;padding:2px 8px}
+  .phases .steps{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.phases .steps::-webkit-scrollbar{display:none}
+  .phases .grp+.grp{padding-left:8px}.phases .steps{gap:8px}
   .gamebar{gap:6px 10px;margin:2px 0 6px}.gamebar .status{display:none}.gamebar .spacer{display:none}
   .gamebar button{min-height:36px;padding:0 10px}.gamebar select{min-height:34px}
   .mini .lt{display:none}.mini .st{display:inline}

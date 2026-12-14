@@ -12,9 +12,14 @@ A small web app over the engine and a run's checkpoint:
   outlined in its colour. You act on the board: whatever the decision can act on
   glows (a card in hand to cast or play, a land to tap, a target, an attacker, a player) and a click does it; a card
   with more than one move, or any card on a touch screen, opens a menu of its moves. Turns are counted by round, as
-  the user asked: both players have turn 1, then both turn 2 ("Turn 3 · You" is the engine's turn 5 or 6; `names.js`
-  `roundOf`), in the step strip, the log and the quiz headers; the engine's own counter is unchanged. The rest (passing, modes, yes or
-  no, naming a card) are buttons in the prompt box, which also lists every option. You never see the bot's hand: the
+  the user asked: both players have turn 1, then both turn 2 ("Turn 3 · Your turn" is the engine's turn 5 or 6;
+  `names.js` `roundOf`), in the step strip, the log and the quiz headers; the engine's own counter is unchanged. The
+  step strip names whose turn it is in their colour, then the steps by phase (combat's labelled), the current one
+  filled. The rest (passing, modes, yes or no, naming a card) are buttons in the prompt box (`app.js` `promptHtml`):
+  its first line says where the game is ("Your upkeep · 1 on the stack"), the next what is asked ("Vision Charm (your
+  spell) is on the stack. Respond, or pass to let it resolve."); the main answer comes first and stands out, with what
+  it does under it ("Vision Charm resolves", "to the draw step"); floating mana and the yields sit below a line; it
+  also lists every option. You never see the bot's hand: the
   page only receives your seat's view (`core.seat_view`), and the log names a card moved between the library and a
   hand only to the seat that knows it (`core.SeatLogs`). The search never reads the real hidden cards either: with
   `redet` every simulation deals them again from the bot's own information. Bot strength is the simulations per
@@ -26,10 +31,10 @@ A small web app over the engine and a run's checkpoint:
   its rules text's bullets (Vision Charm), a land type question as a spell resolves names the land types (Vision Charm,
   Crystal Spray, Mind Bend; Crystal Spray's other word is "a colour word", which changes nothing) and its colour
   question the basic land types, and Diminishing Returns' "draws up to seven" the number of cards. Two yields, as on
-  MTGO (`play.py` `PlayGame._yields`): "Pass: yield until a spell" passes your priority until a spell is put onto the
-  stack (one that was not there when you yielded) or the turn ends; "Yield to this stop" passes at this step
-  of your or the bot's turn from now on while no spell is on the stack (yielded steps are struck out in the step strip;
-  click one to stop there again). Each zone of the table (the battlefields, the middle with the stack, your hand, the
+  MTGO (`play.py` `PlayGame._yields`): "Pass until a spell is cast" passes your priority until a spell is put onto the
+  stack (one that was not there when you yielded) or the turn ends; "Always pass at your upkeep" (at this step of
+  your or the bot's turn) passes there from now on while no spell is on the stack (such steps are struck out in the
+  step strip; click one to stop there again). Each zone of the table (the battlefields, the middle with the stack, your hand, the
   side column) can be resized by dragging its bottom edge (the side column's left edge); its cards follow, the sizes
   stay in the browser, and a double click puts a zone back.
   Naming a card (Predict) shows a search box over the names, in the Quiz too (`static/names.js`): typing filters

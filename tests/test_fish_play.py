@@ -468,7 +468,7 @@ def test_quiz_only_server(client):
 
 
 def test_yielding_until_a_spell_and_to_stops(client):
-    """'Pass: yield until a spell' passes the person's priority until a spell not on the stack when they yielded is on
+    """'Pass until a spell is cast' passes the person's priority until a spell not on the stack when they yielded is on
     it, or the turn ends; a stop they yield to passes that step while no spell is on the stack."""
     c, ctx = client
     gid = c.post('/api/game/new', json={'seat': 0, 'sims': 8, 'settings': {'auto_pass': False}}).get_json()['id']
