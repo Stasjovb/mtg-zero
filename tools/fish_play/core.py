@@ -240,6 +240,32 @@ def tree_stats(tree, p):
             'win': win, 'root_min': int(t.root_min), 'best': acts[best]}
 
 
+# Floating mana with nothing to spend it on: the search values it as passing up to noise (a few hundredths), and the
+# network's prior can lean hard towards it (0.94 in a lost position of iteration 343), so the visits rule floated mana
+# for nothing. The bot plays a priority decision with nothing but passing or floating mana as a pass, unless floating
+# searched better by FLOAT_EDGE (a float before an opponent's spell that changes the lands' mana is real but rare).
+# Tools only: the run's own move rule is unchanged (docs/shortcuts.md, "The Fish play bot").
+FLOAT_EDGE = 0.05
+
+
+def bot_move(decision, st):
+    """The bot's move from a searched decision: the visits rule's (`st['best']`), but a pass instead of floating mana
+    when that is all there is to do and floating isn't FLOAT_EDGE better (or passing was never searched)."""
+    best = st['best']
+    d = decision or {}
+    if d.get('kind') != 'Priority' or is_real_choice(d):
+        return best
+    text = {int(o['a']): o.get('t') or '' for o in d.get('options') or []}
+    passes = [a for a, t in text.items() if t.startswith('Pass')]
+    if not passes or text.get(best, '').startswith('Pass'):
+        return best
+    q = dict(zip(st['acts'], st['q']))
+    qb, qp = q.get(best), q.get(passes[0])
+    if qb is not None and qp is not None and qb - qp > FLOAT_EDGE:
+        return best
+    return passes[0]
+
+
 # ------------------------------------------------------------------------------------------------ uncertainty
 
 def trivial(t):

@@ -3,7 +3,8 @@
 A small web app over the engine and a run's checkpoint:
 
 * **Play**: you take one seat, the network's search takes the other (the run's evaluation seat: its `c_puct`,
-  `chance_k`, `margin_w`, `redet`, the 'visits' move rule, a fresh tree at every decision). The table is laid out as
+  `chance_k`, `margin_w`, `redet`, the 'visits' move rule, a fresh tree at every decision; with nothing to do but pass
+  or float mana it passes, `core.bot_move`, docs/shortcuts.md "The Fish play bot"). The table is laid out as
   on MTGO: each seat's hand at its edge, then its lands (identical ones piled), then its creatures; the shared library
   (with the positions you know), graveyard, exile and the stack between; a strip of the turn's steps above. Cards are
   pictures (hover one for a large view, tap it on a phone). You act on the board: whatever the decision can act on
