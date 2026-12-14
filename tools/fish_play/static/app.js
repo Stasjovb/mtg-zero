@@ -27,14 +27,27 @@ const S = {
   who: null, whoPick: null, whoCert: null, whoReveal: null, whoSkip: [],
   qgame: '', qgames: [],                       // the quiz's game ('' = all games mixed, least sure first)
   zones: JSON.parse(localStorage.getItem('fishZones') || '{}'),
+  keys: JSON.parse(localStorage.getItem('fishKeys') || '{}'),   // a game of two people: its id -> my seat's key
 };
 {
-  const t = new URLSearchParams(location.search).get('token');
+  const q = new URLSearchParams(location.search), t = q.get('token');
   if (t) { S.token = t; localStorage.setItem('fishToken', t); }
+  // a seat link (?game=ID&key=KEY): the game, in that seat; the address loses it so a reload stays in the game
+  if (q.get('game') && q.get('key')) {
+    S.gid = q.get('game'); S.keys[S.gid] = q.get('key');
+    localStorage.setItem('fishGame', S.gid); localStorage.setItem('fishKeys', JSON.stringify(S.keys));
+    history.replaceState(null, '', location.pathname);
+  }
 }
 
 async function api(path, body) {
   const opts = {headers: {}};
+  // a game of two people: every call names my seat by its key (and my name, which the other seat sees)
+  const g = path.match(/^\/api\/game\/([0-9a-f]+)(\/|$)/);
+  if (g && S.keys[g[1]]) {
+    path += `${path.includes('?') ? '&' : '?'}key=${encodeURIComponent(S.keys[g[1]])}`;
+    if (body === undefined) path += `&user=${encodeURIComponent(user())}`;
+  }
   if (S.token) opts.headers['X-Fish-Token'] = S.token;
   if (body !== undefined) { opts.method = 'POST'; opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   const r = await fetch(path, opts);
@@ -314,7 +327,7 @@ function boardHtml(v, names, thinking) {
 // current one filled. A step you always pass at is struck out; click a step to switch that (play only).
 const PHASE_GROUPS = [['', ['untap', 'upkeep', 'draw']], ['', ['main1']],
   ['Combat', ['begin_combat', 'declare_attackers', 'declare_blockers', 'combat_damage', 'end_combat']], ['', ['main2']], ['', ['end', 'cleanup']]];
-const turnOf = name => name === 'You' ? 'Your turn' : name === 'Bot' ? "Bot's turn" : name;
+const turnOf = name => name === 'You' ? 'Your turn' : name ? `${name}'s turn` : name;
 function phaseHtml(v, names) {
   const i = PHASES.findIndex(p => p[0] === v.step);
   const pill = st => {
@@ -452,7 +465,12 @@ function where(v, names) {
 }
 
 // ------------------------------------------------------------------------------------------------ play
-const playNames = v => { const n = ['', '']; n[v.me] = 'You'; n[1 - v.me] = 'Bot'; return n; };
+const vsPerson = v => v.vs === 'person';
+const oppName = v => vsPerson(v) ? ((v.opponent || {}).user || 'Opponent') : 'Bot';
+const waitFor = v => vsPerson(v) && !(v.opponent || {}).joined ? 'Waiting for your friend to open the link…' : `Waiting for ${oppName(v)}…`;
+const playNames = v => { const n = ['', '']; n[v.me] = 'You'; n[1 - v.me] = oppName(v); return n; };
+// the link a game of two people sends the other seat (the server's address as this page sees it)
+const seatLink = v => `${location.origin}${location.pathname}?game=${v.id}&key=${encodeURIComponent(v.invite)}${S.token ? `&token=${encodeURIComponent(S.token)}` : ''}`;
 
 function fillSims(sel, val) {
   sel.innerHTML = SIMS.map(s => `<option value="${s}"${s === val ? ' selected' : ''}>${s}</option>`).join('');
@@ -462,9 +480,10 @@ async function newGame() {
   $('new').disabled = true;
   try {
     const v = await api('/api/game/new', {
-      seat: $('seat').value, sims: +$('sims').value, user: user(),
+      seat: $('seat').value, sims: +$('sims').value, user: user(), opponent: $('vs').value,
       settings: {auto_pass: $('auto_pass').checked, auto_mana: $('auto_mana').checked},
     });
+    if (v.key) { S.keys[v.id] = v.key; localStorage.setItem('fishKeys', JSON.stringify(S.keys)); }
     setGame(v);
   } catch (e) { alert(e.message); } finally { $('new').disabled = false; }
 }
@@ -490,7 +509,8 @@ async function refresh() {
 function schedule() {
   clearTimeout(S.poll);
   const v = S.view;
-  if (v && !v.over && (v.thinking || !v.your_turn)) S.poll = setTimeout(refresh, 700);
+  // (and while a friend has not opened their seat link: the page shows when they do)
+  if (v && !v.over && (v.thinking || !v.your_turn || v.invite)) S.poll = setTimeout(refresh, 700);
 }
 function leaveGame() {
   clearTimeout(S.poll);
@@ -654,7 +674,8 @@ function answers(map) {
 // big, where your eyes are; the bot thinking or nothing to pass: a quiet label. Not on a phone (the prompt is there).
 function nextStepHtml(v, d, map, names) {
   if (v.over) return '';
-  if (!v.your_turn) return `<div class="nextstep"><span class="wait">${v.thinking && d.player !== v.me ? 'Bot is thinking…' : 'Waiting…'}</span></div>`;
+  if (!v.your_turn) return `<div class="nextstep"><span class="wait">${vsPerson(v) ? esc(waitFor(v))
+    : v.thinking && d.player !== v.me ? 'Bot is thinking…' : 'Waiting…'}</span></div>`;
   const o = answers(map).main[0];
   if (!o) return `<div class="nextstep"><span class="wait">${esc(KIND[d.kind] || 'Your choice')}</span></div>`;
   const sub = d.kind === 'Priority' && o.t === 'Pass priority' ? passSub(v, names) : '';
@@ -685,7 +706,7 @@ function promptHtml(v, d, opts, map, names) {
     <div class="opts mainopts" id="dockopts">${main.map(mainBtn).join('')}${other.map(o => optButton(o, names)).join('')}</div>
     ${extra.length || d.kind === 'Priority' ? `<div class="more"><div class="opts">${extra.map(o => optButton(o, names, 'ghost small')).join('')}</div>
       ${d.kind === 'Priority' ? `<button id="yieldspell" class="ghost small" title="Pass now and keep passing for the rest of this turn, until a spell is put onto the stack">Pass until a spell is cast</button>
-      <button id="yieldstop" class="ghost small" title="Pass here now, and at this step of ${v.active === v.me ? 'your' : "the bot's"} turn from now on, unless a spell is on the stack (click the step in the strip to stop here again)">Always pass at ${v.active === v.me ? 'your' : "the bot's"} ${esc((STEP[v.step] || v.step).toLowerCase())}</button>` : ''}</div>` : ''}
+      <button id="yieldstop" class="ghost small" title="Pass here now, and at this step of ${v.active === v.me ? 'your' : `${esc(oppName(v))}'s`} turn from now on, unless a spell is on the stack (click the step in the strip to stop here again)">Always pass at ${v.active === v.me ? 'your' : "the bot's"} ${esc((STEP[v.step] || v.step).toLowerCase())}</button>` : ''}</div>` : ''}
     ${stops.length ? `<p class="ctx">You always pass at ${stops.length} step${stops.length > 1 ? 's' : ''} (struck out in the strip). <button id="unstops" class="ghost small">Stop at every step again</button></p>` : ''}
     <div class="tail">${S.hint ? '' : '<button id="hintbtn" class="ghost hintbtn small" title="The network searches your decision from your seat">Ask the network</button>'}
       <details class="all"><summary>All ${opts.length} options</summary><div class="opts">${opts.map(o => optButton(o, names, 'plain')).join('')}</div></details></div>
@@ -728,26 +749,39 @@ function drawGame() {
   fillSims($('gsims'), v.sims);
   $('g_auto_pass').checked = !!(v.settings || {}).auto_pass;
   $('g_auto_mana').checked = !!(v.settings || {}).auto_mana;
-  $('gstatus').textContent = `You are Player ${v.me + 1} · bot ${v.ckpt}`;
+  $('gstatus').textContent = vsPerson(v) ? `You are Player ${v.me + 1} · playing ${oppName(v)}` : `You are Player ${v.me + 1} · bot ${v.ckpt}`;
+  $('gsims').closest('label').hidden = vsPerson(v);         // (no bot to set)
   let h = '';
   if (v.error) h += `<p class="err">${esc(v.error)}</p>`;
+  if (v.invite) {
+    h += `<div class="invite"><p class="sit">Send your friend this link</p>
+      <p class="ctx">It opens the game in Player ${2 - v.me}'s seat. Whoever has it plays that seat, so send it only to them.</p>
+      <div class="linkrow"><input id="invlink" readonly value="${esc(seatLink(v))}"><button id="copylink" class="small">Copy</button></div>
+      <p class="ctx">${v.opponent && v.opponent.joined ? '' : 'Not opened yet.'}</p></div>`;
+  }
   if (v.over) {
     const r = v.result || [];
     const mine = r[v.me], theirs = r[1 - v.me];
-    const res = mine > theirs ? 'You win!' : mine < theirs ? 'The bot wins.' : 'A draw.';
-    h += `<p class="result">${res}</p><p class="ctx">${esc(v.spots)} of the bot's decisions in this game were uncertain spots; they are in the quiz now.</p>
+    const res = mine > theirs ? 'You win!' : mine < theirs ? `${vsPerson(v) ? esc(oppName(v)) : 'The bot'} wins.` : 'A draw.';
+    h += `<p class="result">${res}</p>${vsPerson(v) ? '' : `<p class="ctx">${esc(v.spots)} of the bot's decisions in this game were uncertain spots; they are in the quiz now.</p>`}
       <div class="btns"><button class="primary" id="again">New game</button></div>`;
   } else if (v.thinking && (v.settings || {}).yield) {
     h += `<div class="thinking"><span class="dot"></span><span>Yielding until a spell is cast…</span></div>
       <div class="btns"><button id="unyield" class="ghost">Stop yielding</button></div>`;
   } else if (v.thinking) {
-    h += `<div class="thinking"><span class="dot"></span><span>${d.player === v.me ? 'Paying your mana…' : `The bot is thinking (${v.sims} simulations)…`}</span></div>`;
+    h += `<div class="thinking"><span class="dot"></span><span>${d.player === v.me ? 'Paying your mana…'
+      : vsPerson(v) ? 'Playing on…' : `The bot is thinking (${v.sims} simulations)…`}</span></div>`;
   } else if (v.your_turn) {
     h += promptHtml(v, d, opts, map, names);
   } else {
-    h += '<div class="thinking"><span class="dot"></span><span>Waiting…</span></div>';
+    h += `<div class="thinking"><span class="dot"></span><span>${vsPerson(v) ? esc(waitFor(v)) : 'Waiting…'}</span></div>`;
   }
   $('dock').innerHTML = h;
+  const cl = $('copylink');
+  if (cl) cl.onclick = async () => {
+    $('invlink').select();
+    try { await navigator.clipboard.writeText($('invlink').value); cl.textContent = 'Copied'; } catch (e) { document.execCommand('copy'); }
+  };
   for (const b of document.querySelectorAll('#dock .opts button[data-a]')) {
     b.onclick = () => move(+b.dataset.a);
     const o = opts.find(x => x.a === +b.dataset.a);
@@ -1080,6 +1114,7 @@ $('user').onchange = () => {
   loadResume();
 };
 $('new').onclick = newGame;
+$('vs').onchange = () => { $('sims').closest('label').hidden = $('vs').value === 'person'; };   // (no bot to set)
 $('quit').onclick = () => { if (S.view && (S.view.over || confirm('Leave this game? You can resume it later.'))) leaveGame(); };
 $('gsims').onchange = async () => { try { S.view = await api(`/api/game/${S.gid}/settings`, {sims: +$('gsims').value}); drawGame(); } catch (e) { alert(e.message); } };
 $('collect').onclick = collect;

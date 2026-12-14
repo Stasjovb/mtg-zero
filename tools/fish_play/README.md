@@ -1,4 +1,4 @@
-# Fish play: play Forgetful Fish against the network, and answer its uncertain spots
+# Fish play: play Forgetful Fish against the network or a friend, and answer the network's uncertain spots
 
 A small web app over the engine and a run's checkpoint:
 
@@ -53,6 +53,18 @@ A small web app over the engine and a run's checkpoint:
   Naming a card (Predict) shows a search box over the names, in the Quiz too (`static/names.js`): typing filters
   them, names that start with the text first, then a word of the name, then anywhere, ignoring case and accents
   ("d" shows Dandân); Enter takes the first match. "Name a card not in this game" (the engine's pass) stays below.
+* **Play a friend** (Opponent: "A friend"): two people, one per seat, on the same server. Starting the game gives
+  you a link for the other seat (`/?game=ID&key=KEY`) to send; whoever opens it plays that seat (the page keeps the
+  key, and drops it from the address). Each seat has its own secret key (`play.py` `PlayGame.people`, made with
+  `secrets`): every API call names its seat by it (`?key=`), sees that seat's view only (its own hand, never the
+  other's: the same `core.seat_view` as against the bot), moves only at its own decisions, and keeps its own
+  settings, yields and stops; a call without a key, or with a wrong one, is refused (403). Each person gets the same
+  prompts, step strip, log and next-step button, with the other's name in place of "Bot". Nothing is searched for a
+  person but their automatic mana, so such a game adds no quiz spots; it is saved as a game of kind `pvp` (both
+  seats, their names and settings) and comes back after a restart by its links (the game list on the Play tab is the
+  bot games). Both people need to reach the server: on one machine, two browser windows do; from another device the
+  server has to listen on an address that device reaches, which it does not by default (it binds 127.0.0.1) - see
+  "Hosting it later" (`--host`, `--token`); that is a choice for whoever runs the server, not something this does.
 * **Quiz**: decisions where the network's search had no clear favourite, shown from the deciding seat's view (its
   own hand, never the opponent's). You pick a move and a certainty (50 / 70 / 90 / 100%), optionally say why; the
   network's numbers are shown after you answer, with everyone's answers so far. A card a choice acts on glows on the
@@ -116,7 +128,9 @@ first; among them, spots whose choices' win chances lie at least 3 points apart 
 the Data tab's links, `/api/export/<what>.jsonl`; `who` too):
 
 * `games`: seed, spec, every move (packed little-endian u16 actions, base64), the seats, checkpoint, engine commit,
-  result. A game replays exactly from seed and moves (`core.replay`).
+  result. A game replays exactly from seed and moves (`core.replay`). Kind `human` is a person against the bot,
+  `bot` the network against itself, `pvp` two people (its `settings` holds both seats: names, settings and their
+  seat keys, so an export of games carries the keys of games of two people).
 * `spots`: the game's seed, spec and the moves before the decision (so the position replays: `collect.rebuild` checks
   it reaches the same decision), the deciding seat, the view shown in the quiz, the options, the search's numbers per
   option (`stats`: actions, visits with and without the floor, Q, priors, the root value and win chance per seat),

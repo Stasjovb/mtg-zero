@@ -164,7 +164,7 @@ def create_app(ctx):
             g = ctx.games.get(gid)
             if g is None:
                 row = ctx.store.game(gid)
-                if row is None or row['kind'] != 'human':
+                if row is None or row['kind'] not in ('human', 'pvp'):
                     abort(404)
                 if row['engine'] != ctx.engine:
                     # (another engine deals and plays it differently: its moves would not replay)
@@ -173,6 +173,17 @@ def create_app(ctx):
                                                         f'resume it)'}), 410, mimetype='application/json'))
                 g = ctx.games[gid] = PlayGame.load(ctx, row)
             return g
+
+    def seat_of(g):
+        """The seat a request plays: a bot game's person; in a game of two people, the seat whose link key the request
+        gives (?key=, or "key" in the body) - no key or a wrong one is refused."""
+        if g.bot is not None:
+            return g.human
+        seat = g.seat_of_key(request.args.get('key') or body().get('key'))
+        if seat is None:
+            abort(Response(json.dumps({'error': 'this game is between two people: open it by your seat link'}), 403,
+                           mimetype='application/json'))
+        return seat
 
     @app.post('/api/game/new')
     def game_new():
@@ -184,40 +195,53 @@ def create_app(ctx):
         if seat not in (0, 1):
             return bad('seat: 0, 1 or random')
         sims = max(1, min(int(b.get('sims') or ctx.default_sims), 4096))
-        g = PlayGame.new(ctx, seat, sims, clean_user(b.get('user')), b.get('settings'))
+        vs = b.get('opponent', 'bot')
+        if vs not in ('bot', 'person'):
+            return bad('opponent: bot or person')
+        g = PlayGame.new(ctx, seat, sims, clean_user(b.get('user')), b.get('settings'), friend=vs == 'person')
         with ctx.games_lock:
             ctx.games[g.id] = g
-        return jsonify(g.view())
+        v = g.view()
+        if g.bot is None:
+            v['key'] = g.people[seat]['key']                # the starter's own seat link
+        return jsonify(v)
 
     @app.get('/api/game/<gid>')
     def game_view(gid):
-        return jsonify(get_game(gid).view())
+        g = get_game(gid)
+        seat = seat_of(g)
+        if g.bot is None and (not g.people[seat]['joined'] or request.args.get('user')):
+            g.join(seat, clean_user(request.args.get('user')) if request.args.get('user') else None)
+        return jsonify(g.view(seat))
 
     @app.post('/api/game/<gid>/move')
     def game_move(gid):
         g = get_game(gid)
+        seat = seat_of(g)
         b = body()
         if 'a' not in b:
             return bad('missing a')
-        err = g.move(int(b['a']))
+        err = g.move(int(b['a']), seat)
         if err:
             return bad(err, 409)
-        return jsonify(g.view())
+        return jsonify(g.view(seat))
 
     @app.post('/api/game/<gid>/settings')
     def game_settings(gid):
         g = get_game(gid)
+        seat = seat_of(g)
         b = body()
-        g.set(b.get('sims'), b.get('settings'))
-        return jsonify(g.view())
+        g.set(b.get('sims') if g.bot is not None else None, b.get('settings'), seat)
+        return jsonify(g.view(seat))
 
     @app.post('/api/game/<gid>/hint')
     def game_hint(gid):
         """The network's search of the person's own decision, from the person's seat (its information only)."""
         g = get_game(gid)
+        seat = seat_of(g)
         with g.lock:
             d = g.tr.state.get('decision') or {}
-            if g.over or g.thinking or d.get('player') != g.human:
+            if g.over or g.thinking or d.get('player') != seat:
                 return bad('not your decision', 409)
             snap = g.tr.game.clone()
             n = len(snap.legal())
