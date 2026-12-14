@@ -194,7 +194,8 @@ function pileHtml(cards, zone, title, open) {
 function middleHtml(v, names) {
   const known = (v.library_known || []).slice().sort((a, b) => a.pos - b.pos)
     .map(k => `<li>${k.pos === 0 ? 'top' : '#' + (k.pos + 1)}: ${esc(k.name)}</li>`).join('');
-  const stack = v.stack.slice().reverse().map((x, i) => `<div class="sitem${i === 0 ? ' top' : ''}">
+  const stack = v.stack.slice().reverse().map((x, i) => `<div class="sitem${i === 0 ? ' top' : ''}" title="${i === 0 ? 'Resolves first' : `Resolves ${i + 1}${['st', 'nd', 'rd'][i] || 'th'}`}">
+      <span class="sorder">${i === 0 ? '1 · resolves first' : i + 1}</span>
       ${cardHtml({name: x.name, id: x.id, badges: x.spell ? [] : [x.ability === 'trigger' ? 'trigger' : 'ability'],
         label: `${x.name}, ${names[x.controller]}'s ${x.spell ? 'spell' : 'ability'}`})}
       <span class="sc"><b class="${x.controller === v.me ? 'me' : 'opp'}">${esc(names[x.controller])}</b>${x.targets.length ? ' → ' + esc(x.targets.map(t => fixText(t, names)).join(', ')) : ''}</span></div>`).join('');
@@ -243,7 +244,7 @@ function resetZone(e) {
   if (!h) return;
   delete S.zones[h.dataset.z]; applyZones(); localStorage.setItem('fishZones', JSON.stringify(S.zones));
 }
-// Yielding (play.py PlayGame._yields): until a spell is put onto the stack (or your next turn starts), and to stops,
+// Yielding (play.py PlayGame._yields): until a spell is put onto the stack, for the rest of this turn, and to stops,
 // a step of your or the bot's turn where you pass unless a spell is on the stack.
 const stopKey = (v, step) => `${v.active === v.me ? 'my' : 'their'}:${step}`;
 const yielded = (v, step) => ((v.settings || {}).stops || []).includes(stopKey(v, step));
@@ -424,6 +425,57 @@ async function move(a) {
   for (const b of document.querySelectorAll('#dock button')) b.disabled = true;
   try { setGame(await api(`/api/game/${S.gid}/move`, {a})); } catch (e) { alert(e.message); refresh(); }
 }
+// Ordering by drag. A pile put back on top is asked one card per decision (PutOnTop: the last chosen ends on top), so the
+// person arranges the cards in one row (left = the top of the library) and the moves are played bottom card first.
+// The one-at-a-time buttons stay below as the fallback.
+const orderOpts = (d, opts) => d.kind === 'PutOnTop' && opts.length > 1 ? opts.filter(o => cardNameIn(o.t)) : [];
+function orderHtml(os) {
+  return `<div class="orderbox"><p class="how">Drag the cards into the order you want. Left is the top of your library.</p>
+    <div class="orderrow" id="orderrow">${os.map(o => `<div class="oitem" draggable="true" data-n="${esc(cardNameIn(o.t))}" tabindex="0"
+      title="Drag to reorder; arrow keys move it">${cardHtml({name: cardNameIn(o.t), id: 'o' + o.a})}<span class="onum"></span></div>`).join('')}</div>
+    <div class="btns"><button class="primary" id="orderok">Put them in this order</button></div></div>`;
+}
+function orderNums() {
+  [...document.querySelectorAll('#orderrow .oitem .onum')].forEach((s, i) => { s.textContent = i === 0 ? 'top' : i + 1; });
+}
+function wireOrder() {
+  const row = $('orderrow');
+  if (!row) return;
+  let drag = null;
+  for (const it of row.children) {
+    it.ondragstart = e => { drag = it; e.dataTransfer.effectAllowed = 'move'; it.classList.add('dragging'); };
+    it.ondragend = () => { it.classList.remove('dragging'); drag = null; orderNums(); };
+    it.ondragover = e => {
+      e.preventDefault();
+      if (!drag || drag === it) return;
+      const r = it.getBoundingClientRect();
+      row.insertBefore(drag, e.clientX < r.left + r.width / 2 ? it : it.nextSibling);
+      orderNums();
+    };
+    it.onkeydown = e => {
+      const k = e.key === 'ArrowLeft' ? it.previousElementSibling : e.key === 'ArrowRight' ? it.nextElementSibling : null;
+      if (!k) return;
+      e.preventDefault();
+      row.insertBefore(it, e.key === 'ArrowLeft' ? k : k.nextSibling);
+      orderNums(); it.focus();
+    };
+  }
+  orderNums();
+  $('orderok').onclick = async () => {
+    const want = [...row.children].map(c => c.dataset.n).reverse();  // bottom card first
+    for (const b of document.querySelectorAll('#dock button')) b.disabled = true;
+    try {
+      for (const n of want) {
+        const v = S.view, d = v.decision || {};
+        if (d.kind !== 'PutOnTop' || !v.your_turn) break;
+        const o = (d.options || []).find(x => cardNameIn(x.t) === n);
+        if (!o) break;
+        S.view = await api(`/api/game/${S.gid}/move`, {a: o.a});
+      }
+    } catch (e) { alert(e.message); }
+    setGame(S.view);
+  };
+}
 async function hint() {
   const b = $('hintbtn');
   b.disabled = true; b.textContent = 'The network is thinking…';
@@ -510,8 +562,9 @@ function drawGame() {
     const other = rest.filter(o => !pass.includes(o));
     h += `<p class="ctx"><b>${esc(kindLabel(v, d))}</b>${v.stack.length ? ` · ${v.stack.length} on the stack` : ''}</p>
       ${onBoard ? `<p class="how">Click a glowing ${map.byPlayer.size && !map.byId.size ? 'player' : 'card'}${other.length || pass.length ? ', or:' : '.'}</p>` : ''}
+      ${orderOpts(d, other).length > 1 ? orderHtml(orderOpts(d, other)) : ''}
       <div class="opts">${other.map(o => optButton(o, names)).join('')}${pass.map(o => optButton(o, names, 'pass')).join('')}</div>
-      ${d.kind === 'Priority' ? `<div class="btns yields"><button id="yieldspell" class="pass" title="Pass now and keep passing until a spell is put onto the stack (or your next turn starts)">Pass: yield until a spell</button>
+      ${d.kind === 'Priority' ? `<div class="btns yields"><button id="yieldspell" class="pass" title="Pass now and keep passing for the rest of this turn, until a spell is put onto the stack">Pass: yield until a spell</button>
         <button id="yieldstop" class="ghost" title="Pass here now, and at this step of ${v.active === v.me ? 'your' : "the bot's"} turn from now on, unless a spell is on the stack (click the step above to stop here again)">Yield to this stop</button></div>` : ''}
       ${((v.settings || {}).stops || []).length ? `<p class="ctx">You yield to ${v.settings.stops.length} stop${v.settings.stops.length > 1 ? 's' : ''} (struck out above). <button id="unstops" class="ghost">Stop at every step again</button></p>` : ''}
       <div class="tail">${S.hint ? '' : '<button id="hintbtn" class="ghost hintbtn" title="The network searches your decision from your seat">Ask the network</button>'}
@@ -531,6 +584,7 @@ function drawGame() {
       b.onfocus = () => hl(true); b.onblur = () => hl(false);
     }
   }
+  wireOrder();
   if ($('hintbtn')) $('hintbtn').onclick = hint;
   if ($('yieldspell')) $('yieldspell').onclick = () => setSettings({yield: true});
   if ($('yieldstop')) $('yieldstop').onclick = () => toggleStop(v.step);

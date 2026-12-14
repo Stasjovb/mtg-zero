@@ -161,13 +161,13 @@ class PlayGame:
 
     def _yields(self):
         """Pass this priority for the person? Their yield ("Pass: yield until a spell") holds until a spell not on the
-        stack when they yielded is on it, or their next turn starts; a stop they yield to ('my:upkeep', 'their:end':
+        stack when they yielded is on it, or the turn ends (a new turn always ends it); a stop they yield to ('my:upkeep', 'their:end':
         a step of their or the bot's turn) passes while no spell is on the stack."""
         s = self.tr.state
         spells = _spells(s)
         y = self.settings.get('yield')
         if y:
-            if set(spells) - set(y.get('seen') or ()) or (s.get('active') == self.human and s.get('turn') != y.get('turn')):
+            if set(spells) - set(y.get('seen') or ()) or s.get('turn') != y.get('turn'):
                 self.settings['yield'] = None
             else:
                 return True
@@ -187,7 +187,8 @@ class PlayGame:
             d = self.tr.state['decision']
             p = g.to_move
             if p == self.human:
-                if d.get('kind') == 'Priority' and self._yields():
+                yielding = self._yields()               # (at any decision of theirs: ends a yield whose turn is over)
+                if d.get('kind') == 'Priority' and yielding:
                     pas = [int(o['a']) for o in d['options'] if (o.get('t') or '').startswith('Pass')]
                     if pas:
                         self.tr.step(pas[0])

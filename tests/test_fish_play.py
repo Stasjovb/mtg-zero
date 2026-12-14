@@ -447,7 +447,7 @@ def test_quiz_only_server(client):
 
 def test_yielding_until_a_spell_and_to_stops(client):
     """'Pass: yield until a spell' passes the person's priority until a spell not on the stack when they yielded is on
-    it, or their next turn starts; a stop they yield to passes that step while no spell is on the stack."""
+    it, or the turn ends; a stop they yield to passes that step while no spell is on the stack."""
     c, ctx = client
     gid = c.post('/api/game/new', json={'seat': 0, 'sims': 8, 'settings': {'auto_pass': False}}).get_json()['id']
     rng = random.Random(1)
@@ -472,7 +472,9 @@ def test_yielding_until_a_spell_and_to_stops(client):
                 break
             now = {x['id'] for x in v['stack'] if x['spell']}
             assert (v['decision']['kind'] != 'Priority' or now - before[2]
-                    or (v['active'] == v['me'] and v['turn'] != before[0])), 'the yield stopped early'
+                    or v['turn'] != before[0]), 'the yield stopped early'
+            if v['turn'] != before[0]:
+                assert not v['settings'].get('yield'), 'the yield outlived its turn'
             continue
         c.post(f'/api/game/{gid}/move', json={'a': rng.choice(d['options'])['a']})
     assert yields
