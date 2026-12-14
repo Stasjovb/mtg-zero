@@ -219,6 +219,6 @@ class PlayGame:
                                        played=st['best'])
                         if self.ctx.store.add_spot(sp):
                             self.spots += 1
-            self.tr.step(st['best'])
+            self.tr.step(core.bot_move(d, st) if p == self.bot else st['best'])
             self.save()
         return True

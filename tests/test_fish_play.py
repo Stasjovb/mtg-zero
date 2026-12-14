@@ -154,6 +154,24 @@ def test_passing_and_floating_mana_are_one_choice():
     assert not core.is_real_choice(dec('Target', ['Target P1', 'Target P1']))
 
 
+def test_the_bot_passes_rather_than_float_mana_for_nothing():
+    # with nothing but passing or floating mana, the bot passes unless floating searched FLOAT_EDGE better (item 15)
+    d = dec('Priority', ['Pass priority', 'Activate mana abilities'])
+    assert core.bot_move(d, stats([6, 121], [-0.076, -0.055], best=1)) == 0         # iteration 343's lost position
+    assert core.bot_move(d, stats([60, 60], [0.1, 0.1 + core.FLOAT_EDGE + 0.01], best=1)) == 1
+    assert core.bot_move(d, stats([0, 8], [None, 0.3], best=1)) == 0                # passing never searched
+    assert core.bot_move(d, stats([70, 50], [0.2, 0.2], best=0)) == 0
+    tap = dec('Priority', ['Pass priority', 'Activate mana abilities', 'Tap Island for mana'])
+    assert core.bot_move(tap, stats([1, 1, 9], [0.0, 0.0, 0.0], best=2)) == 0
+    # a real choice, another kind of decision, or no pass: the visits rule's move
+    real = dec('Priority', ['Pass priority', 'Activate mana abilities', 'Cast Brainstorm'])
+    assert core.bot_move(real, stats([5, 30, 20], [0.5, 0.5, 0.5], best=1)) == 1
+    mana = dec('ActivateMana', ['Done activating mana abilities', 'Tap Island for mana'])
+    assert core.bot_move(mana, stats([5, 30], [0.5, 0.5], best=1)) == 1
+    assert core.bot_move(dec('Priority', ['Activate mana abilities', 'Tap Island for mana']), stats([5, 9], [0, 0], best=1)) == 1
+    assert core.bot_move(None, stats([5, 9], [0, 0], best=1)) == 1
+
+
 def test_the_spot_rule():
     d = dec('Target', ['Target P1', 'Target P2', 'Target Dandan'])
     torn = core.uncertainty(d, stats([40, 35, 25], [0.5, 0.49, 0.3]))
@@ -259,13 +277,17 @@ def test_rebuild_and_import(tmp_path):
     assert r == {'seen': 1, 'kept': 1, 'new': 1, 'failed': 0} and b.spot(sp['id']) is not None
 
 
-def test_collect_plays_and_stores_bot_games(tmp_path):
+def test_collect_plays_and_stores_bot_games(tmp_path, monkeypatch):
     from collect import collect
+    moves = []
+    bot_move = core.bot_move
+    monkeypatch.setattr(core, 'bot_move', lambda d, st: moves.append(bot_move(d, st)) or moves[-1])
     s = Store(str(tmp_path / 'c.db'))
     r = collect(net(), s, games=1, sims=8, seed=3, concurrency=1, engine='test')
     assert r['games'] == 1 and r['new'] == r['spots'] > 0     # a uniform network is unsure everywhere
     g = s.games('bot')[0]
     assert g['over'] and g['n_actions'] > 0
+    assert 0 < len(moves) <= g['n_actions']                    # every searched move goes through the bot's rule
     sp = s.export('spots')[0]
     assert sp['source'] == 'bot-game' and sp['game_id'] == g['id']
 
@@ -291,8 +313,11 @@ def wait_turn(c, gid, limit=60.0):
         time.sleep(0.05)
 
 
-def test_play_api(client):
+def test_play_api(client, monkeypatch):
     c, ctx = client
+    bot = []
+    bot_move = core.bot_move
+    monkeypatch.setattr(core, 'bot_move', lambda d, st: bot.append(d['player']) or bot_move(d, st))
     v = c.post('/api/game/new', json={'seat': 1, 'sims': 8, 'user': ' ann ',
                                       'settings': {'auto_pass': True, 'auto_mana': True}}).get_json()
     gid = v['id']
@@ -319,6 +344,7 @@ def test_play_api(client):
     assert c.get(f'/api/game/{gid}').get_json()['n_actions'] == v['n_actions']
     assert c.get('/api/game/nope').status_code == 404
     assert c.get('/api/games?user=ann').get_json()[0]['id'] == gid
+    assert bot and set(bot) == {0}                              # the bot's searched moves only (the person is seat 1)
 
 
 def test_quiz_api(client):
