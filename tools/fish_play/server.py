@@ -23,6 +23,7 @@ if HERE not in sys.path:
 import core  # noqa: E402
 from cards import Cards  # noqa: E402
 from store import CERTAINTIES, Store  # noqa: E402
+import who  # noqa: E402
 
 STATIC = os.path.join(HERE, 'static')
 MAX_USER = 40
@@ -54,6 +55,7 @@ class Ctx:
         self.games_lock = threading.Lock()
         self.job = None                                  # the collector's current / last job
         self.rng = random.Random()
+        self.who = who.Positions(store, engine)          # "Who's winning?" positions (bot games of this engine)
 
 
 def clean_user(u):
@@ -297,6 +299,50 @@ def create_app(ctx):
         user = clean_user(request.args.get('user'))
         return jsonify(ctx.store.answers(user)[-200:])
 
+    # ---- who's winning? (who.py): a bot game's position with both hands; the person and the network guess the winner
+    @app.get('/api/who/next')
+    def who_next():
+        user = clean_user(request.args.get('user'))
+        done = {r['pos_id'] for r in ctx.store.who_answers(user)}
+        skip = set(str(request.args.get('skip') or '').split(',')) - {''}
+        hit = ctx.who.next_for(done | skip, ctx.rng)
+        if hit is None:
+            return jsonify({'position': None, 'score': who.score(ctx.store.who_answers(user)),
+                            'games': len(ctx.who._games())})
+        g, n = hit
+        tr = who.replay_to(g, n)
+        return jsonify({'position': {'id': f'{g["id"]}:{n}', 'game_id': g['id'], 'n': n, 'moves': g['n_actions'],
+                                     'ckpt': g['ckpt'], 'view': who.both_view(tr.state)},
+                        'score': who.score(ctx.store.who_answers(user))})
+
+    @app.post('/api/who/answer')
+    def who_answer():
+        b = body()
+        user = clean_user(b.get('user'))
+        try:
+            g, n = ctx.who.get(str(b.get('id') or ''))
+        except KeyError:
+            return bad('no such position', 404)
+        try:
+            pick, cert = int(b.get('pick')), int(b.get('certainty'))
+        except (TypeError, ValueError):
+            return bad('pick and certainty: integers')
+        if pick not in (0, 1) or cert not in CERTAINTIES:
+            return bad(f'pick: 0 or 1; certainty: one of {CERTAINTIES}')
+        pos_id = f'{g["id"]}:{n}'
+        nums = ctx.store.who_net(pos_id, ctx.net.name)
+        if nums is None:
+            nums = who.network_numbers(ctx.net, who.replay_to(g, n).game)
+            ctx.store.set_who_net(pos_id, ctx.net.name, nums)
+        won = who.winner(g)
+        ctx.store.add_who_answer({'pos_id': pos_id, 'game_id': g['id'], 'n_actions': n, 'user': user, 'pick': pick,
+                                  'certainty': cert, 'person': who.person_p1(pick, cert), 'value': nums['value'][0],
+                                  'search': nums['search'][0], 'result': 1.0 if won == 0 else 0.0,
+                                  'ckpt': ctx.net.name, 'sims': nums['sims']})
+        return jsonify({'id': pos_id, 'pick': pick, 'certainty': cert, 'winner': won, 'network': nums,
+                        'ckpt': ctx.net.name, 'game_ckpt': g['ckpt'], 'moves': g['n_actions'],
+                        'score': who.score(ctx.store.who_answers(user))})
+
     # ---- collecting spots from the network's own games (this machine only)
     @app.post('/api/collect')
     def collect_start():
@@ -336,7 +382,7 @@ def create_app(ctx):
     # ---- export
     @app.get('/api/export/<what>.jsonl')
     def export(what):
-        if what not in ('answers', 'spots', 'games'):
+        if what not in ('answers', 'spots', 'games', 'who'):
             abort(404)
         rows = ctx.store.export(what)
         data = ''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows)

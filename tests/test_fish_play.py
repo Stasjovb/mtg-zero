@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.join(ROOT, 'tools', 'fish_play'))
 import mtgz.az  # noqa: E402,F401
 import core  # noqa: E402
 from store import CERTAINTIES, Store, q_range  # noqa: E402
+import who  # noqa: E402
 from zero.infer import UniformEvaluator  # noqa: E402
 import cards as C  # noqa: E402
 
@@ -478,3 +479,82 @@ def test_naming_a_card_search():
     assert got['temple'] == ['Temple of Epiphany', 'Svyelunite Temple']
     assert got['ict'] == ['Predict']
     assert got[''] == names and got['zzz'] == []
+
+
+# ------------------------------------------------------------------------------------------------ who's winning?
+
+def decisive_bot_game(store, engine='test'):
+    """A finished, decided random game stored as a bot game -> (row, tracker)."""
+    for seed in range(1, 60):
+        tr = random_tracker(seed)
+        r = [float(x) for x in tr.game.result()]
+        if r[0] != r[1]:
+            g = {'id': f'bot-{seed:04d}', 'kind': 'bot', 'seed': seed, 'spec': core.FISH_SPEC, 'engine': engine,
+                 'ckpt': 'uniform', 'sims': 8, 'actions': core.pack_actions(tr.actions), 'n_actions': len(tr.actions),
+                 'over': True, 'result': r}
+            store.save_game(g)
+            return store.game(g['id']), tr
+    raise AssertionError('no decided random game')
+
+
+def test_who_positions_show_both_hands(tmp_path):
+    g, tr = decisive_bot_game(Store(str(tmp_path / 'w.db')))
+    acts = core.unpack_actions(g['actions'])
+    ns = who.position_moves(g['seed'], g['spec'], acts)
+    assert ns == sorted(set(ns)) and 1 <= len(ns) <= len(who.FRACTIONS)
+    assert ns[0] >= int(len(acts) * who.FRACTIONS[0])
+    for n in ns:
+        t = who.replay_to(g, n)
+        assert t.state['turn'] >= 2 and core.is_real_choice(t.state['decision'])
+        v = who.both_view(t.state)
+        for p in (0, 1):
+            assert [c['name'] for c in v['players'][p]['hand']] == [c['name'] for c in t.state['players'][p]['hand']]
+        assert v['both'] and 'options' not in v['decision'] and v['log'] == []
+        pos = [k['pos'] for k in v['library_known']]
+        assert pos == sorted(set(pos))
+    assert who.winner(g) in (0, 1) and who.winner({'result': '[0.5, 0.5]'}) is None
+
+
+def test_who_network_numbers_and_score():
+    tr = to_real_choice(5)
+    nums = who.network_numbers(net(), tr.game, sims=8)
+    for k in ('value', 'search'):
+        assert len(nums[k]) == 2 and abs(sum(nums[k]) - 1) < 1e-6
+    assert nums['sims'] == 8 and nums['mover'] == tr.game.to_move
+    assert who.person_p1(0, 90) == 0.9 and abs(who.person_p1(1, 70) - 0.3) < 1e-9 and who.person_p1(1, 50) == 0.5
+    rows = [{'person': 0.9, 'value': 0.6, 'search': 0.2, 'result': 1.0},
+            {'person': 0.5, 'value': 0.4, 'search': 0.3, 'result': 0.0}]
+    sc = who.score(rows)
+    assert sc['n'] == 2 and sc['right'] == {'person': 1.5, 'value': 2.0, 'search': 1.0}
+    assert abs(sc['brier']['person'] - (0.01 + 0.25) / 2) < 1e-9 and abs(sc['brier']['search'] - (0.64 + 0.09) / 2) < 1e-9
+    assert who.score([]) == {'n': 0}
+
+
+def test_who_api(client):
+    c, ctx = client
+    g, _ = decisive_bot_game(ctx.store)
+    ctx.store.save_game({**g, 'id': 'bot-draw', 'result': [0.5, 0.5]})           # a draw has no positions
+    ctx.store.save_game({**g, 'id': 'bot-other', 'engine': 'other'})            # nor a game of another engine
+    r = c.get('/api/who/next?user=ann').get_json()
+    p = r['position']
+    assert p['game_id'] == g['id'] and r['score'] == {'n': 0} and 'hand' in p['view']['players'][1]
+    assert c.post('/api/who/answer', json={'id': p['id'], 'user': 'ann', 'pick': 2, 'certainty': 70}).status_code == 400
+    assert c.post('/api/who/answer', json={'id': p['id'], 'user': 'ann', 'pick': 0, 'certainty': 65}).status_code == 400
+    assert c.post('/api/who/answer', json={'id': 'bot-draw:5', 'user': 'ann', 'pick': 0, 'certainty': 70}).status_code == 404
+    assert c.post('/api/who/answer', json={'id': f'{g["id"]}:0', 'user': 'ann', 'pick': 0, 'certainty': 70}).status_code == 404
+    a = c.post('/api/who/answer', json={'id': p['id'], 'user': 'ann', 'pick': 0, 'certainty': 70}).get_json()
+    assert a['winner'] == who.winner(g) and a['score']['n'] == 1 and len(a['network']['search']) == 2
+    assert ctx.store.who_net(p['id'], ctx.net.name) == a['network']                # searched once per checkpoint
+    row = ctx.store.who_answers('ann')[0]
+    assert row['person'] == 0.7 and row['result'] == (1.0 if a['winner'] == 0 else 0.0)
+    n = len(ctx.who.of(g))
+    for _ in range(n - 1):
+        q = c.get('/api/who/next?user=ann').get_json()['position']
+        assert q['id'] != p['id']
+        c.post('/api/who/answer', json={'id': q['id'], 'user': 'ann', 'pick': 1, 'certainty': 100})
+    end = c.get('/api/who/next?user=ann').get_json()
+    assert end['position'] is None and end['score']['n'] == n and end['games'] == 1
+    assert c.get('/api/who/next?user=bob').get_json()['position'] is not None   # each person has their own
+    lines = c.get('/api/export/who.jsonl').get_data(as_text=True).strip().split('\n')
+    assert len(lines) == n and json.loads(lines[0])['user'] == 'ann'
+

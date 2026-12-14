@@ -129,18 +129,22 @@ class Net:
         self.lock = threading.Lock()
         return self
 
-    def seat(self, sims):
-        """The run's evaluation seat (zero.run's nn_seat, selfplay False) at `sims` simulations, on the Rust tree."""
+    def seat(self, sims, redet=None, margin_w=None):
+        """The run's evaluation seat (zero.run's nn_seat, selfplay False) at `sims` simulations, on the Rust tree.
+        `redet` False: a full-information search (the hidden cards as they are, never dealt again); `margin_w` 0: the
+        utilities are the win chances alone (a root's `v0` is then its decider's win chance by the value head)."""
         from zero.play import NNSeat
         c = self.cfg
         return NNSeat(key='m', sims=int(sims), c_puct=c['c_puct'], selfplay=False, chance_k=c['chance_k'],
-                      margin_w=c['margin_w'], redet=bool(c['redet']), impl='rs',
+                      margin_w=c['margin_w'] if margin_w is None else margin_w,
+                      redet=bool(c['redet'] if redet is None else redet), impl='rs',
                       leaf_value_view=c.get('eval_leaf_value_view', 'mover'))
 
     def search(self, jobs, concurrency=8, seed=None):
         """Search each job's decision -> the jobs, each with its `stats` (`tree_stats`). A job: {'game': an engine
         Game whose decision is searched (not changed: the search runs on a clone), 'sims': int, 'root_min': the
-        root's floor of visits per option (0 = off; docs/search.md 3.5)}. `seed`: the searches' random streams (the
+        root's floor of visits per option (0 = off; docs/search.md 3.5), 'redet' and 'margin_w': optional,
+        the seat's own (Net.seat)}. `seed`: the searches' random streams (the
         worlds each simulation deals; None: fresh ones)."""
         from zero.infer import drive
         seed = random.getrandbits(32) if seed is None else int(seed)
@@ -182,10 +186,10 @@ def _make_search_driver():
                              concurrency=concurrency, seed=seed, record=False, max_steps=10 ** 9)
 
         def _seat(self, k):
-            s = self.jobs[k]['sims']
-            if s not in self.seats:
-                self.seats[s] = self.net.seat(s)
-            return self.seats[s]
+            key = (self.jobs[k]['sims'], self.jobs[k].get('redet'), self.jobs[k].get('margin_w'))
+            if key not in self.seats:
+                self.seats[key] = self.net.seat(*key)
+            return self.seats[key]
 
         def _refill(self):
             while len(self.active) < self.concurrency and self.next_gid < self.n_games:
@@ -234,7 +238,8 @@ def tree_stats(tree, p):
     w = [float(x) for x in t.root_values]
     p0 = [float(x) for x in t.root_priors0]
     q = [w[i] / n_all[i] if n_all[i] else None for i in range(len(acts))]
-    win = [float(x) for x in (t.root_win_pruned() if t.root_min else t.root_win())]
+    wv = t.root_win_pruned() if t.root_min else t.root_win()
+    win = [float(x) for x in wv] if wv is not None else None          # (None: no backup yet, a 1-simulation search)
     best = max(range(len(acts)), key=lambda k: (n_pr[k], p0[k]))      # the 'visits' move rule
     return {'player': p, 'acts': acts, 'n': n_all, 'n_puct': n_pr, 'q': q, 'p0': p0, 'v0': float(t.root_value0),
             'win': win, 'root_min': int(t.root_min), 'best': acts[best]}

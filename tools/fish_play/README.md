@@ -36,6 +36,15 @@ A small web app over the engine and a run's checkpoint:
   board; clicking it picks that choice. Spots come from network-vs-network
   games (`collect.py`, or "Find more spots" on the Data tab) and from the bot's decisions in games against people
   (those enter the quiz only when that game is over, or after an hour idle: they show the bot's hand).
+* **Who's winning?** (`who.py`): positions from finished, decided network-vs-network games (the collector's; draws
+  and other engines' games are left out), four a game, at the first real choice from turn 2 on after 15, 35, 55 and
+  75% of its moves, shown with both hands and every library card either player knows. You name the player you think is
+  winning and how sure (50-100%); then the page shows the network's value head (the root's own estimate from the
+  mover's seat, which never sees the other hand: a one-simulation search without the margin term, so its utility is a
+  win chance), its full-information search (256 simulations, `redet` off: nothing hidden is dealt again) and who won.
+  A score keeps you against both over your answers: how often each named the winner (a 50% answer counts half) and
+  the Brier score of player 1's win chance. The network's numbers are kept per position and checkpoint (`who_net`);
+  answers are in `who_answers` (export `who`).
 * **Data**: the checkpoint and engine in use, counts, JSON-lines exports, your answers.
 
 ```bash
@@ -78,7 +87,7 @@ first; among them, spots whose choices' win chances lie at least 3 points apart 
 ## The data
 
 `store.py` holds three tables (`python tools/fish_play/store.py export --what answers|spots|games --out F.jsonl`, or
-the Data tab's links, `/api/export/<what>.jsonl`):
+the Data tab's links, `/api/export/<what>.jsonl`; `who` too):
 
 * `games`: seed, spec, every move (packed little-endian u16 actions, base64), the seats, checkpoint, engine commit,
   result. A game replays exactly from seed and moves (`core.replay`).

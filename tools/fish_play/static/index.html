@@ -15,6 +15,7 @@
   <nav class="tabs" role="tablist" aria-label="Mode">
     <button role="tab" id="tab-play" aria-selected="true" data-tab="play">Play</button>
     <button role="tab" id="tab-quiz" aria-selected="false" data-tab="quiz">Quiz</button>
+    <button role="tab" id="tab-who" aria-selected="false" data-tab="who">Who's winning?</button>
     <button role="tab" id="tab-data" aria-selected="false" data-tab="data">Data</button>
   </nav>
   <label class="who-am-i">Your name <input id="user" maxlength="40" autocomplete="nickname" placeholder="name"></label>
@@ -64,6 +65,16 @@
       <p class="note" id="qcounts"></p>
     </div>
     <div id="quiz"></div>
+  </section>
+
+  <!-- ============================================================ WHO'S WINNING? -->
+  <section id="pane-who" class="pane band" role="tabpanel" aria-labelledby="tab-who" hidden>
+    <div class="panel intro">
+      <h2>Who is winning?</h2>
+      <p class="note">Positions from the network's games against itself, with both hands shown. Say who you think is winning and how sure you are; then see what the network thinks (its value head, and a search that knows both hands) and how the game really ended.</p>
+      <p class="note" id="whoscore"></p>
+    </div>
+    <div id="who"></div>
   </section>
 
   <!-- ============================================================ DATA -->

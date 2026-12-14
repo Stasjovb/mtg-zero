@@ -24,6 +24,7 @@ const S = {
   tab: 'play', status: null, cards: {}, gid: localStorage.getItem('fishGame') || null, view: null, poll: null,
   hint: null, spot: null, pick: null, cert: null, skipped: [], reveal: null,
   open: {}, userOpen: {}, amap: null, qmap: null, nameQ: {key: null, q: ''},
+  who: null, whoPick: null, whoCert: null, whoReveal: null, whoSkip: [],
   zones: JSON.parse(localStorage.getItem('fishZones') || '{}'),
 };
 {
@@ -167,12 +168,12 @@ function avatarHtml(v, p, names, thinking) {
   return `<div class="avatar ${me ? 'me' : 'opp'}${v.active === p ? ' active' : ''}" data-player="${p}" tabindex="-1" aria-label="${esc(names[p])}, ${esc(pl.life)} life">
     <span class="nm">${esc(names[p])}${thinking ? ' <span class="dot" title="thinking"></span>' : ''}</span>
     <span class="lf">${esc(pl.life)}</span>
-    <span class="sm">hand ${pl.hand_size}${v.active === p ? (me ? ' · your turn' : ' · their turn') : ''}${extra.length ? ' · ' + extra.join(' · ') : ''}</span>
+    <span class="sm">hand ${pl.hand_size}${v.active === p ? (v.both ? ' · active' : me ? ' · your turn' : ' · their turn') : ''}${extra.length ? ' · ' + extra.join(' · ') : ''}</span>
     <span class="mark"></span></div>`;
 }
 function handHtml(v, p) {
   const pl = v.players[p];
-  if (p === v.me) {
+  if (p === v.me || (v.both && pl.hand)) {   // (a Who's winning? position shows both hands)
     return pl.hand.map(c => cardHtml({name: c.name, id: c.id, known: c.known, label: c.name + (c.known ? ', the opponent knows it' : '')})).join('') ||
       '<span class="none">no cards in hand</span>';
   }
@@ -629,9 +630,9 @@ function drawGame() {
 }
 function boardClick(e) {
   const pile = e.target.closest('.pile[data-zone]');
-  if (pile) { const z = pile.dataset.zone; S.userOpen[z] = !S.open[z]; S.tab === 'quiz' ? drawQuiz() : drawGame(); return; }
+  if (pile) { const z = pile.dataset.zone; S.userOpen[z] = !S.open[z]; S.tab === 'quiz' ? drawQuiz() : S.tab === 'who' ? drawWho() : drawGame(); return; }
   const quiz = S.tab === 'quiz';
-  const map = quiz ? S.qmap : S.amap;
+  const map = quiz ? S.qmap : S.tab === 'who' ? null : S.amap;   // (a Who's winning? position is only looked at)
   const t = cardTarget(e, map);
   if (!t) return;
   if (t.opts && t.opts.length) {
@@ -658,6 +659,82 @@ async function loadResume() {
 // ------------------------------------------------------------------------------------------------ quiz
 const quizNames = v => { const n = ['', '']; n[v.me] = 'Network (you)'; n[1 - v.me] = 'Opponent'; return n; };
 
+// ------------------------------------------------------------------------------------------------ who's winning?
+// A position from the network's games against itself with both hands shown (who.py): the person names who is
+// winning and how sure, then sees the network's value head, its full-information search and how the game ended.
+const WHO_NAMES = ['Player 1', 'Player 2'];
+async function loadWho() {
+  $('who').innerHTML = '<div class="panel"><p class="note">Finding a position…</p></div>';
+  try {
+    S.who = await api(`/api/who/next?user=${encodeURIComponent(user())}${S.whoSkip.length ? '&skip=' + S.whoSkip.map(encodeURIComponent).join(',') : ''}`);
+  } catch (e) { $('who').innerHTML = `<div class="panel"><p class="err">${esc(e.message)}</p></div>`; return; }
+  S.whoPick = null; S.whoCert = null; S.whoReveal = null;
+  drawWho();
+}
+function whoScoreText(sc) {
+  if (!sc || !sc.n) return 'No positions answered yet.';
+  const r = sc.right, b = sc.brier, f = x => x.toFixed(3);
+  return `${sc.n} answered. Named the winner: you ${r.person}, the network's value head ${r.value}, its search ${r.search}. ` +
+    `Brier score (the mean squared miss; lower is better, always 50% scores 0.250): you ${f(b.person)}, value head ${f(b.value)}, search ${f(b.search)}.`;
+}
+function drawWho() {
+  const w = S.who, r = S.whoReveal;
+  $('whoscore').textContent = whoScoreText(r ? r.score : w && w.score);
+  if (!w || !w.position) {
+    const can = S.status && S.status.allow_collect;
+    $('who').innerHTML = `<div class="panel"><h2>No positions left for you</h2><p class="note">${w && w.games ? `You have answered every position of the ${w.games} finished, decided bot game${w.games > 1 ? 's' : ''}.` : 'There is no finished, decided bot game on this engine yet.'}
+      ${can ? 'Play some bot games on the Data tab ("Find more quiz spots") to make more.' : ''}</p>
+      ${S.whoSkip.length ? '<div class="btns"><button id="whounskip">Show the skipped ones again</button></div>' : ''}</div>`;
+    if ($('whounskip')) $('whounskip').onclick = () => { S.whoSkip = []; loadWho(); };
+    return;
+  }
+  const p = w.position, v = p.view, names = WHO_NAMES, mover = (v.decision || {}).player;
+  S.open = {graveyard: !!S.userOpen.graveyard, exile: !!S.userOpen.exile};
+  let h = `<div class="layout"><section class="table" aria-label="Position"><div class="phasebar">${phaseHtml(v, names)}</div><div id="wboard" class="board">${boardHtml(v, names)}</div></section></div>
+    <div class="panel" style="margin-top:14px"><h2>Who is winning? · ${where(v)}</h2>
+    <p class="note">Move ${p.n} of ${p.moves} of a network-vs-network game (${esc(p.ckpt || '')}). Both hands are shown${v.library_known.length ? ', and the library cards either player knows' : ''}.${mover != null ? ` ${names[mover]} decides next${v.stack.length ? `, with ${v.stack.length} on the stack` : ''}.` : ''}</p>`;
+  if (!r) {
+    h += `<div class="cert" role="group" aria-label="Who is winning">${[0, 1].map(s => `<button data-who="${s}" aria-pressed="${S.whoPick === s}">${names[s]}</button>`).join('')}</div>
+      <p class="note">How sure are you?</p>
+      <div class="cert" role="group" aria-label="Certainty">${(S.status ? S.status.certainties : [50, 70, 90, 100]).map(c => `<button data-wcert="${c}" aria-pressed="${S.whoCert === c}">${c}%</button>`).join('')}</div>
+      <div class="btns" style="margin-top:10px"><button class="primary" id="whosubmit" ${S.whoPick == null || S.whoCert == null ? 'disabled' : ''}>Answer</button><button class="ghost" id="whoskip">Skip</button></div>`;
+  } else {
+    const n = r.network, won = r.winner, side = x => `${names[0]} ${pct(x[0])} · ${names[1]} ${pct(x[1])}`;
+    h += `<p class="verdict ${r.pick === won ? 'yes' : 'no'}">${names[won]} won the game${r.pick === won ? ': you named the winner.' : '.'}</p>
+      <div class="whonums">
+        <div><b>You</b><span>${names[r.pick]}, ${r.certainty}% sure</span></div>
+        <div><b>The network's value head</b><span>${side(n.value)}</span><small>from ${names[n.mover]}'s seat, which does not see the other hand</small></div>
+        <div><b>Its search, both hands known</b><span>${side(n.search)}</span><small>${n.sims} simulations; nothing hidden is dealt again</small></div>
+      </div>
+      <p class="note">Network ${esc(r.ckpt)}; the game ended at move ${r.moves}.</p>
+      <div class="btns" style="margin-top:10px"><button class="primary" id="whonext">Next position</button></div>`;
+  }
+  h += '</div>';
+  $('who').innerHTML = h;
+  $('preview').hidden = true;
+  const ready = () => { if ($('whosubmit')) $('whosubmit').disabled = S.whoPick == null || S.whoCert == null; };
+  for (const b of document.querySelectorAll('[data-who]')) b.onclick = () => {
+    S.whoPick = +b.dataset.who;
+    for (const x of document.querySelectorAll('[data-who]')) x.setAttribute('aria-pressed', String(x === b));
+    ready();
+  };
+  for (const b of document.querySelectorAll('[data-wcert]')) b.onclick = () => {
+    S.whoCert = +b.dataset.wcert;
+    for (const x of document.querySelectorAll('[data-wcert]')) x.setAttribute('aria-pressed', String(x === b));
+    ready();
+  };
+  if ($('whosubmit')) $('whosubmit').onclick = whoAnswer;
+  if ($('whoskip')) $('whoskip').onclick = () => { S.whoSkip.push(p.id); loadWho(); };
+  if ($('whonext')) $('whonext').onclick = loadWho;
+}
+async function whoAnswer() {
+  const b = $('whosubmit');
+  b.disabled = true; b.textContent = 'The network is thinking…';
+  try {
+    S.whoReveal = await api('/api/who/answer', {id: S.who.position.id, user: user(), pick: S.whoPick, certainty: S.whoCert});
+  } catch (e) { alert(e.message); }
+  drawWho();
+}
 async function loadSpot() {
   S.pick = null; S.cert = null; S.reveal = null;
   $('quiz').innerHTML = '<p class="note">Loading a spot…</p>';
@@ -811,8 +888,9 @@ async function collect() {
 function showTab(t) {
   S.tab = t;
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === t));
-  for (const p of ['play', 'quiz', 'data']) $('pane-' + p).hidden = p !== t;
+  for (const p of ['play', 'quiz', 'who', 'data']) $('pane-' + p).hidden = p !== t;
   if (t === 'quiz' && !S.spot && !S.reveal) loadSpot();
+  if (t === 'who' && !S.who) loadWho();
   if (t === 'data') { loadStatus(); loadHistory(); }
   history.replaceState(null, '', '#' + t);
 }
@@ -821,7 +899,7 @@ document.addEventListener('click', e => {
   if (!e.menuOpened && !e.target.closest('#menu')) $('menu').hidden = true;
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('card').hidden = true; $('menu').hidden = true; } });
-for (const id of ['board', 'quiz']) {
+for (const id of ['board', 'quiz', 'who']) {
   $(id).addEventListener('click', boardClick);
   $(id).addEventListener('keydown', boardKey);
   if (HOVER) {
@@ -833,13 +911,15 @@ for (const k of ['auto_pass', 'auto_mana']) $('g_' + k).onchange = async () => {
   try { S.view = await api(`/api/game/${S.gid}/settings`, {settings: {[k]: $('g_' + k).checked}}); drawGame(); schedule(); } catch (e) { alert(e.message); }
 };
 for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => showTab(b.dataset.tab);
-window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (['play', 'quiz', 'data'].includes(t) && t !== S.tab) showTab(t); });
+window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (['play', 'quiz', 'who', 'data'].includes(t) && t !== S.tab) showTab(t); });
 $('user').value = S.user;
 $('user').onchange = () => {
   S.user = $('user').value.trim().slice(0, 40);
   localStorage.setItem('fishUser', S.user);
   S.spot = null; S.reveal = null; S.skipped = [];
+  S.who = null; S.whoReveal = null; S.whoSkip = [];
   if (S.tab === 'quiz') loadSpot();
+  if (S.tab === 'who') loadWho();
   if (S.tab === 'data') { loadStatus(); loadHistory(); }
   loadResume();
 };
@@ -862,6 +942,6 @@ $('phases').onclick = e => { const li = e.target.closest('li[data-step]'); if (l
     $('netline').innerHTML = `<span class="err">${esc(e.message)}</span>`;
   }
   const t = (location.hash || '#play').slice(1);
-  showTab(['play', 'quiz', 'data'].includes(t) ? t : 'play');
+  showTab(['play', 'quiz', 'who', 'data'].includes(t) ? t : 'play');
   if (S.gid) refresh(); else loadResume();
 })();
