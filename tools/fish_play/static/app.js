@@ -123,17 +123,18 @@ function colorClass(name) {
   const cs = c.colors || [];
   return cs.length > 1 ? 'gold' : cs[0] === 'U' ? 'blue' : cs[0] === 'R' ? 'red' : 'cl';
 }
-function faceHtml(name) {
+function faceHtml(name, big) {
+  // big: a card drawn large (your hand, the stack) takes the large picture when there is one
   const c = S.cards[name];
-  if (c && c.img) return `<img src="${imgUrl(name)}" alt="" draggable="false">`;
+  if (c && c.img) return `<img src="${imgUrl(name, big && c.big ? 'normal' : 'small')}" alt="" draggable="false">`;
   return `<span class="tface ${colorClass(name)}"><span class="tn"><b>${esc(name)}</b><i>${esc(costText(c && c.cost))}</i></span>
     <span class="tt">${esc(c ? c.type : '')}</span><span class="tx">${esc(c ? c.text : '')}</span>${c && c.pt ? `<span class="tp">${esc(c.pt)}</span>` : ''}</span>`;
 }
 function cardHtml(o) {
-  // o: {name, id, cls, pt, ptmod, badges, known, label}
+  // o: {name, id, cls, pt, ptmod, badges, known, label, big}
   const badges = (o.badges || []).map(b => `<i class="b-${esc(b.split(' ')[0])}">${esc(b)}</i>`).join('');
   return `<span class="card ${o.cls || ''}" data-name="${esc(o.name)}"${o.id != null ? ` data-id="${esc(o.id)}"` : ''} tabindex="0" role="button"
-    aria-label="${esc(o.label || o.name)}">${faceHtml(o.name)}${o.pt ? `<span class="ptb${o.ptmod ? ' mod' : ''}">${esc(o.pt)}</span>` : ''}${badges ? `<span class="bdg">${badges}</span>` : ''}${o.known ? '<span class="seen" title="The opponent knows this card">seen</span>' : ''}<span class="mark"></span></span>`;
+    aria-label="${esc(o.label || o.name)}">${faceHtml(o.name, o.big)}${o.pt ? `<span class="ptb${o.ptmod ? ' mod' : ''}">${esc(o.pt)}</span>` : ''}${badges ? `<span class="bdg">${badges}</span>` : ''}${o.known ? '<span class="seen" title="The opponent knows this card">seen</span>' : ''}<span class="mark"></span></span>`;
 }
 function permHtml(c, me) {
   const badges = [];
@@ -175,11 +176,13 @@ function avatarHtml(v, p, names, thinking) {
 function handHtml(v, p) {
   const pl = v.players[p];
   if (p === v.me || (v.both && pl.hand)) {   // (a Who's winning? position shows both hands)
-    return pl.hand.map(c => cardHtml({name: c.name, id: c.id, known: c.known, label: c.name + (c.known ? ', the opponent knows it' : '')})).join('') ||
+    return pl.hand.map(c => cardHtml({name: c.name, id: c.id, known: c.known, big: p === v.me,
+      label: c.name + (c.known ? ', the opponent knows it' : '')})).join('') ||
       '<span class="none">no cards in hand</span>';
   }
   const known = pl.hand_known || [];
-  return known.map(n => cardHtml({name: n, cls: 'small', badges: ['known'], label: `${n}, known card in their hand`})).join('') +
+  // the cards of their hand you know are face up, outlined in their colour
+  return known.map(n => cardHtml({name: n, cls: 'small kn', label: `${n}, known card in their hand`})).join('') +
     Array.from({length: Math.max(0, pl.hand_size - known.length)}, () => '<span class="card back small" aria-label="a card"></span>').join('');
 }
 function bfHtml(v, p) {
@@ -187,7 +190,7 @@ function bfHtml(v, p) {
   const lands = bf.filter(isLand), other = bf.filter(c => !isLand(c));
   const cre = `<div class="bfrow creatures">${other.map(c => permHtml(c, v.me)).join('')}</div>`;
   const lan = `<div class="bfrow lands">${landsHtml(lands, v.me)}</div>`;
-  return `<div class="bf ${p === v.me ? 'me' : 'opp'}">${p === v.me ? cre + lan : lan + cre}</div>`;
+  return `<div class="bf ${p === v.me ? 'me' : 'opp'}">${cre}${lan}</div>`;
 }
 function pileHtml(cards, zone, title, open) {
   const top = cards[cards.length - 1];
@@ -200,14 +203,14 @@ function middleHtml(v, names) {
     .map(k => `<li>${k.pos === 0 ? 'top' : '#' + (k.pos + 1)}: ${esc(k.name)}</li>`).join('');
   const stack = v.stack.slice().reverse().map((x, i) => `<div class="sitem${i === 0 ? ' top' : ''}" title="${i === 0 ? 'Resolves first' : `Resolves ${i + 1}${['st', 'nd', 'rd'][i] || 'th'}`}">
       <span class="sorder">${i === 0 ? '1 · resolves first' : i + 1}</span>
-      ${cardHtml({name: x.name, id: x.id, badges: x.spell ? [] : [x.ability === 'trigger' ? 'trigger' : 'ability'],
+      ${cardHtml({name: x.name, id: x.id, big: true, badges: x.spell ? [] : [x.ability === 'trigger' ? 'trigger' : 'ability'],
         label: `${x.name}, ${names[x.controller]}'s ${x.spell ? 'spell' : 'ability'}`})}
       <span class="sc"><b class="${x.controller === v.me ? 'me' : 'opp'}">${esc(names[x.controller])}</b>${x.targets.length ? ' → ' + esc(x.targets.map(t => fixText(t, names)).join(', ')) : ''}</span></div>`).join('');
   return `<div class="mid">
     <div class="libbox"><span class="card back small"></span><span class="pl">Library <b>${esc(v.library)}</b></span>${known ? `<ul class="known" aria-label="Library cards you know">${known}</ul>` : ''}</div>
     ${pileHtml(v.graveyard, 'graveyard', 'Graveyard', S.open.graveyard)}
     ${v.exile.length || S.open.exile ? pileHtml(v.exile, 'exile', 'Exile', S.open.exile) : ''}
-    <div class="stack${v.stack.length ? '' : ' empty'}" aria-label="Stack">${stack || '<span class="none">stack empty</span>'}</div>
+    <div class="stack${v.stack.length ? '' : ' empty'}" aria-label="Stack">${stack || '<span class="none">The stack is empty</span>'}</div>
   </div>
   ${['graveyard', 'exile'].filter(z => S.open[z]).map(z => `<div class="drawer" aria-label="${z}"><span class="dl">${z === 'graveyard' ? 'Shared graveyard' : 'Exile'} (oldest first)</span>
     ${v[z].map(c => cardHtml({name: c.name, id: c.id, cls: 'small'})).join('') || '<span class="none">empty</span>'}</div>`).join('')}`;
@@ -266,7 +269,7 @@ function boardHtml(v, names, thinking) {
     ${bfHtml(v, opp)}${rz('oppbf')}
     ${middleHtml(v, names)}${rz('mid')}
     ${bfHtml(v, v.me)}${rz('mebf')}
-    <div class="handrow me">${avatarHtml(v, v.me, names, thinking === v.me)}<div class="hand">${handHtml(v, v.me)}</div></div>${rz('hand')}`;
+    <div class="handrow me">${avatarHtml(v, v.me, names, thinking === v.me)}<div class="hand" style="--n:${(v.players[v.me].hand || []).length || 1}">${handHtml(v, v.me)}</div></div>${rz('hand')}`;
 }
 function phaseHtml(v, names) {
   const i = PHASES.findIndex(p => p[0] === v.step);

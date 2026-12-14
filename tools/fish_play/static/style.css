@@ -59,17 +59,30 @@ textarea{padding:8px;min-height:60px;width:100%}
 
 /* ---- the felt table */
 .table{background:radial-gradient(120% 90% at 50% 50%,var(--felt) 0%,var(--felt2) 100%);border:1px solid var(--line);border-radius:18px;padding:10px}
-.board{--bch:78px;--bhh:106px;--cw:56px;--ch:78px;--hw:76px;--hh:106px;--sw2:40px;--sh2:56px;display:grid;gap:5px;padding:6px}
+/* card sizes follow the window's height (a whole table, a spell on the stack too, fits a 900 px high window: about 106 px a battlefield card);
+   a zone dragged to another size keeps it (ZONES below) */
+.board{--bch:clamp(70px,calc((100vh - 540px) / 3.4),140px);--bhh:clamp(96px,calc(var(--bch) * 1.35),190px);
+  --ch:var(--bch);--cw:calc(var(--ch) * .718);--hh:var(--bhh);--hw:calc(var(--hh) * .717);
+  --sh2:clamp(50px,calc(var(--bch) * .6),80px);--sw2:calc(var(--sh2) * .718);display:grid;gap:6px;padding:8px}
 .board.yours{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--coral) 55%,transparent)}
 .handrow{display:flex;gap:10px;align-items:center}
 .handrow .hand{display:flex;gap:6px;align-items:flex-end;overflow-x:auto;overflow-y:visible;padding:10px 4px 4px;flex:1;scrollbar-width:thin}
 .handrow.opp .hand{padding-bottom:0}
 .handrow.me .hand .card{width:var(--hw);height:var(--hh);flex:none}
-.handrow.opp .hand{gap:0;padding-top:4px}.handrow.opp .hand .card{margin-right:-14px}
-.bf{display:grid;align-content:center;gap:6px;padding:4px 6px;border-radius:12px;background:rgba(0,0,0,.12)}
-.bf{min-height:calc(var(--ch) * .7)}
+/* a big hand overlaps to fit its row (--n: the cards in it, app.js boardHtml); past half a card it scrolls */
+.handrow.me .hand{container-type:inline-size;gap:0}
+.handrow.me .hand .card+.card{margin-left:clamp(calc(var(--hw) * -.5),calc((100cqw - 8px - var(--n,1) * var(--hw)) / max(1, var(--n,1) - 1)),6px)}
+.handrow.me .hand .card:hover,.handrow.me .hand .card:focus-visible{z-index:1}
+.handrow.me .seen{right:auto;left:-4px}.handrow.me .mark.on{left:4px;translate:0}
+.handrow.opp .hand{gap:0;padding-top:4px}.handrow.opp .hand .card{margin-right:calc(var(--sw2) * -.25)}
+.card.kn{box-shadow:0 0 0 2px var(--opp),0 2px 4px rgba(0,0,0,.45)}
+/* a battlefield is one row: creatures and other permanents on the left, lands on the right (two rows when they do
+   not fit side by side) */
+.bf{display:flex;flex-wrap:wrap;align-items:center;gap:6px 24px;padding:6px 8px;border-radius:12px;background:rgba(0,0,0,.12);
+  min-height:calc(var(--ch) + 12px)}
 .bfrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .bfrow:not(:empty){min-height:var(--ch)}
+.bfrow.creatures{order:0}.bfrow.lands{order:1;margin-left:auto;justify-content:flex-end}
 .mid{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:4px 2px}
 .libbox,.pile{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--mute);font-size:13px}
 .pile{background:transparent;border:0;padding:0;min-height:0;font-weight:400;cursor:pointer}
@@ -78,6 +91,7 @@ textarea{padding:8px;min-height:60px;width:100%}
 .known{list-style:none;margin:0;padding:0;font-size:12px;color:var(--mute);text-align:center}
 .stack{--ch:var(--stk);--cw:calc(var(--stk) * .718);flex:1 1 260px;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;min-height:calc(var(--stk) + 34px);padding:6px 10px;border-radius:12px;
   border:1px dashed var(--line)}
+.stack.empty{min-height:0;flex:0 1 auto;align-self:center;padding:4px 12px;color:var(--mute);font-size:13px}
 .stack:not(.empty){border:2px solid var(--coral);background:rgba(255,107,74,.08)}
 .sitem{display:grid;justify-items:center;gap:3px;max-width:max(150px,calc(var(--stk) * 1.3))}
 .sitem.top .card{box-shadow:0 0 0 2px var(--coral),0 2px 6px rgba(0,0,0,.5)}
@@ -130,13 +144,15 @@ textarea{padding:8px;min-height:60px;width:100%}
 @media(hover:hover){.handrow.me .hand .card:hover{translate:0 -8px}}
 
 /* ---- a player */
-.avatar{position:relative;flex:none;width:118px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:0 6px;padding:6px 10px;border-radius:12px;background:rgba(0,0,0,.25);border:2px solid var(--line)}
-.avatar .sm{grid-column:1/-1}
+/* the name on its own line (never broken inside a word), then the life and the hand */
+.avatar{position:relative;flex:none;width:128px;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"nm nm" "lf sm";
+  align-items:center;gap:0 8px;padding:6px 10px;border-radius:12px;background:rgba(0,0,0,.25);border:2px solid var(--line)}
+.avatar .nm{grid-area:nm}.avatar .lf{grid-area:lf}.avatar .sm{grid-area:sm}
 .avatar.active{border-color:var(--coral)}
-.avatar .nm{font-weight:800;font-size:15px;line-height:1.15;display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;overflow-wrap:anywhere}
+.avatar .nm{font-weight:800;font-size:15px;line-height:1.15;display:flex;flex-wrap:wrap;align-items:center;gap:0 6px}
 .avatar.me .nm{color:var(--me)}.avatar.opp .nm{color:var(--opp)}
-.avatar .lf{font-weight:800;font-size:28px;line-height:1.05;font-variant-numeric:tabular-nums;text-align:right}
-.avatar .sm{font-size:12px;color:var(--mute)}
+.avatar .lf{font-weight:800;font-size:30px;line-height:1.05;font-variant-numeric:tabular-nums}
+.avatar .sm{font-size:12px;line-height:1.25;color:var(--mute)}
 
 /* ---- the turn's steps */
 .phasebar{margin:0 0 8px}
@@ -202,7 +218,7 @@ textarea{padding:8px;min-height:60px;width:100%}
 .bf.opp{--ch:var(--z-oppbf,var(--bch));--cw:calc(var(--ch) * .718)}
 .bf.me{--ch:var(--z-mebf,var(--bch));--cw:calc(var(--ch) * .718)}
 .handrow.me{--hh:var(--z-hand,var(--bhh));--hw:calc(var(--hh) * .717)}
-.mid{--stk:var(--z-mid,calc(var(--bch) * 1.45))}
+.mid{--stk:var(--z-mid,calc(var(--bch) * .85))}
 .rz{height:10px;margin:-5px 0;cursor:row-resize;touch-action:none;position:relative;z-index:1}
 .rz::after{content:'';position:absolute;left:35%;right:35%;top:4px;height:2px;border-radius:1px;background:var(--line)}
 .rz:hover::after{background:var(--coral)}
