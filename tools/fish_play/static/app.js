@@ -270,8 +270,8 @@ function boardHtml(v, names, thinking) {
 }
 function phaseHtml(v, names) {
   const i = PHASES.findIndex(p => p[0] === v.step);
-  return `<ol class="phases ${v.active === v.me ? 'mine' : 'theirs'}" aria-label="Turn ${v.turn}, ${esc(STEP[v.step] || v.step)}">
-    <li class="who">T${esc(v.turn)} · ${esc(names[v.active] || '')}</li>${PHASES.map((p, j) => {
+  return `<ol class="phases ${v.active === v.me ? 'mine' : 'theirs'}" aria-label="Turn ${roundOf(v.turn)} - ${esc(names[v.active] || '')}, ${esc(STEP[v.step] || v.step)}">
+    <li class="who">Turn ${roundOf(v.turn)} · ${esc(names[v.active] || '')}</li>${PHASES.map((p, j) => {
       const y = yielded(v, p[0]);
       return `<li data-step="${p[0]}" class="${j === i ? 'now' : j < i ? 'past' : ''}${y ? ' yielded' : ''}" title="${y ? 'You yield to this stop (unless a spell is on the stack); click to stop here again' : 'Click to yield to this stop: pass here unless a spell is on the stack'}">${p[1]}</li>`;
     }).join('')}</ol>`;
@@ -368,13 +368,13 @@ function openMenu(anchor, title, opts, names, onPick) {
 function logHtml(lines, names) {
   return lines.map(l => {
     const m = /^T(\d+) (\S+) (.*)$/.exec(l);
-    const body = m ? m[3] : l;
-    const turn = /^turn \d+:/.test(body);
+    const body = turnLine(m ? m[3] : l, names);
+    const turn = /^Turn \d+ - /.test(body);
     return `<li${turn ? ' class="turn"' : ''}>${esc(fixText(body, names))}</li>`;
   }).join('') || '<li>(nothing yet)</li>';
 }
-function where(v) {
-  return `Turn ${v.turn} · ${STEP[v.step] || v.step}`;
+function where(v, names) {
+  return `Turn ${roundOf(v.turn)}${names && names[v.active] ? ` - ${names[v.active]}` : ''} · ${STEP[v.step] || v.step}`;
 }
 
 // ------------------------------------------------------------------------------------------------ play
@@ -692,7 +692,7 @@ function drawWho() {
   const p = w.position, v = p.view, names = WHO_NAMES, mover = (v.decision || {}).player;
   S.open = {graveyard: !!S.userOpen.graveyard, exile: !!S.userOpen.exile};
   let h = `<div class="layout"><section class="table" aria-label="Position"><div class="phasebar">${phaseHtml(v, names)}</div><div id="wboard" class="board">${boardHtml(v, names)}</div></section></div>
-    <div class="panel" style="margin-top:14px"><h2>Who is winning? · ${where(v)}</h2>
+    <div class="panel" style="margin-top:14px"><h2>Who is winning? · ${where(v, names)}</h2>
     <p class="note">Move ${p.n} of ${p.moves} of a network-vs-network game (${esc(p.ckpt || '')}). Both hands are shown${v.library_known.length ? ', and the library cards either player knows' : ''}.${mover != null ? ` ${names[mover]} decides next${v.stack.length ? `, with ${v.stack.length} on the stack` : ''}.` : ''}</p>`;
   if (!r) {
     h += `<div class="cert" role="group" aria-label="Who is winning">${[0, 1].map(s => `<button data-who="${s}" aria-pressed="${S.whoPick === s}">${names[s]}</button>`).join('')}</div>
@@ -795,7 +795,7 @@ function drawQuiz() {
   let h = `<div class="layout"><section class="table" aria-label="Position"><div class="phasebar">${phaseHtml(v, names)}</div><div id="qboard" class="board">${boardHtml(v, names)}</div></section>
     <aside class="side"><div class="panel"><h2>What led here</h2><ul class="log" id="qlog">${logHtml(v.log, names)}</ul></div></aside></div>
     <div class="panel" style="margin-top:14px">
-    <h2>${esc(KIND[s.kind] || s.kind)} · ${where(v)}${S.qgame && s.place ? ` · spot ${s.place[0]} of ${s.place[1]} in this game` : ''}</h2>
+    <h2>${esc(KIND[s.kind] || s.kind)} · ${where(v, names)}${S.qgame && s.place ? ` · spot ${s.place[0]} of ${s.place[1]} in this game` : ''}</h2>
     <p class="note">You are the network's seat (Player ${v.me + 1}).${v.stack.length ? ` ${v.stack.length} on the stack.` : ''} Spot ${esc(s.id)} from a ${s.source === 'bot-game' ? 'network-vs-network game' : 'game against a person'}, network ${esc(s.ckpt)}.</p>`;
   if (!answered) {
     const naming = s.kind === 'NameCard' && s.choices.filter(c => cardNameIn(c.t)).length > 1;

@@ -525,6 +525,19 @@ def test_naming_a_card_search():
     assert got[''] == names and got['zzz'] == []
 
 
+
+@pytest.mark.skipif(not shutil.which('node'), reason='node runs the page\'s text helpers (static/names.js)')
+def test_turns_are_shown_by_round():
+    # both players have turn 1, then both turn 2: the engine's turns 1 and 2 are round 1, 3 and 4 round 2
+    js = os.path.join(ROOT, 'tools', 'fish_play', 'static', 'names.js')
+    prog = ('const N = require(process.argv[1]);'
+            'process.stdout.write(JSON.stringify({r: [0, 1, 2, 3, 4, 59, 60].map(N.roundOf),'
+            ' l: ["turn 5: P0", "turn 6: P1", "P0 draws a card", "turn 12: P1 x"].map(b => N.turnLine(b, ["You", "Bot"]))}));')
+    got = json.loads(subprocess.run(['node', '-e', prog, js], capture_output=True, check=True).stdout)
+    assert got['r'] == [0, 1, 1, 2, 2, 30, 30]
+    assert got['l'] == ['Turn 3 - You', 'Turn 3 - Bot', 'P0 draws a card', 'Turn 6 - Bot x']
+
+
 # ------------------------------------------------------------------------------------------------ who's winning?
 
 def decisive_bot_game(store, engine='test'):
