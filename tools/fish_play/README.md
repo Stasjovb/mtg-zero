@@ -24,7 +24,10 @@ A small web app over the engine and a run's checkpoint:
   changes; zone moves another line already tells are left out ("Predict Hand -> Stack" beside "You cast Predict"), a
   spell leaving the stack says it resolved, other moves are worded ("Memory Lapse: library → graveyard"), a cast shows
   its target ("You cast Metamorphose → Izzet Boilerworks") and a run of mana abilities is one row ("You tap Island,
-  Island for mana"). Card names in the log show the card on hover (tap on a phone). You never see the bot's hand: the
+  Island for mana"). Card names in the log show the card on hover (tap on a phone). The look mixes Arena's clarity with MTGO's control, as the user asked
+  ("mix arena and modo"; own layout and styling, nothing copied): the main answer is also a big button beside your hand
+  (not on a phone, where the prompt sits at the bottom), choosing a target or a permanent glows in your colour rather
+  than the coral of a card to play, and every zone is always on the table (an empty exile too). You never see the bot's hand: the
   page only receives your seat's view (`core.seat_view`), and the log names a card moved between the library and a
   hand only to the seat that knows it (`core.SeatLogs`). The search never reads the real hidden cards either: with
   `redet` every simulation deals them again from the bot's own information. Bot strength is the simulations per

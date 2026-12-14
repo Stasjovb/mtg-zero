@@ -142,9 +142,16 @@ button.small,.opts button.small{min-height:34px;padding:0 10px;font-size:13px;fo
 .lgroup.many .slot+.slot{margin-left:calc(var(--sw) * -0.7)}
 .cnt{position:absolute;top:-8px;right:-6px;background:var(--cink);color:var(--card);font:700 12px/1.3 var(--font);padding:0 5px;border-radius:8px;z-index:2}
 
+/* ---- the next-step button beside your hand (app.js nextStepHtml) */
+.handrow.me .nextstep{flex:none;align-self:center;display:flex;justify-content:flex-end;min-width:150px;padding-right:4px}
+.nextstep button{min-height:64px;min-width:150px;max-width:210px;padding:6px 18px;border-radius:14px;flex-direction:column;align-items:flex-start;gap:0;
+  font-size:17px;font-weight:800;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.nextstep button small{font-size:12px;font-weight:600;opacity:.8;text-align:left}
+.nextstep .wait{color:var(--mute);font-size:14px;text-align:right}
 /* ---- what the decision can act on */
 .card.act,.avatar.act{cursor:pointer;box-shadow:0 0 0 3px var(--coral),0 0 14px 2px var(--coral)}
 .card.act:hover{translate:0 -4px}
+.board.targeting .card.act,.board.targeting .avatar.act{cursor:crosshair;box-shadow:0 0 0 3px var(--me),0 0 16px 3px var(--me)}
 .slot.tapped .card.act:hover{translate:-4px 0}
 .handrow.me .hand .card.act:hover{translate:0 -10px}
 .card.pick,.avatar.pick{cursor:pointer;box-shadow:0 0 0 3px var(--me),0 0 12px 1px var(--me)}
@@ -254,7 +261,7 @@ body.resizing{user-select:none;cursor:grabbing}
 @media(max-width:900px){
   .layout{grid-template-columns:minmax(0,1fr)}.side{order:2}
   #game{grid-template-columns:minmax(0,1fr);grid-template-areas:"bar" "ph" "board" "prompt" "log";grid-template-rows:none}
-  .siderz{display:none}
+  .siderz{display:none}.handrow.me .nextstep{display:none}
   #game>.prompt{position:sticky;top:auto;bottom:0;margin-top:10px;max-height:46vh;border-radius:14px 14px 0 0;
     box-shadow:0 -8px 20px rgba(0,0,0,.4)}
 }

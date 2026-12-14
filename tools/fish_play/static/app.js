@@ -209,7 +209,7 @@ function middleHtml(v, names) {
   return `<div class="mid">
     <div class="libbox"><span class="card back small"></span><span class="pl">Library <b>${esc(v.library)}</b></span>${known ? `<ul class="known" aria-label="Library cards you know">${known}</ul>` : ''}</div>
     ${pileHtml(v.graveyard, 'graveyard', 'Graveyard', S.open.graveyard)}
-    ${v.exile.length || S.open.exile ? pileHtml(v.exile, 'exile', 'Exile', S.open.exile) : ''}
+    ${pileHtml(v.exile, 'exile', 'Exile', S.open.exile)}
     <div class="stack${v.stack.length ? '' : ' empty'}" aria-label="Stack">${stack || '<span class="none">The stack is empty</span>'}</div>
   </div>
   ${['graveyard', 'exile'].filter(z => S.open[z]).map(z => `<div class="drawer" aria-label="${z}"><span class="dl">${z === 'graveyard' ? 'Shared graveyard' : 'Exile'} (oldest first)</span>
@@ -604,12 +604,26 @@ function passSub(v, names) {
   if (NEXT[v.step]) return `to the ${(STEP[NEXT[v.step]] || '').toLowerCase()}${/main|step|combat/i.test(STEP[NEXT[v.step]]) ? '' : ' step'}`;
   return '';
 }
+function answers(map) {
+  // the options not on the board: pass-like ones (the main answer first; floating mana a side door when there is
+  // another way to pass) and the rest
+  const pass = map.rest.filter(isPassOpt), other = map.rest.filter(o => !isPassOpt(o));
+  const extra = pass.length > 1 ? pass.filter(o => o.t === 'Activate mana abilities') : [];
+  return {pass, other, extra, main: pass.filter(o => !extra.includes(o))};
+}
+// The next-step button beside your hand (the user, 2026-12-14: "mix arena and modo"): the prompt's main answer once more,
+// big, where your eyes are; the bot thinking or nothing to pass: a quiet label. Not on a phone (the prompt is there).
+function nextStepHtml(v, d, map, names) {
+  if (v.over) return '';
+  if (!v.your_turn) return `<div class="nextstep"><span class="wait">${v.thinking && d.player !== v.me ? 'Bot is thinking…' : 'Waiting…'}</span></div>`;
+  const o = answers(map).main[0];
+  if (!o) return `<div class="nextstep"><span class="wait">${esc(KIND[d.kind] || 'Your choice')}</span></div>`;
+  const sub = d.kind === 'Priority' && o.t === 'Pass priority' ? passSub(v, names) : '';
+  return `<div class="nextstep"><button data-next="${o.a}" class="primary"><span>${esc(optText(o.t, names))}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</button></div>`;
+}
 function promptHtml(v, d, opts, map, names) {
   const onBoard = map.byId.size + map.byPlayer.size;
-  const pass = map.rest.filter(isPassOpt), other = map.rest.filter(o => !isPassOpt(o));
-  // floating mana is a side door when there is another way to pass
-  const extra = pass.length > 1 ? pass.filter(o => o.t === 'Activate mana abilities') : [];
-  const main = pass.filter(o => !extra.includes(o));
+  const {pass, other, extra, main} = answers(map);
   const naming = d.kind === 'NameCard' && other.filter(o => cardNameIn(o.t)).length > 1;
   const top = v.stack[v.stack.length - 1];
   const glow = onBoard ? `click a glowing ${map.byPlayer.size && !map.byId.size ? 'player' : 'card'}` : '';
@@ -656,6 +670,12 @@ function drawGame() {
   const board = $('board');
   board.innerHTML = boardHtml(v, names, thinking);
   board.classList.toggle('yours', !!v.your_turn);
+  // choosing a target or a permanent glows in another colour than a card to play
+  board.classList.toggle('targeting', !!v.your_turn && /^(Target|ChoosePermanent|DeclareAttackers|DeclareBlockers)$/.test(d.kind || ''));
+  const hr = board.querySelector('.handrow.me');
+  if (hr) hr.insertAdjacentHTML('beforeend', nextStepHtml(v, d, map, names));
+  const nb = board.querySelector('.nextstep button[data-next]');
+  if (nb) nb.onclick = ev => { ev.stopPropagation(); nb.disabled = true; move(+nb.dataset.next); };
   markBoard(board, map, 'act');
   hintMarks(board, map, S.hint);
   $('phases').innerHTML = phaseHtml(v, names);
