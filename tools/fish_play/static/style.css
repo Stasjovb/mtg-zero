@@ -85,13 +85,13 @@ button.small,.opts button.small{min-height:34px;padding:0 10px;font-size:13px;fo
 .handrow.me .seen{right:auto;left:-4px}.handrow.me .mark.on{left:4px;translate:0}
 .handrow.opp .hand{gap:0;padding-top:4px}.handrow.opp .hand .card{margin-right:calc(var(--sw2) * -.25)}
 .card.kn{box-shadow:0 0 0 2px var(--opp),0 2px 4px rgba(0,0,0,.45)}
-/* a battlefield is one row: creatures and other permanents on the left, lands on the right (two rows when they do
-   not fit side by side) */
-.bf{display:flex;flex-wrap:wrap;align-items:center;gap:6px 24px;padding:6px 8px;border-radius:12px;background:rgba(0,0,0,.12);
+/* a battlefield: its lands in the row nearest its player, creatures and other permanents in the row toward the middle
+   of the table (shown once there is one, centred) */
+.bf{display:grid;align-content:center;gap:6px;padding:6px 8px;border-radius:12px;background:rgba(0,0,0,.12);
   min-height:calc(var(--ch) + 12px)}
 .bfrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .bfrow:not(:empty){min-height:var(--ch)}
-.bfrow.creatures{order:0}.bfrow.lands{order:1;margin-left:auto;justify-content:flex-end}
+.bfrow.creatures{justify-content:center}.bfrow.creatures:empty{display:none}
 .mid{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:4px 2px}
 .libbox,.pile{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--mute);font-size:13px}
 .pile{background:transparent;border:0;padding:0;min-height:0;font-weight:400;cursor:pointer}

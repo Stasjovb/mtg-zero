@@ -4,8 +4,8 @@ A small web app over the engine and a run's checkpoint:
 
 * **Play**: you take one seat, the network's search takes the other (the run's evaluation seat: its `c_puct`,
   `chance_k`, `margin_w`, `redet`, the 'visits' move rule, a fresh tree at every decision). The table is laid out as
-  on MTGO: each seat's hand at its edge, then its battlefield in one row (creatures and other permanents on the left,
-  lands on the right, identical ones piled); the shared library (with the positions you know), graveyard, exile and
+  on MTGO: each seat's hand at its edge, then its battlefield: its lands (identical ones piled) in the row nearest it
+  (yours at the bottom, the bot's at the top), its creatures and other permanents in the row toward the middle; the shared library (with the positions you know), graveyard, exile and
   the stack between (a small label while it is empty); a strip of the turn's steps above. Cards are pictures (hover
   one for a large view, tap it on a phone) sized to the window's height, so the whole table fits a 900 px high window
   with a spell on the stack; a big hand overlaps to fit its row, and the cards you know in the bot's hand are face up,

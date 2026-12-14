@@ -190,7 +190,8 @@ function bfHtml(v, p) {
   const lands = bf.filter(isLand), other = bf.filter(c => !isLand(c));
   const cre = `<div class="bfrow creatures">${other.map(c => permHtml(c, v.me)).join('')}</div>`;
   const lan = `<div class="bfrow lands">${landsHtml(lands, v.me)}</div>`;
-  return `<div class="bf ${p === v.me ? 'me' : 'opp'}">${cre}${lan}</div>`;
+  // lands in the row nearest their player (yours at the bottom, the bot's at the top), creatures toward the middle
+  return `<div class="bf ${p === v.me ? 'me' : 'opp'}">${p === v.me ? cre + lan : lan + cre}</div>`;
 }
 function pileHtml(cards, zone, title, open) {
   const top = cards[cards.length - 1];
