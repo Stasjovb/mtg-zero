@@ -245,6 +245,37 @@ def test_spots_of_a_game_in_play_stay_out_of_the_quiz(tmp_path):
     assert s.next_spot('ann') is not None
 
 
+def test_one_games_spots_in_the_order_they_came_up(tmp_path):
+    s = Store(str(tmp_path / 'o.db'))
+    tr = to_real_choice(21)
+    rng = random.Random(21)
+    spots = []
+    while len(spots) < 3:
+        spots.append(spot_from(tr, 'human-game', 'g1'))
+        tr.step(rng.choice(tr.game.legal()))
+        while not core.is_real_choice(tr.state.get('decision')):
+            tr.step(rng.choice(tr.game.legal()))
+    for sp in reversed(spots):                                   # stored newest first: the order is the game's
+        s.add_spot(sp)
+    s.save_game({'id': 'g1', 'kind': 'human', 'seed': tr.seed, 'spec': tr.spec, 'actions': '', 'over': True,
+                 'user': 'ann'})
+    s.save_game({'id': 'g2', 'kind': 'bot', 'seed': 1, 'spec': tr.spec, 'actions': '', 'over': True})
+    s.add_spot(spot_from(to_real_choice(22), 'bot-game', 'g2'))
+    moves = sorted(sp['n_actions'] for sp in spots)
+    first = s.next_spot('ann', game='g1')
+    assert first['n_actions'] == moves[0] and s.spot_place(first) == (1, 3)
+    s.add_answer({'spot_id': first['id'], 'user': 'ann', 'action': 0, 'action_text': 'x', 'action_group': [0],
+                  'certainty': 50})
+    second = s.next_spot('ann', game='g1')
+    assert second['n_actions'] == moves[1] and s.spot_place(second) == (2, 3)
+    assert s.next_spot('ann', exclude=[second['id']], game='g1')['n_actions'] == moves[2]
+    assert s.next_spot('ann', game='nope') is None
+    gs = s.spot_games('ann')
+    assert [g['id'] for g in gs][0] == 'g1' and {g['id'] for g in gs} == {'g1', 'g2'}     # ann's own game first
+    assert (gs[0]['spots'], gs[0]['answered'], gs[0]['player']) == (3, 1, 'ann')
+    assert s.spot_games('bob')[0]['answered'] == 0
+
+
 def test_rebuild_and_import(tmp_path):
     from collect import import_spots, rebuild
     a = Store(str(tmp_path / 'a.db'))
@@ -349,6 +380,19 @@ def test_quiz_api(client):
     row = json.loads(lines[0])
     assert row['spot']['seed'] == sp['seed'] and row['spot']['actions'] == sp['actions'] and row['certainty'] == 100
     assert c.get('/api/export/nothing.jsonl').status_code == 404
+
+
+def test_quiz_api_one_game_in_order(client):
+    c, ctx = client
+    tr = to_real_choice(23)
+    ctx.store.save_game({'id': 'g9', 'kind': 'bot', 'seed': tr.seed, 'spec': tr.spec, 'actions': '', 'over': True})
+    ctx.store.add_spot(spot_from(tr, 'bot-game', 'g9'))
+    gs = c.get('/api/quiz/games?user=ann').get_json()
+    assert [(g['id'], g['spots'], g['answered']) for g in gs] == [('g9', 1, 0)]
+    r = c.get('/api/quiz/next?user=ann&game=g9').get_json()
+    assert r['game'] == 'g9' and r['spot']['game_id'] == 'g9' and r['spot']['place'] == [1, 1]
+    assert r['spot']['n_actions'] == len(tr.actions)
+    assert c.get('/api/quiz/next?user=ann&game=other').get_json()['spot'] is None
 
 
 def test_the_token_guards_the_api(client):

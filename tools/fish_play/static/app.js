@@ -25,6 +25,7 @@ const S = {
   hint: null, spot: null, pick: null, cert: null, skipped: [], reveal: null,
   open: {}, userOpen: {}, amap: null, qmap: null, nameQ: {key: null, q: ''},
   who: null, whoPick: null, whoCert: null, whoReveal: null, whoSkip: [],
+  qgame: '', qgames: [],                       // the quiz's game ('' = all games mixed, least sure first)
   zones: JSON.parse(localStorage.getItem('fishZones') || '{}'),
 };
 {
@@ -738,12 +739,21 @@ async function whoAnswer() {
 async function loadSpot() {
   S.pick = null; S.cert = null; S.reveal = null;
   $('quiz').innerHTML = '<p class="note">Loading a spot…</p>';
+  loadQuizGames();
   try {
-    const r = await api(`/api/quiz/next?user=${encodeURIComponent(user())}&exclude=${S.skipped.join(',')}`);
+    const r = await api(`/api/quiz/next?user=${encodeURIComponent(user())}&exclude=${S.skipped.join(',')}${S.qgame ? '&game=' + encodeURIComponent(S.qgame) : ''}`);
     S.spot = r.spot;
     drawCounts(r.counts);
     drawQuiz();
   } catch (e) { $('quiz').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+// "This game, in order": the games with spots (yours first), to answer one game's spots by move number
+async function loadQuizGames() {
+  try { S.qgames = await api(`/api/quiz/games?user=${encodeURIComponent(user())}`); } catch (e) { return; }
+  const sel = $('qgame'), when = t => new Date(t * 1000).toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+  sel.innerHTML = '<option value="">All games mixed (least sure first)</option>' + S.qgames.map(g =>
+    `<option value="${esc(g.id)}"${g.id === S.qgame ? ' selected' : ''}>${g.kind === 'human' ? `${esc(g.player || 'someone')} vs the bot` : 'Bot vs bot'} · ${when(g.created)} · ${g.answered}/${g.spots} answered</option>`).join('');
+  if (S.qgame && !S.qgames.some(g => g.id === S.qgame)) sel.value = S.qgame = '';
 }
 function drawCounts(c) {
   if (!c) return;
@@ -754,6 +764,13 @@ function drawQuiz() {
   const s = S.spot;
   if (!s) {
     const can = S.status && S.status.allow_collect;
+    if (S.qgame) {
+      $('quiz').innerHTML = `<div class="panel"><h2>That's this game's last spot</h2><p class="note">You have answered every spot of this game${S.skipped.length ? ' (or skipped it)' : ''}.</p>
+        <div class="btns"><button id="allgames">Back to all games</button>${S.skipped.length ? '<button id="unskip">Show the skipped ones again</button>' : ''}</div></div>`;
+      $('allgames').onclick = () => { S.qgame = ''; $('qgame').value = ''; loadSpot(); };
+      if ($('unskip')) $('unskip').onclick = () => { S.skipped = []; loadSpot(); };
+      return;
+    }
     $('quiz').innerHTML = `<div class="panel"><h2>No spots left for you</h2><p class="note">Every stored spot has your answer${S.skipped.length ? ' (or you skipped it)' : ''}.
       ${can ? 'Play some bot games on the Data tab to find more.' : 'Come back later for more.'}</p>
       <div class="btns">${S.skipped.length ? '<button id="unskip">Show the skipped ones again</button>' : ''}${can ? '<button id="gocollect">Find more spots</button>' : ''}</div></div>`;
@@ -778,7 +795,7 @@ function drawQuiz() {
   let h = `<div class="layout"><section class="table" aria-label="Position"><div class="phasebar">${phaseHtml(v, names)}</div><div id="qboard" class="board">${boardHtml(v, names)}</div></section>
     <aside class="side"><div class="panel"><h2>What led here</h2><ul class="log" id="qlog">${logHtml(v.log, names)}</ul></div></aside></div>
     <div class="panel" style="margin-top:14px">
-    <h2>${esc(KIND[s.kind] || s.kind)} · ${where(v)}</h2>
+    <h2>${esc(KIND[s.kind] || s.kind)} · ${where(v)}${S.qgame && s.place ? ` · spot ${s.place[0]} of ${s.place[1]} in this game` : ''}</h2>
     <p class="note">You are the network's seat (Player ${v.me + 1}).${v.stack.length ? ` ${v.stack.length} on the stack.` : ''} Spot ${esc(s.id)} from a ${s.source === 'bot-game' ? 'network-vs-network game' : 'game against a person'}, network ${esc(s.ckpt)}.</p>`;
   if (!answered) {
     const naming = s.kind === 'NameCard' && s.choices.filter(c => cardNameIn(c.t)).length > 1;
@@ -927,6 +944,7 @@ $('new').onclick = newGame;
 $('quit').onclick = () => { if (S.view && (S.view.over || confirm('Leave this game? You can resume it later.'))) leaveGame(); };
 $('gsims').onchange = async () => { try { S.view = await api(`/api/game/${S.gid}/settings`, {sims: +$('gsims').value}); drawGame(); } catch (e) { alert(e.message); } };
 $('collect').onclick = collect;
+$('qgame').onchange = () => { S.qgame = $('qgame').value; S.skipped = []; loadSpot(); };
 applyZones();
 document.addEventListener('pointerdown', startResize);
 document.addEventListener('dblclick', resetZone);

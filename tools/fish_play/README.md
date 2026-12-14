@@ -36,6 +36,9 @@ A small web app over the engine and a run's checkpoint:
   board; clicking it picks that choice. Spots come from network-vs-network
   games (`collect.py`, or "Find more spots" on the Data tab) and from the bot's decisions in games against people
   (those enter the quiz only when that game is over, or after an hour idle: they show the bot's hand).
+  "Spots from" picks one game instead (your own games first, with how many of its spots you answered): its spots
+  then come in the order they came up in the game, by move number, each saying which of the game's spots it is
+  (`store.next_spot(game=...)`, `/api/quiz/games`).
 * **Who's winning?** (`who.py`): positions from finished, decided network-vs-network games (the collector's; draws
   and other engines' games are left out), four a game, at the first real choice from turn 2 on after 15, 35, 55 and
   75% of its moves, shown with both hands and every library card either player knows. You name the player you think is

@@ -252,13 +252,20 @@ def create_app(ctx):
     def quiz_next():
         user = clean_user(request.args.get('user'))
         ex = [x for x in (request.args.get('exclude') or '').split(',') if x]
-        s = ctx.store.next_spot(user, ex, rng=ctx.rng, prefer_ckpt=ctx.net.name)
+        game = request.args.get('game') or None                  # one game's spots, in the order they came up
+        s = ctx.store.next_spot(user, ex, rng=ctx.rng, prefer_ckpt=ctx.net.name, game=game)
         if s is None:
-            return jsonify({'spot': None, 'counts': ctx.store.counts(user)})
+            return jsonify({'spot': None, 'counts': ctx.store.counts(user), 'game': game})
+        place = ctx.store.spot_place(s) if s.get('game_id') else None
         return jsonify({'spot': {'id': s['id'], 'view': s['view'], 'kind': s['kind'], 'task': s['task'],
                                  'choices': quiz_choices(s), 'source': s['source'], 'ckpt': s['ckpt'],
-                                 'created': s['created']},
-                        'counts': ctx.store.counts(user)})
+                                 'created': s['created'], 'game_id': s.get('game_id'), 'n_actions': s['n_actions'],
+                                 'place': place},
+                        'counts': ctx.store.counts(user), 'game': game})
+
+    @app.get('/api/quiz/games')
+    def quiz_games():
+        return jsonify(ctx.store.spot_games(clean_user(request.args.get('user'))))
 
     @app.post('/api/quiz/answer')
     def quiz_answer():
