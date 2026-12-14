@@ -262,3 +262,19 @@ with them.
 * **More than 64 cards in the shared graveyard** (class B): a graveyard choice's list is the whole graveyard up to its
   64 slots, past them the offered cards only (`graveyard_list_of`); the intermediate `GRAVEYARD` ids of the shared
   graveyard run over both ranges (128 cards, `graveyard_action`).
+
+## The Fish play bot (not rules)
+
+The bot of the Fish play site (`tools/fish_play/`) and its bot-vs-bot spot collector take one liberty with the search's
+move, outside the rules and outside training:
+
+* **Passing over floating mana for nothing** (`tools/fish_play/core.py` `bot_move`, `FLOAT_EDGE`; backlog item 15). At a
+  priority decision with nothing but passing or floating mana ("Activate mana abilities", "Tap X for mana"), the bot
+  passes unless floating's searched value beats passing's by more than `FLOAT_EDGE` (0.05), or passing was never
+  searched. Why: floating mana with nothing to spend it on changes nothing the search can see, so the two values differ
+  only by noise (a few hundredths), and the network's prior can lean hard towards floating (0.94 in a lost position of
+  iteration 343, 1,024 simulations), so the 'visits' rule tapped lands three times in combat for nothing. Failure mode:
+  a float the search values less than 0.05 better is lost (floating before an opponent's spell that changes the lands'
+  mana, then spending the mana later in the same step, is legal and real but rare in Fish). Scope: the play site and
+  the collector only; the run's self-play and evaluation keep the plain 'visits' rule (no deploy). Removing it is one
+  line in `play.py` and one in `collect.py`.

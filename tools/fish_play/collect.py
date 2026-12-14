@@ -77,7 +77,7 @@ def _make_collect_driver():
                 self.on_spot(make_spot(tr, p, st, 'bot-game', self.gids[slot.gid], self.net.name, self.engine,
                                        self.sims_full, played=st['best']))
             slot.decisions += 1
-            self._apply(slot, st['best'])
+            self._apply(slot, core.bot_move(d, st))
 
         def _apply(self, slot, a):
             self.trk[slot.gid].step(a)

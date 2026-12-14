@@ -175,6 +175,9 @@ const TURN_CAP: usize = 40;
 /// Forgetful Fish's card-draw spells (ENGINE.md 281): their timing is `Heuristic::fish_draw_score`'s.
 const FISH_DRAW: [&str; 6] = ["Brainstorm", "Accumulated Knowledge", "Predict", "Portent", "Diminishing Returns", "Mystic Retrieval"];
 
+/// Forgetful Fish spells with their own timing (ENGINE.md 281): `Heuristic::fish_timed_score`'s.
+const FISH_TIMED: [&str; 3] = ["Unsubstantiate", "Metamorphose", "Vision Charm"];
+
 /// Effects that hurt what they target (the whole ability; the per-target
 /// direction is `aim_in`).
 fn harmful_op(op: &Op) -> bool {
@@ -966,6 +969,16 @@ impl Heuristic {
             // Izzet Boilerworks' "return a land you control to its owner's hand" (Forgetful Fish,
             // ENGINE.md 281): `fish_land_to_return`.
             K::ChoosePermanent if g.fish_returning_land() => Some(Self::fish_land_to_return(g, d, p)),
+            // Vision Charm (Forgetful Fish, ENGINE.md 281; cast for its second mode only,
+            // `fish_timed_score`): Islands become Plains - every Dandan is sacrificed.
+            K::ChooseMode if Self::fish_charm_modes(g) => d.options.iter().find(|o| o.choice == Choice::Number(1)).map(|o| o.action),
+            K::ChooseMode if g.fish_choosing_land_types() => d
+                .options
+                .iter()
+                .find(|o| matches!(o.choice, Choice::Number(k) if crate::eoe_w2::LAND_TYPES[k as usize] == "Island"))
+                .map(|o| o.action),
+            // (The basic land type: any but Island, W U B R G.)
+            K::ChooseColor if g.fish_choosing_land_types() => d.options.iter().find(|o| o.choice != Choice::Number(1)).map(|o| o.action),
             K::ChooseMode if g.fish_drawing_up_to() => {
                 let keep = g.zones_of(p).library.len().saturating_sub(1) as u16;
                 d.options.iter().filter(|o| o.action >= act::NUMBER && o.action - act::NUMBER <= keep).map(|o| o.action).max().or(d.options.first().map(|o| o.action))
@@ -1129,7 +1142,9 @@ impl Heuristic {
             };
             let counters = ops_of(ab).into_iter().any(|op| matches!(op, Op::Counter { .. }));
             if counters {
-                if opp_spell_on_top {
+                // (Fish: on its own turn a threat only - the countered card goes on top of the shared
+                // library, and the opponent draws next.)
+                if opp_spell_on_top && !(fish && g.turn().active == p && !Self::fish_threat(g, p)) {
                     return Some(action);
                 }
                 continue;
@@ -1143,6 +1158,14 @@ impl Heuristic {
             if fish && matches!(def.name.as_str(), "Mind Bend" | "Crystal Spray") {
                 if my_main && g.creatures_of(q).any(|c| g.name(c) == "Dand\u{e2}n") && Self::worth_casting(g, ab, p) {
                     best = best.max(Some((600, action)));
+                }
+                continue;
+            }
+            if fish && FISH_TIMED.contains(&def.name.as_str()) {
+                if let Some(score) = Self::fish_timed_score(g, p, def.name.as_str(), my_main) {
+                    if Self::worth_casting(g, ab, p) {
+                        best = best.max(Some((score, action)));
+                    }
                 }
                 continue;
             }
@@ -1903,6 +1926,50 @@ impl Heuristic {
             })
             .max()
             .map_or(d.options[0].action, |x| x.1 .0)
+    }
+
+    /// Forgetful Fish: is the pending mode choice Vision Charm's?
+    fn fish_charm_modes(g: &Game) -> bool {
+        let Some(&Task::ChooseModes { id }) = g.agenda.last() else { return false };
+        g.spec().shared_zones
+            && g.stack().iter().any(|s| s.id == id && matches!(s.kind, StackKind::Spell { card } if g.name(card) == "Vision Charm"))
+    }
+
+    /// Forgetful Fish: whether the opponent's spell on top of the stack is worth a counter on `p`'s own
+    /// turn - a creature spell, or one aimed at `p`'s permanents or spells (card draw is let through:
+    /// countered, it goes on top of the shared library, and the opponent draws next; ENGINE.md 281).
+    fn fish_threat(g: &Game, p: PlayerId) -> bool {
+        let Some(s) = g.stack().last() else { return false };
+        let StackKind::Spell { card } = s.kind else { return false };
+        g.def_of(card).is(types::CREATURE)
+            || s.targets.iter().any(|&(_, t)| match t {
+                Target::Obj(r) => g.obj(r.idx).controller == p,
+                Target::Stack(id) => g.stack().iter().any(|x| x.id == id && x.controller == p),
+                Target::Player(_) => false,
+            })
+    }
+
+    /// Forgetful Fish: when `p` casts a spell of [`FISH_TIMED`], and how much it wants to (`None`: not
+    /// now; ENGINE.md 281). Unsubstantiate bounces the opponent's creature in `p`'s upkeep or draw step
+    /// (a Memory Lapse on it puts it back on top for `p`'s own draw), main phase, or the opponent's end
+    /// step. Metamorphose puts the opponent's creature on top of the shared library when `p` draws next:
+    /// at the opponent's end step or in `p`'s upkeep. Vision Charm is a Dandan wipe (Islands become
+    /// Plains), cast while the opponent controls more Dandans than `p`; else held (its mill hurts both).
+    fn fish_timed_score(g: &Game, p: PlayerId, name: &str, my_main: bool) -> Option<i32> {
+        let (q, t, quiet) = (opp(p), g.turn(), g.stack().is_empty());
+        let mine = t.active == p;
+        let their_end = !mine && t.step == Step::End && quiet;
+        let creature = g.creatures_of(q).next().is_some();
+        let dandans = |x: PlayerId| g.creatures_of(x).filter(|&c| g.name(c) == "Dand\u{e2}n").count();
+        match name {
+            "Unsubstantiate" => {
+                let early = mine && matches!(t.step, Step::Upkeep | Step::Draw) && quiet;
+                (creature && (early || my_main || their_end)).then_some(500)
+            }
+            "Metamorphose" => (creature && (their_end || (mine && t.step == Step::Upkeep && quiet))).then_some(450),
+            "Vision Charm" => (dandans(q) > dandans(p)).then_some(700),
+            _ => None,
+        }
     }
 
     /// Forgetful Fish: is `p` winning the damage race? Yes when its life is at least the opponent's,
