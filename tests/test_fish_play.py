@@ -381,6 +381,63 @@ def test_play_api(client, monkeypatch):
     assert bot and set(bot) == {0}                              # the bot's searched moves only (the person is seat 1)
 
 
+
+def test_two_people_play_each_other(client):
+    """A game of two people: each seat has its own link (key), sees only its own hand and options, moves only at its own
+    decisions and keeps its own settings; nobody gets in without a key; the game comes back from the database with
+    both seats and adds no quiz spots."""
+    c, ctx = client
+    v = c.post('/api/game/new', json={'seat': 0, 'opponent': 'person', 'user': 'ann',
+                                      'settings': {'auto_pass': True}}).get_json()
+    gid, keys = v['id'], {0: v['key'], 1: v['invite']}
+    assert v['me'] == 0 and v['vs'] == 'person' and v['opponent'] == {'user': None, 'joined': False}
+    assert keys[0] != keys[1]
+    assert c.get(f'/api/game/{gid}').status_code == 403                       # no key
+    assert c.get(f'/api/game/{gid}?key=nope').status_code == 403
+    assert c.post(f'/api/game/{gid}/move', json={'a': 0}).status_code == 403
+    b = c.get(f'/api/game/{gid}?key={keys[1]}&user=bob').get_json()          # the friend opens their link
+    assert b['me'] == 1 and b['user'] == 'bob' and b['opponent']['user'] == 'ann' and 'invite' not in b and 'key' not in b
+    a = c.get(f'/api/game/{gid}?key={keys[0]}').get_json()
+    assert a['opponent'] == {'user': 'bob', 'joined': True} and 'invite' not in a
+    # the friend's settings are their own
+    c.post(f'/api/game/{gid}/settings', json={'key': keys[1], 'settings': {'auto_pass': False, 'stops': ['my:end']}})
+    assert c.get(f'/api/game/{gid}?key={keys[0]}').get_json()['settings']['auto_pass'] is True
+    assert c.get(f'/api/game/{gid}?key={keys[1]}').get_json()['settings']['stops'] == ['my:end']
+    rng = random.Random(3)
+    moved = {0: 0, 1: 0}
+    t0 = time.time()
+    while sum(moved.values()) < 40:
+        views = {s: c.get(f'/api/game/{gid}?key={keys[s]}').get_json() for s in (0, 1)}
+        if views[0]['over']:
+            break
+        for s, w in views.items():
+            assert 'hand' not in w['players'][1 - s] and isinstance(w['players'][s].get('hand'), list)
+        if views[0]['thinking']:
+            assert time.time() - t0 < 60, 'the game did not come back to a person'
+            time.sleep(0.05)
+            continue
+        s = views[0]['decision']['player']
+        assert views[s]['your_turn'] and not views[1 - s]['your_turn'] and 'options' not in views[1 - s]['decision']
+        o = rng.choice(views[s]['decision']['options'])['a']
+        assert c.post(f'/api/game/{gid}/move', json={'key': keys[1 - s], 'a': o}).status_code == 409   # not theirs
+        r = c.post(f'/api/game/{gid}/move?key={keys[s]}', json={'a': o})
+        assert r.status_code == 200, r.get_json()
+        moved[s] += 1
+    assert moved[0] and moved[1], moved
+    while c.get(f'/api/game/{gid}?key={keys[0]}').get_json()['thinking']:   # (the game plays on after a move)
+        assert time.time() - t0 < 60
+        time.sleep(0.05)
+    row = ctx.store.game(gid)
+    assert row['kind'] == 'pvp' and row['user'] == 'ann' and row['human_seat'] == 0
+    ctx.games.clear()                                                         # a restart: back from the database
+    w = c.get(f'/api/game/{gid}?key={keys[1]}').get_json()
+    assert w['me'] == 1 and w['user'] == 'bob' and w['n_actions'] == row['n_actions'] and w['settings']['stops'] == ['my:end']
+    assert c.get(f'/api/game/{gid}').status_code == 403
+    assert not ctx.store._q('SELECT id FROM spots WHERE game_id=?', (gid,))   # no bot: no quiz spots
+    assert gid not in [g['id'] for g in c.get('/api/games').get_json()]       # resumed by its links, not the list
+    assert c.post('/api/game/new', json={'opponent': 'cat'}).status_code == 400
+
+
 def test_quiz_api(client):
     c, ctx = client
     sp = spot_from(to_real_choice(21), n=ctx.net)
