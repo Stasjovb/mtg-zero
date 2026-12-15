@@ -1330,6 +1330,36 @@ impl Game {
         }
     }
 
+    /// `determinize_weighted` with shared zones (Forgetful Fish, ENGINE.md
+    /// 281.9): `deal_shared`'s pool - the viewer's unknown cards of both
+    /// hands and the library -, the other player's unknown hand places drawn
+    /// from it first by the weights (`weighted_draws`: Wallenius' urn, as the
+    /// per-owner deal's free hand places), the rest of the pool shuffled into
+    /// the other places (the library's, the viewer's own unknown cards).
+    /// Weights all equal: `deal_shared`'s distribution (another random
+    /// stream). No clouds arise with shared zones (`deal_shared`); pinned
+    /// cards stay.
+    fn deal_shared_weighted(&mut self, viewer: PlayerId, payer: Option<PlayerId>, rng: &mut Rng, w: &dyn Fn(DefId) -> f64) {
+        let (mut slots, _) = self.hidden_slots_with(viewer, 0, payer);
+        let (more, _) = self.hidden_slots_with(viewer, 1, payer);
+        for c in more.iter().copied() {
+            slots.push(c);
+        }
+        let other = &self.players[(1 - viewer) as usize].hand;
+        let (hand, rest): (Vec<CardIdx>, Vec<CardIdx>) = slots.iter().copied().partition(|c| other.contains(c));
+        let mut pool: Vec<DefId> = slots.iter().map(|&c| self.ident(c)).collect();
+        // (sorted: the deal does not depend on the slots' order)
+        pool.sort_unstable();
+        let drawn = weighted_draws(&mut pool, hand.len(), w, rng);
+        rng.shuffle(&mut pool);
+        for (&c, &d) in hand.iter().zip(drawn.iter()) {
+            self.set_ident(c, d);
+        }
+        for (&c, &d) in rest.iter().zip(pool.iter()) {
+            self.set_ident(c, d);
+        }
+    }
+
     /// `determinize` with the hand of `viewer`'s opponent dealt by weights
     /// (ENGINE.md 69: zero-core's belief-weighted determinization): every
     /// constraint of `determinize` kept - known cards, clouds, pinned cards,
@@ -1345,12 +1375,12 @@ impl Game {
     /// uniform deal's distribution (another random stream). `w` must be
     /// finite and > 0. A pending face-down choice of the opponent's hand
     /// (ENGINE.md 123) is dealt with it, exactly, by `deal_weighted_pick`.
+    /// With shared zones the one pool's deal, its other hand by the weights
+    /// (`deal_shared_weighted`, ENGINE.md 281.9).
     pub fn determinize_weighted(&mut self, viewer: PlayerId, rng: &mut Rng, w: &dyn Fn(DefId) -> f64) {
         let payer = self.payment_in_progress();
         if self.spec.shared_zones {
-            // (Shared zones, ENGINE.md 281: no belief weights - the uniform
-            // deal of the one pool.)
-            self.deal_shared(viewer, payer, rng);
+            self.deal_shared_weighted(viewer, payer, rng, w);
             self.after_deal(viewer, rng);
             return;
         }
