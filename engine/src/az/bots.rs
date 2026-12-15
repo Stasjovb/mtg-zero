@@ -31,7 +31,7 @@ use crate::decision::{act, Choice, Decision, DecisionKind as K};
 use crate::flow::Task;
 use crate::game::{Game, StackKind, Step};
 use crate::ids::{opp, CardIdx, DefId, PlayerId, Target, Zone};
-use crate::program::{Amount, CopyOf, Ext, On, Op, PileDest, SearchDest, Who};
+use crate::program::{Amount, CopyOf, EoeD, Ext, On, Op, PileDest, SearchDest, Who};
 use crate::rng::Rng;
 
 /// A number as the heuristic reads it: an `i32`, clamped at +-`i32::MAX`
@@ -176,7 +176,7 @@ const TURN_CAP: usize = 40;
 const FISH_DRAW: [&str; 6] = ["Brainstorm", "Accumulated Knowledge", "Predict", "Portent", "Diminishing Returns", "Mystic Retrieval"];
 
 /// Forgetful Fish spells with their own timing (ENGINE.md 281): `Heuristic::fish_timed_score`'s.
-const FISH_TIMED: [&str; 3] = ["Unsubstantiate", "Metamorphose", "Vision Charm"];
+const FISH_TIMED: [&str; 4] = ["Unsubstantiate", "Metamorphose", "Vision Charm", "Ray of Command"];
 
 /// Effects that hurt what they target (the whole ability; the per-target
 /// direction is `aim_in`).
@@ -317,6 +317,22 @@ fn op_aim(op: &Op, r: u8) -> Option<bool> {
 /// The direction of requirement `r` of a program: its first op that uses it.
 fn aim_in(program: &[Op], r: u8) -> Option<bool> {
     program.iter().find_map(|op| op_aim(op, r))
+}
+
+/// [`aim_in`], with Forgetful Fish's reading first: there an op that takes control of the target aims it at
+/// the opponent, whatever op comes before it. (Ray of Command untaps its target before taking it, which
+/// `aim_in` reads as help: the bot looked for a creature of its own to "help", found none - the card targets
+/// the opponent's only - and never cast it.) Other games: `aim_in` alone.
+fn aim_at(g: &Game, program: &[Op], r: u8) -> Option<bool> {
+    let steals = |op: &Op| match op {
+        Op::Ext(Ext::EoeD(EoeD::GainControlUntilEndOfTurn { on: On::Target(t) })) => *t == r,
+        Op::Ext(Ext::GainControl { tgt }) => *tgt == r,
+        _ => false,
+    };
+    if g.spec().shared_zones && program.iter().any(steals) {
+        return Some(true);
+    }
+    aim_in(program, r)
 }
 
 /// The program and local requirement index of requirement `req` of an item
@@ -781,6 +797,8 @@ impl Heuristic {
             K::ExileCost if matches!(g.agenda.last(), Some(Task::Opening { .. })) => Some(Self::worst_hand_card(g, d, p)),
             // Mind Bend's, Crystal Spray's target (Forgetful Fish): `fish_text_target`.
             K::Target if Self::fish_text_change(g) => Some(Self::fish_text_target(g, d, p)),
+            // Ray of Command's target (Forgetful Fish): `fish_steal_target`.
+            K::Target if Self::fish_stealing(g) => Some(Self::fish_steal_target(g, d)),
             K::Target => self.target(g, d, p),
             K::DeclareAttackers => Some(self.attack(g, d, p)),
             // A planeswalker its damage kills, else the player.
@@ -1053,7 +1071,17 @@ impl Heuristic {
         let my_main = g.turn().active == p && g.turn().step.is_main() && g.stack().is_empty();
         // Forgetful Fish (shared zones, ENGINE.md 281): its own card-draw timing below.
         let fish = g.spec().shared_zones;
+        // (Fish: with the shared library empty in its upkeep, a card on top for its draw, `fish_refill`.)
+        if fish && g.turn().active == p && g.turn().step == Step::Upkeep && g.zones_of(p).library.is_empty() {
+            if let Some(a) = Self::fish_refill(g, d, p) {
+                return Some(a);
+            }
+        }
         if my_main {
+            // (Fish: which land, `fish_land_to_play`.)
+            if let Some(a) = if fish { Self::fish_land_to_play(g, d, p) } else { None } {
+                return Some(a);
+            }
             // A land card first, else a land face (an MDFC's, CR 712.12).
             let land = d.options.iter().find(|o| matches!(o.choice, Choice::Play(_))).or_else(|| {
                 d.options.iter().find(|o| match o.choice {
@@ -1142,9 +1170,9 @@ impl Heuristic {
             };
             let counters = ops_of(ab).into_iter().any(|op| matches!(op, Op::Counter { .. }));
             if counters {
-                // (Fish: on its own turn a threat only - the countered card goes on top of the shared
-                // library, and the opponent draws next.)
-                if opp_spell_on_top && !(fish && g.turn().active == p && !Self::fish_threat(g, p)) {
+                // (Fish: the countered card goes on top of the shared library, for whoever draws next:
+                // `fish_lapse_worth`.)
+                if opp_spell_on_top && !(fish && !Self::fish_lapse_worth(g, p)) {
                     return Some(action);
                 }
                 continue;
@@ -1154,9 +1182,11 @@ impl Heuristic {
                 return Some(action);
             }
             // (Fish: Mind Bend and Crystal Spray kill the opponent's Dandan - its Islands read another type - in its
-            // main phase.)
+            // upkeep or draw step (a Memory Lapse on the spell puts it back on top for its own draw; review 2, T1)
+            // or its main phase.)
             if fish && matches!(def.name.as_str(), "Mind Bend" | "Crystal Spray") {
-                if my_main && g.creatures_of(q).any(|c| g.name(c) == "Dand\u{e2}n") && Self::worth_casting(g, ab, p) {
+                let early = g.turn().active == p && matches!(g.turn().step, Step::Upkeep | Step::Draw) && g.stack().is_empty();
+                if (my_main || early) && g.creatures_of(q).any(|c| g.name(c) == "Dand\u{e2}n") && Self::worth_casting(g, ab, p) {
                     best = best.max(Some((600, action)));
                 }
                 continue;
@@ -1170,6 +1200,9 @@ impl Heuristic {
                 continue;
             }
             if fish && FISH_DRAW.contains(&def.name.as_str()) {
+                if !Self::fish_draw_safe(g, p, def.name.as_str()) {
+                    continue;
+                }
                 if let Some(score) = Self::fish_draw_score(g, p, def, my_main) {
                     if Self::worth_casting(g, ab, p) {
                         best = best.max(Some((score, action)));
@@ -1434,6 +1467,10 @@ impl Heuristic {
             }
             Kind::Cycle => {
                 if !matches!(w, When::OppEnd | When::Main2) {
+                    return None;
+                }
+                // (Fish: not into an empty shared library, `fish_draw_safe`.)
+                if g.spec().shared_zones && !Self::fish_draw_safe(g, p, "") {
                     return None;
                 }
                 let def = g.def_of(c);
@@ -1759,7 +1796,7 @@ impl Heuristic {
         let bad = harmful(ab);
         let ctx = crate::cast::Ctx { controller: p, source: None };
         ab.targets.iter().enumerate().all(|(r, tr)| {
-            let theirs = aim_in(&ab.program, r as u8).unwrap_or(bad);
+            let theirs = aim_at(g, &ab.program, r as u8).unwrap_or(bad);
             tr.min == 0
                 || g.target_candidates(tr, &ctx, &[]).iter().any(|&t| (Self::target_player(g, t) == Some(q)) == theirs)
         })
@@ -1823,7 +1860,7 @@ impl Heuristic {
             _ => None,
         };
         let bad = match info {
-            Some((ab, prog, r, _)) => aim_in(prog, r).unwrap_or_else(|| harmful(ab)),
+            Some((ab, prog, r, _)) => aim_at(g, prog, r).unwrap_or_else(|| harmful(ab)),
             None => true,
         };
         let dmg = info.map_or(0, |(ab, prog, r, src)| {
@@ -1928,6 +1965,34 @@ impl Heuristic {
             .map_or(d.options[0].action, |x| x.1 .0)
     }
 
+    /// Forgetful Fish: is the pending target one that a spell takes control of (Ray of Command)?
+    fn fish_stealing(g: &Game) -> bool {
+        let Some(&Task::ChooseTargets { id, req, .. }) = g.agenda.last() else { return false };
+        g.spec().shared_zones
+            && g.item_index(id).and_then(|i| g.item_ability(&g.stack[i])).is_some_and(|a| {
+                g.db.ability(a).program.iter().any(|op| {
+                    matches!(op, Op::Ext(Ext::EoeD(EoeD::GainControlUntilEndOfTurn { on: On::Target(t) })) if *t == req)
+                })
+            })
+    }
+
+    /// Forgetful Fish, Ray of Command's target (the opponent's creature): an attacking one (it leaves combat,
+    /// and goes back tapped), else an untapped one (a blocker taken away, and an attacker gained), then the
+    /// most valuable; ties: the first option.
+    fn fish_steal_target(g: &Game, d: &Decision) -> u16 {
+        d.options
+            .iter()
+            .filter_map(|o| match o.choice {
+                Choice::Target(Target::Obj(r)) => {
+                    let x = g.obj(r.idx);
+                    Some(((x.attacking, !x.tapped, Self::value(g, r.idx)), std::cmp::Reverse(o.action)))
+                }
+                _ => None,
+            })
+            .max()
+            .map_or(d.options[0].action, |x| x.1 .0)
+    }
+
     /// Forgetful Fish: is the pending mode choice Vision Charm's?
     fn fish_charm_modes(g: &Game) -> bool {
         let Some(&Task::ChooseModes { id }) = g.agenda.last() else { return false };
@@ -1935,9 +2000,9 @@ impl Heuristic {
             && g.stack().iter().any(|s| s.id == id && matches!(s.kind, StackKind::Spell { card } if g.name(card) == "Vision Charm"))
     }
 
-    /// Forgetful Fish: whether the opponent's spell on top of the stack is worth a counter on `p`'s own
-    /// turn - a creature spell, or one aimed at `p`'s permanents or spells (card draw is let through:
-    /// countered, it goes on top of the shared library, and the opponent draws next; ENGINE.md 281).
+    /// Forgetful Fish: whether the opponent's spell on top of the stack is worth a counter while the opponent
+    /// draws next (`fish_lapse_worth`) - a creature spell, or one aimed at `p`'s permanents or spells (card
+    /// draw is let through: countered, it would go on top of the shared library for their draw; ENGINE.md 281).
     fn fish_threat(g: &Game, p: PlayerId) -> bool {
         let Some(s) = g.stack().last() else { return false };
         let StackKind::Spell { card } = s.kind else { return false };
@@ -1949,12 +2014,140 @@ impl Heuristic {
             })
     }
 
+    /// Forgetful Fish: does `p` draw from the shared library before the opponent does? On its own turn before
+    /// its draw step; on the opponent's after theirs (a turn's draw comes before its draw step's priority).
+    fn fish_draws_next(g: &Game, p: PlayerId) -> bool {
+        let t = g.turn();
+        (t.active == p) == matches!(t.step, Step::Untap | Step::Upkeep)
+    }
+
+    /// Forgetful Fish: may `p` draw with `name` (a card of [`FISH_DRAW`]; "": cycling, one card) now? Not when
+    /// the shared library holds fewer cards than it draws at once, nor when it takes the last card while `p`
+    /// draws next (a draw from an empty library loses, CR 704.5b). Accumulated Knowledge draws one and one per
+    /// copy in the shared graveyard; Brainstorm three and puts two back; Predict mills one and draws up to two;
+    /// Portent's draw waits for the next turn's upkeep, the opponent's: one card is enough; Diminishing
+    /// Returns draws up to seven (`choose`: one card stays); Mystic Retrieval draws none. (Review 2, E1.)
+    fn fish_draw_safe(g: &Game, p: PlayerId, name: &str) -> bool {
+        let z = g.zones_of(p);
+        let lib = z.library.len();
+        // (cards drawn at once, cards put back)
+        let (n, back) = match name {
+            "Accumulated Knowledge" => (1 + z.graveyard.iter().filter(|&&c| g.name(c) == name).count(), 0),
+            "Brainstorm" => (3, 2),
+            "Predict" => (3, 0),
+            "Portent" => return lib >= 1,
+            "Diminishing Returns" | "Mystic Retrieval" => return true,
+            _ => (1, 0),
+        };
+        lib >= n && (!Self::fish_draws_next(g, p) || lib + back > n)
+    }
+
+    /// Forgetful Fish: is Memory Lapse worth casting at the opponent's spell on top of the stack? The countered
+    /// card goes on top of the shared library, for whoever draws next. `p`: any spell. The opponent: a threat
+    /// only (`fish_threat`), and none while the library is empty - the card would save them from drawing from
+    /// it (CR 704.5b) - unless their spell puts a card on top itself (`fish_tucks`). (Review 2, E2.)
+    fn fish_lapse_worth(g: &Game, p: PlayerId) -> bool {
+        if Self::fish_draws_next(g, p) {
+            return true;
+        }
+        let tucks = g.stack().last().is_some_and(|s| matches!(s.kind, StackKind::Spell { card } if Self::fish_tucks(g, card)));
+        (tucks || !g.zones_of(p).library.is_empty()) && Self::fish_threat(g, p)
+    }
+
+    /// Forgetful Fish: does spell `card` put a card on top of the shared library (Metamorphose, Memory Lapse)?
+    fn fish_tucks(g: &Game, card: CardIdx) -> bool {
+        g.def_of(card).spell.as_ref().is_some_and(|ab| {
+            ops_of(ab).into_iter().any(|op| {
+                matches!(op, Op::PutInLibrary { depth: 0, .. } | Op::Counter { dest: crate::program::SpellDest::LibraryTop, .. })
+            })
+        })
+    }
+
+    /// Forgetful Fish: the mana `p`'s untapped lands make (Izzet Boilerworks two).
+    fn fish_mana(g: &Game, p: PlayerId) -> i32 {
+        g.lands_of(p).filter(|&c| !g.obj(c).tapped).map(|c| if g.name(c) == "Izzet Boilerworks" { 2 } else { 1 }).sum()
+    }
+
+    /// Forgetful Fish, `p`'s upkeep with the shared library empty (its draw would lose, CR 704.5b): put a card
+    /// on top. Metamorphose on the opponent's permanent (`target`: their best; `p` draws it); else, holding
+    /// Memory Lapse and the mana for both, its cheapest other instant - a text change first: any permanent is
+    /// its target - then Memory Lapse on that spell. No card draw (it would lose), no Vision Charm (it could
+    /// resolve: Islands become Plains, every Dandan goes). None: nothing to do (an opponent's spell is
+    /// `fish_lapse_worth`'s: any, as `p` draws next). (Review 2, E3.)
+    fn fish_refill(g: &Game, d: &Decision, p: PlayerId) -> Option<u16> {
+        let named = |n: &str| d.options.iter().find(|o| matches!(o.choice, Choice::Cast(c) if g.name(c) == n)).map(|o| o.action);
+        match g.stack().last() {
+            None => {
+                if let Some(a) = named("Metamorphose") {
+                    return Some(a);
+                }
+                if !g.player(p).hand.iter().any(|&c| g.name(c) == "Memory Lapse") {
+                    return None;
+                }
+                let mana = Self::fish_mana(g, p);
+                d.options
+                    .iter()
+                    .filter_map(|o| {
+                        let Choice::Cast(c) = o.choice else { return None };
+                        let (def, name) = (g.def_of(c), g.name(c));
+                        let bait = g.obj(c).zone == Zone::Hand
+                            && def.spell.is_some()
+                            && !FISH_DRAW.contains(&name)
+                            && !matches!(name, "Memory Lapse" | "Vision Charm" | "Metamorphose");
+                        let text = matches!(name, "Mind Bend" | "Crystal Spray");
+                        (bait && def.mana_value() as i32 + 2 <= mana).then_some((def.mana_value(), !text, o.action))
+                    })
+                    .min()
+                    .map(|x| x.2)
+            }
+            Some(s) if s.controller == p && matches!(s.kind, StackKind::Spell { card } if !Self::fish_tucks(g, card)) => named("Memory Lapse"),
+            _ => None,
+        }
+    }
+
+    /// Forgetful Fish, the land to play (review 2, L1; the round-438 network's own choices): an Island when its
+    /// mana casts a spell this main phase that the untapped lands can't (Dandan; Mind Bend or Crystal Spray at
+    /// the opponent's Dandan); else first the lands that enter tapped and do something, while the mana isn't
+    /// needed - Izzet Boilerworks with another land to return, Temple of Epiphany, Lonely Sandbar, Halimar
+    /// Depths and Remote Isle - then an Island, Svyelunite Temple last. Ties: the first option.
+    fn fish_land_to_play(g: &Game, d: &Decision, p: PlayerId) -> Option<u16> {
+        let mana = Self::fish_mana(g, p);
+        let their_dandan = g.creatures_of(opp(p)).any(|c| g.name(c) == "Dand\u{e2}n");
+        let wanted = |c: CardIdx| g.def_of(c).is(types::CREATURE) || (their_dandan && matches!(g.name(c), "Mind Bend" | "Crystal Spray"));
+        let short = g.player(p).hand.iter().any(|&c| wanted(c) && g.def_of(c).mana_value() as i32 == mana + 1);
+        let others = g.lands_of(p).next().is_some();
+        let rank = |c: CardIdx| -> i32 {
+            match g.name(c) {
+                "Island" if short => 9,
+                "Izzet Boilerworks" if others => 6,
+                "Izzet Boilerworks" => 0,
+                "Temple of Epiphany" => 5,
+                "Lonely Sandbar" => 4,
+                "Halimar Depths" | "Remote Isle" => 3,
+                "Svyelunite Temple" => 1,
+                _ => 2,
+            }
+        };
+        d.options
+            .iter()
+            .filter_map(|o| match o.choice {
+                Choice::Play(c) => Some((rank(c), std::cmp::Reverse(o.action))),
+                _ => None,
+            })
+            .max()
+            .map(|x| x.1 .0)
+    }
+
     /// Forgetful Fish: when `p` casts a spell of [`FISH_TIMED`], and how much it wants to (`None`: not
     /// now; ENGINE.md 281). Unsubstantiate bounces the opponent's creature in `p`'s upkeep or draw step
     /// (a Memory Lapse on it puts it back on top for `p`'s own draw), main phase, or the opponent's end
     /// step. Metamorphose puts the opponent's creature on top of the shared library when `p` draws next:
     /// at the opponent's end step or in `p`'s upkeep. Vision Charm is a Dandan wipe (Islands become
     /// Plains), cast while the opponent controls more Dandans than `p`; else held (its mill hurts both).
+    /// Ray of Command steals the opponent's creature in `p`'s upkeep, draw step or first main phase (the
+    /// creature attacks for `p` and can't block; in the upkeep a Memory Lapse puts the Ray back on top for
+    /// `p`'s own draw), or in the opponent's declare-attackers step, an attacker (it leaves combat, and goes
+    /// back tapped: it can't block in `p`'s turn).
     fn fish_timed_score(g: &Game, p: PlayerId, name: &str, my_main: bool) -> Option<i32> {
         let (q, t, quiet) = (opp(p), g.turn(), g.stack().is_empty());
         let mine = t.active == p;
@@ -1967,6 +2160,11 @@ impl Heuristic {
                 (creature && (early || my_main || their_end)).then_some(500)
             }
             "Metamorphose" => (creature && (their_end || (mine && t.step == Step::Upkeep && quiet))).then_some(450),
+            "Ray of Command" => {
+                let early = mine && matches!(t.step, Step::Upkeep | Step::Draw | Step::Main1) && quiet;
+                let attacked = !mine && t.step == Step::DeclareAttackers && quiet && g.creatures_of(q).any(|c| g.obj(c).attacking);
+                (creature && (early || attacked)).then_some(if attacked { 650 } else { 480 })
+            }
             "Vision Charm" => (dandans(q) > dandans(p)).then_some(700),
             _ => None,
         }
@@ -1989,9 +2187,11 @@ impl Heuristic {
         life >= their_life || removal || turns(their_life, mine) <= turns(life, theirs)
     }
 
-    /// Forgetful Fish, Izzet Boilerworks' return: a tapped Island first, then an untapped one, then
-    /// another land (tapped first), the Boilerworks itself last; never `p`'s last Island while it
-    /// controls a Dandan (it would be sacrificed with no Islands). Ties: the first option.
+    /// Forgetful Fish, Izzet Boilerworks' return (review 2, L2; the round-438 network's own choices): a cycling
+    /// land (Lonely Sandbar, Remote Isle: a card to cycle), then Halimar Depths (another look at the top three
+    /// when it is played again), the temples, an Island, another land, the Boilerworks itself last - a tapped
+    /// one first among equals; never `p`'s last Island while it controls a Dandan (it would be sacrificed with
+    /// no Islands). Ties: the first option.
     fn fish_land_to_return(g: &Game, d: &Decision, p: PlayerId) -> u16 {
         let island = g.db.subtype_id("Island");
         let is_island = |c: CardIdx| island.is_some_and(|s| g.has_subtype(c, s));
@@ -2003,12 +2203,18 @@ impl Heuristic {
         };
         let rank = |c: CardIdx| -> i32 {
             let tapped = g.obj(c).tapped as i32;
-            if is_island(c) {
-                if dandan && islands <= 1 { -1 } else { 4 + tapped }
-            } else if Some(c) == me {
+            if Some(c) == me {
                 0
+            } else if is_island(c) {
+                if dandan && islands <= 1 { -1 } else { 8 + tapped }
             } else {
-                2 + tapped
+                tapped
+                    + match g.name(c) {
+                        "Lonely Sandbar" | "Remote Isle" => 14,
+                        "Halimar Depths" => 12,
+                        "Temple of Epiphany" | "Svyelunite Temple" => 10,
+                        _ => 4,
+                    }
             }
         };
         d.options

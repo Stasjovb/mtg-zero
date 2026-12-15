@@ -909,10 +909,11 @@ fn the_fish_heuristic_casts_dandan_first_and_holds_card_draw_unless_it_needs_a_l
     assert_eq!(heuristic_choice(&g), Choice::Cast(g.card(0, "Accumulated Knowledge", Zone::Hand)), "at the opponent's end step");
 }
 
-/// The heuristic's Izzet Boilerworks return in Forgetful Fish: a tapped Island first; never the last Island while it
-/// controls a Dandan (it would be sacrificed), another land instead; without a Dandan the last Island is fine.
+/// The heuristic's Izzet Boilerworks return in Forgetful Fish (L2 of heuristic review 2): a cycling land, then Halimar
+/// Depths, before an Island; a tapped Island before an untapped one; never the last Island while it controls a Dandan
+/// (it would be sacrificed): another land, else the Boilerworks itself; without a Dandan the last Island is fine.
 #[test]
-fn the_fish_heuristic_returns_a_tapped_island_to_boilerworks_but_never_dandans_last_island() {
+fn the_fish_heuristic_returns_a_cycling_land_to_boilerworks_but_never_dandans_last_island() {
     let scen = |board: &[&str]| {
         Scenario::new(CardDb::fish())
             .spec(|s| {
@@ -939,8 +940,17 @@ fn the_fish_heuristic_returns_a_tapped_island_to_boilerworks_but_never_dandans_l
     let depths = g.card(0, "Halimar Depths", Zone::Battlefield);
     assert_eq!(ask(&mut g), Choice::Card(depths), "not Dandan's last Island");
     let mut g = scen(&["Island", "Halimar Depths"]);
+    let depths = g.card(0, "Halimar Depths", Zone::Battlefield);
+    assert_eq!(ask(&mut g), Choice::Card(depths), "Halimar Depths before an Island");
+    let mut g = scen(&["Island", "Halimar Depths", "Lonely Sandbar"]);
+    let sandbar = g.card(0, "Lonely Sandbar", Zone::Battlefield);
+    assert_eq!(ask(&mut g), Choice::Card(sandbar), "a cycling land first");
+    let mut g = scen(&["Island"]);
     let island = g.card(0, "Island", Zone::Battlefield);
-    assert_eq!(ask(&mut g), Choice::Card(island), "no Dandan: the Island is fine");
+    assert_eq!(ask(&mut g), Choice::Card(island), "no Dandan: the Island, not the Boilerworks itself");
+    let mut g = scen(&["Island", DANDAN]);
+    let b = g.card(0, "Izzet Boilerworks", Zone::Hand);
+    assert_eq!(ask(&mut g), Choice::Card(b), "Dandan's last Island stays: the Boilerworks itself");
 }
 
 /// The heuristic attacks in Forgetful Fish only while winning the damage race - its life at least the opponent's,
@@ -1111,7 +1121,30 @@ fn crystal_spray_on_a_spell_just_draws() {
     assert_eq!(g.player(1).hand.len(), 1, "it drew a card");
 }
 
-/// The heuristic's Mind Bend (Forgetful Fish): cast in its main phase while the opponent has a Dandan, at that Dandan.
+/// The heuristic's Mind Bend (Forgetful Fish): cast in its upkeep or draw step (T1 of heuristic review 2) or main
+/// phase while the opponent has a Dandan, at that Dandan; not in the opponent's turn, nor without their Dandan.
+#[test]
+fn the_fish_heuristic_mind_bends_the_opponents_dandan_in_its_upkeep_or_main_phase() {
+    let scen = |theirs: &[&str], step: Step, active: u8| {
+        text_scenario()
+            .battlefield(0, &["Island", "Island"])
+            .hand(0, &["Mind Bend"])
+            .battlefield(1, theirs)
+            .library(0, &["Island"; 6])
+            .at(step, active)
+            .start()
+    };
+    let g = scen(&[DANDAN, "Island"], Step::Upkeep, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Cast(g.card(0, "Mind Bend", Zone::Hand)), "in its upkeep");
+    let g = scen(&["Island", "Island"], Step::Upkeep, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Pass, "no Dandan to kill");
+    let mut g = scen(&[DANDAN, "Island"], Step::Upkeep, 1);
+    let mb = g.card(0, "Mind Bend", Zone::Hand);
+    g.pass_until(|g| g.has_option(Choice::Cast(mb)));
+    assert_eq!(heuristic_choice(&g), Choice::Pass, "not in the opponent's upkeep");
+}
+
+/// The heuristic's Mind Bend target (Forgetful Fish): the opponent's Dandan.
 #[test]
 fn the_fish_heuristic_mind_bends_the_opponents_dandan() {
     let mut g = text_scenario()
@@ -1247,4 +1280,208 @@ fn the_fish_heuristic_metamorphoses_when_it_draws_next() {
     let m = g.card(0, "Metamorphose", Zone::Hand);
     g.pass_until(|g| g.has_option(Choice::Cast(m)));
     assert_eq!(heuristic_choice(&g), Choice::Cast(m), "at the opponent's end step");
+}
+
+/// The heuristic's Ray of Command in Forgetful Fish. It was never cast: its first op untaps the target, which the bot
+/// read as help, and the card targets the opponent's creatures only. Now: in its own upkeep or first main phase while
+/// the opponent has a creature, at an untapped one (a blocker taken, an attacker gained); in the opponent's
+/// declare-attackers step at an attacker (out of combat, back tapped); held in its second main phase, at the
+/// opponent's end step, and with nothing to steal.
+#[test]
+fn the_fish_heuristic_rays_a_blocker_on_its_turn_or_an_attacker_on_theirs() {
+    let scen = |theirs: &[&str], step: Step, active: u8| {
+        text_scenario()
+            .battlefield(0, &["Island"; 4])
+            .hand(0, &["Ray of Command"])
+            .battlefield(1, theirs)
+            .library(0, &["Island"; 10])
+            .at(step, active)
+            .start()
+    };
+    let ray = |g: &Game| g.card(0, "Ray of Command", Zone::Hand);
+    for step in [Step::Upkeep, Step::Main1] {
+        let mut g = scen(&[DANDAN, DANDAN, "Island"], step, 0);
+        let tapped = g.card(1, DANDAN, Zone::Battlefield);
+        g.set_tapped(tapped, true);
+        let r = ray(&g);
+        assert_eq!(heuristic_choice(&g), Choice::Cast(r), "{step:?}: {:?}", g.options_desc());
+        g.choose(Choice::Cast(r));
+        g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+        let blocker = g.permanents_of(1).find(|&c| g.name(c) == DANDAN && !g.obj(c).tapped).unwrap();
+        assert_eq!(heuristic_choice(&g), g.tgt(blocker), "the untapped Dandan: {:?}", g.options_desc());
+    }
+    let g = scen(&["Island"], Step::Upkeep, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Pass, "nothing to steal");
+    let g = scen(&[DANDAN, "Island"], Step::Main2, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Pass, "after combat");
+    let mut g = scen(&[DANDAN, "Island"], Step::End, 1);
+    let r = ray(&g);
+    g.pass_until(|g| g.has_option(Choice::Cast(r)));
+    assert_eq!(heuristic_choice(&g), Choice::Pass, "the opponent's end step");
+    // The opponent attacks with one of its two Dandans: Ray of Command at the attacker.
+    let mut g = scen(&[DANDAN, DANDAN, "Island"], Step::Main1, 1);
+    let r = ray(&g);
+    g.drive_until(|g| g.kind() == Some(DecisionKind::DeclareAttackers));
+    let attacker = g.card(1, DANDAN, Zone::Battlefield);
+    g.choose(Choice::Card(attacker));
+    if g.kind() == Some(DecisionKind::DeclareAttackers) {
+        g.choose(Choice::Pass);
+    }
+    assert!(g.obj(attacker).attacking);
+    g.pass_until(|g| g.has_option(Choice::Cast(r)));
+    assert_eq!((g.turn().step, g.to_move()), (Step::DeclareAttackers, Some(0)));
+    assert_eq!(heuristic_choice(&g), Choice::Cast(r), "at the attacker: {:?}", g.options_desc());
+    g.choose(Choice::Cast(r));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    assert_eq!(heuristic_choice(&g), g.tgt(attacker), "the attacking Dandan: {:?}", g.options_desc());
+}
+
+/// The heuristic never draws from an empty shared library in Forgetful Fish (E1 of heuristic review 2; a draw from an
+/// empty library loses, CR 704.5b): no card draw that takes more cards than the library holds, nor its last card when
+/// it draws next itself - at the opponent's end step its own draw step comes first. Accumulated Knowledge counts the
+/// copies in the shared graveyard; Brainstorm draws three; cycling one.
+#[test]
+fn the_fish_heuristic_never_draws_from_an_empty_library() {
+    let scen = |hand: &[&str], library: usize, graveyard: &[&str], step: Step, active: u8| {
+        text_scenario()
+            .battlefield(0, &["Island"; 5])
+            .hand(0, hand)
+            .graveyard(0, graveyard)
+            .library(0, &vec!["Island"; library])
+            .at(step, active)
+            .start()
+    };
+    let at_their_end = |hand: &[&str], library: usize, graveyard: &[&str]| {
+        let mut g = scen(hand, library, graveyard, Step::End, 1);
+        g.pass_until(|g| g.to_move() == Some(0) && at_priority(g));
+        assert_eq!(g.turn().step, Step::End);
+        heuristic_choice(&g)
+    };
+    for (library, graveyard, cast) in [(1, &[][..], false), (2, &[][..], true), (2, &["Accumulated Knowledge"][..], false), (3, &["Accumulated Knowledge"][..], true)] {
+        let c = at_their_end(&["Accumulated Knowledge"], library, graveyard);
+        assert_eq!(matches!(c, Choice::Cast(_)), cast, "Accumulated Knowledge, {library} in the library, graveyard {graveyard:?}: {c:?}");
+    }
+    for (library, cast) in [(2, false), (3, true)] {
+        let c = at_their_end(&["Brainstorm"], library, &[]);
+        assert_eq!(matches!(c, Choice::Cast(_)), cast, "Brainstorm, {library} in the library: {c:?}");
+    }
+    // Flooded (five lands, two in hand): it cycles Lonely Sandbar at the opponent's end step - not its last card.
+    for (library, cycles) in [(1, false), (2, true)] {
+        let c = at_their_end(&["Lonely Sandbar", "Island"], library, &[]);
+        assert_eq!(matches!(c, Choice::Ability(..)), cycles, "cycling, {library} in the library: {c:?}");
+    }
+    // Its own main phase, no land to play: it digs with Brainstorm - not with fewer than three cards left. The
+    // opponent draws next there: the last card may go.
+    let g = scen(&["Brainstorm"], 2, &[], Step::Main1, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Pass, "two cards left");
+    let g = scen(&["Brainstorm"], 3, &[], Step::Main1, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Cast(g.card(0, "Brainstorm", Zone::Hand)), "three cards left");
+}
+
+/// The heuristic's Memory Lapse puts the countered card on top of the shared library for whoever draws next (E2 of
+/// heuristic review 2). In the opponent's upkeep, where they draw next: a threat only, and nothing at all while the
+/// library is empty - the card would save them from drawing from it (CR 704.5b) - unless their spell puts a card on
+/// top itself (Metamorphose on its Dandan). In its own upkeep it draws next: any spell.
+#[test]
+fn the_fish_heuristic_lapses_nothing_into_the_opponents_draw() {
+    let lapse = |active: u8, theirs: &str, library: usize| {
+        let mut g = text_scenario()
+            .battlefield(0, &[DANDAN, "Island", "Island"])
+            .hand(0, &["Memory Lapse"])
+            .battlefield(1, &["Island", "Island", "Island"])
+            .hand(1, &[theirs])
+            .library(0, &vec!["Island"; library])
+            .at(Step::Upkeep, active)
+            .start();
+        let (ml, c) = (g.card(0, "Memory Lapse", Zone::Hand), g.card(1, theirs, Zone::Hand));
+        g.pass_until(|g| g.has_option(Choice::Cast(c)));
+        g.choose(Choice::Cast(c));
+        if g.kind() == Some(DecisionKind::Target) {
+            let d = g.card(0, DANDAN, Zone::Battlefield);
+            g.choose(g.tgt(d));
+        }
+        drive_paying(&mut g, |g| !g.stack().is_empty() && at_priority(g));
+        g.pass_until(|g| g.has_option(Choice::Cast(ml)));
+        assert_eq!(g.turn().step, Step::Upkeep);
+        heuristic_choice(&g) == Choice::Cast(ml)
+    };
+    assert!(!lapse(1, "Brainstorm", 10), "their upkeep: card draw is let through");
+    assert!(lapse(1, "Unsubstantiate", 10), "their upkeep: a spell aimed at its Dandan");
+    assert!(!lapse(1, "Unsubstantiate", 0), "their upkeep, the library empty: the card would save them");
+    assert!(lapse(1, "Metamorphose", 0), "their upkeep, the library empty: their spell puts a card on top anyway");
+    assert!(lapse(0, "Brainstorm", 10), "its own upkeep: any spell, it draws the card");
+}
+
+/// The heuristic survives its own draw from an empty shared library (E3 of heuristic review 2): in its upkeep it puts
+/// a card on top - Metamorphose on the opponent's permanent, else its cheapest other instant and then Memory Lapse on
+/// it (with the mana for both) - and draws that card.
+#[test]
+fn the_fish_heuristic_puts_a_card_on_top_before_drawing_from_an_empty_library() {
+    let scen = |hand: &[&str], lands: usize, library: usize| {
+        text_scenario()
+            .battlefield(0, &vec!["Island"; lands])
+            .hand(0, hand)
+            .battlefield(1, &["Island", "Island"])
+            .library(0, &vec!["Island"; library])
+            .at(Step::Upkeep, 0)
+            .start()
+    };
+    // (The heuristic plays player 0 through its upkeep, the opponent passes; then its draw.)
+    let play_upkeep = |g: &mut Game| {
+        for _ in 0..60 {
+            if g.is_over() || g.turn().step != Step::Upkeep {
+                break;
+            }
+            let offered = g.offered();
+            let c = if g.to_move() == Some(0) {
+                heuristic_choice(g)
+            } else if offered.contains(&Choice::Pass) {
+                Choice::Pass
+            } else {
+                offered[0]
+            };
+            g.choose(c);
+        }
+        g.drive_until(|g| g.turn().step == Step::Main1);
+    };
+    let mut g = scen(&["Metamorphose"], 3, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Cast(g.card(0, "Metamorphose", Zone::Hand)));
+    play_upkeep(&mut g);
+    assert!(!g.is_over(), "{:?}", g.outcome());
+    assert!(g.player(0).hand.iter().any(|&c| g.name(c) == "Island"), "it drew the opponent's Island");
+    let mut g = scen(&["Mind Bend", "Memory Lapse"], 3, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Cast(g.card(0, "Mind Bend", Zone::Hand)));
+    play_upkeep(&mut g);
+    assert!(!g.is_over(), "{:?}", g.outcome());
+    let hand: Vec<&str> = g.player(0).hand.iter().map(|&c| g.name(c)).collect();
+    assert_eq!(hand, ["Mind Bend"], "Mind Bend countered onto the library, then drawn");
+    let g = scen(&["Mind Bend", "Memory Lapse"], 2, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Pass, "no mana for both");
+    let g = scen(&["Mind Bend", "Memory Lapse"], 3, 4);
+    assert_eq!(heuristic_choice(&g), Choice::Pass, "cards in the library: nothing to do");
+}
+
+/// The heuristic's land drop in Forgetful Fish (L1 of heuristic review 2): the lands that enter tapped and do something
+/// before an Island - Izzet Boilerworks (with another land to return), then Temple of Epiphany - and Svyelunite Temple
+/// after one; an Island first when its mana casts Dandan this turn.
+#[test]
+fn the_fish_heuristic_plays_a_tapped_land_first_unless_it_needs_the_mana() {
+    let play = |board: &[&str], hand: &[&str]| {
+        let g = text_scenario()
+            .battlefield(0, board)
+            .hand(0, hand)
+            .library(0, &["Island"; 10])
+            .at(Step::Main1, 0)
+            .start();
+        match heuristic_choice(&g) {
+            Choice::Play(c) => g.name(c),
+            c => panic!("no land played: {c:?}"),
+        }
+    };
+    assert_eq!(play(&["Island"], &["Island", "Temple of Epiphany"]), "Temple of Epiphany");
+    assert_eq!(play(&["Island"], &["Island", "Temple of Epiphany", "Izzet Boilerworks"]), "Izzet Boilerworks");
+    assert_eq!(play(&[], &["Island", "Izzet Boilerworks"]), "Island", "no land for the Boilerworks to return");
+    assert_eq!(play(&["Island"], &["Island", "Lonely Sandbar", DANDAN]), "Island", "Dandan needs its mana now");
+    assert_eq!(play(&["Island", "Island"], &["Island", "Lonely Sandbar", DANDAN]), "Lonely Sandbar", "Dandan cast anyway");
+    assert_eq!(play(&["Island"], &["Island", "Svyelunite Temple"]), "Island");
 }
