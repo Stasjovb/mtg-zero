@@ -50593,7 +50593,8 @@ Izzet Boilerworks returns a cycling land first (Lonely Sandbar, Remote Isle), th
 Island (a tapped one first), the Boilerworks itself last, and never its last Island while it controls a Dandan
 (`fish_land_to_return`). (Heuristic review 2, E1-E3, L1, L2: the round-438 network's own land choices.) It attacks only while winning the
 damage race (`fish_winning_race`: its life at least the opponent's, removal in hand, or the faster clock), else
-holds back to block; Mind Bend and Crystal Spray go in its main phase while the opponent has a Dandan, at that Dandan
+holds back to block; Mind Bend and Crystal Spray go in its upkeep or draw step (a Memory Lapse on the spell puts it
+back on top for its own draw; review 2, T1) or its main phase while the opponent has a Dandan, at that Dandan
 (else an opponent's Island; `fish_text_target`). Its counters (Memory Lapse, `fish_lapse_worth`): the countered card
 goes on top of the shared library for whoever draws next - while it draws next itself, any spell; while the opponent
 does (their upkeep, or its own turn after its draw), only a threat (`fish_threat`: a creature spell, or one aimed at
@@ -50645,7 +50646,7 @@ returner's; a viewer's worlds deal the other hand from the whole pool (the pool'
 regular mulligan; the spec, its default list and its refusals; the identity registry; each ported card (Dandan's attack
 restriction and state trigger, Accumulated Knowledge's count, Unsubstantiate on a spell and on a creature, Izzet
 Boilerworks' return, Diminishing Returns' refill, the heuristic's Fish rules (its draws, Dandan first and card draw held, Boilerworks'
-return - a cycling land first, never Dandan's last Island -, the race, Mind Bend at the opponent's Dandan, Unsubstantiate's and Metamorphose's timing, Memory Lapse at threats on
+return - a cycling land first, never Dandan's last Island -, the race, Mind Bend at the opponent's Dandan in its upkeep or main phase, Unsubstantiate's and Metamorphose's timing, Memory Lapse at threats on
 its own turn and nothing into the opponent's draw, the Vision Charm wipe, Ray of Command's timing and target, no draw from an
 empty library, a card put on top before its own draw from one, the land drop), Mind Bend on a Dandan, on an Island and on its own Dandan (its
 attack restriction reads the new type), Crystal Spray until end of turn and at a spell, Predict's two draws on a hit and one on a miss, Dance of the Skywise's 4/4 flying Dragon Illusion until end of turn,

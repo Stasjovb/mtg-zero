@@ -1121,7 +1121,30 @@ fn crystal_spray_on_a_spell_just_draws() {
     assert_eq!(g.player(1).hand.len(), 1, "it drew a card");
 }
 
-/// The heuristic's Mind Bend (Forgetful Fish): cast in its main phase while the opponent has a Dandan, at that Dandan.
+/// The heuristic's Mind Bend (Forgetful Fish): cast in its upkeep or draw step (T1 of heuristic review 2) or main
+/// phase while the opponent has a Dandan, at that Dandan; not in the opponent's turn, nor without their Dandan.
+#[test]
+fn the_fish_heuristic_mind_bends_the_opponents_dandan_in_its_upkeep_or_main_phase() {
+    let scen = |theirs: &[&str], step: Step, active: u8| {
+        text_scenario()
+            .battlefield(0, &["Island", "Island"])
+            .hand(0, &["Mind Bend"])
+            .battlefield(1, theirs)
+            .library(0, &["Island"; 6])
+            .at(step, active)
+            .start()
+    };
+    let g = scen(&[DANDAN, "Island"], Step::Upkeep, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Cast(g.card(0, "Mind Bend", Zone::Hand)), "in its upkeep");
+    let g = scen(&["Island", "Island"], Step::Upkeep, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Pass, "no Dandan to kill");
+    let mut g = scen(&[DANDAN, "Island"], Step::Upkeep, 1);
+    let mb = g.card(0, "Mind Bend", Zone::Hand);
+    g.pass_until(|g| g.has_option(Choice::Cast(mb)));
+    assert_eq!(heuristic_choice(&g), Choice::Pass, "not in the opponent's upkeep");
+}
+
+/// The heuristic's Mind Bend target (Forgetful Fish): the opponent's Dandan.
 #[test]
 fn the_fish_heuristic_mind_bends_the_opponents_dandan() {
     let mut g = text_scenario()

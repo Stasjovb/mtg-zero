@@ -1182,9 +1182,11 @@ impl Heuristic {
                 return Some(action);
             }
             // (Fish: Mind Bend and Crystal Spray kill the opponent's Dandan - its Islands read another type - in its
-            // main phase.)
+            // upkeep or draw step (a Memory Lapse on the spell puts it back on top for its own draw; review 2, T1)
+            // or its main phase.)
             if fish && matches!(def.name.as_str(), "Mind Bend" | "Crystal Spray") {
-                if my_main && g.creatures_of(q).any(|c| g.name(c) == "Dand\u{e2}n") && Self::worth_casting(g, ab, p) {
+                let early = g.turn().active == p && matches!(g.turn().step, Step::Upkeep | Step::Draw) && g.stack().is_empty();
+                if (my_main || early) && g.creatures_of(q).any(|c| g.name(c) == "Dand\u{e2}n") && Self::worth_casting(g, ab, p) {
                     best = best.max(Some((600, action)));
                 }
                 continue;
