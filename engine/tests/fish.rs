@@ -1248,3 +1248,57 @@ fn the_fish_heuristic_metamorphoses_when_it_draws_next() {
     g.pass_until(|g| g.has_option(Choice::Cast(m)));
     assert_eq!(heuristic_choice(&g), Choice::Cast(m), "at the opponent's end step");
 }
+
+/// The heuristic's Ray of Command in Forgetful Fish. It was never cast: its first op untaps the target, which the bot
+/// read as help, and the card targets the opponent's creatures only. Now: in its own upkeep or first main phase while
+/// the opponent has a creature, at an untapped one (a blocker taken, an attacker gained); in the opponent's
+/// declare-attackers step at an attacker (out of combat, back tapped); held in its second main phase, at the
+/// opponent's end step, and with nothing to steal.
+#[test]
+fn the_fish_heuristic_rays_a_blocker_on_its_turn_or_an_attacker_on_theirs() {
+    let scen = |theirs: &[&str], step: Step, active: u8| {
+        text_scenario()
+            .battlefield(0, &["Island"; 4])
+            .hand(0, &["Ray of Command"])
+            .battlefield(1, theirs)
+            .library(0, &["Island"; 10])
+            .at(step, active)
+            .start()
+    };
+    let ray = |g: &Game| g.card(0, "Ray of Command", Zone::Hand);
+    for step in [Step::Upkeep, Step::Main1] {
+        let mut g = scen(&[DANDAN, DANDAN, "Island"], step, 0);
+        let tapped = g.card(1, DANDAN, Zone::Battlefield);
+        g.set_tapped(tapped, true);
+        let r = ray(&g);
+        assert_eq!(heuristic_choice(&g), Choice::Cast(r), "{step:?}: {:?}", g.options_desc());
+        g.choose(Choice::Cast(r));
+        g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+        let blocker = g.permanents_of(1).find(|&c| g.name(c) == DANDAN && !g.obj(c).tapped).unwrap();
+        assert_eq!(heuristic_choice(&g), g.tgt(blocker), "the untapped Dandan: {:?}", g.options_desc());
+    }
+    let g = scen(&["Island"], Step::Upkeep, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Pass, "nothing to steal");
+    let g = scen(&[DANDAN, "Island"], Step::Main2, 0);
+    assert_eq!(heuristic_choice(&g), Choice::Pass, "after combat");
+    let mut g = scen(&[DANDAN, "Island"], Step::End, 1);
+    let r = ray(&g);
+    g.pass_until(|g| g.has_option(Choice::Cast(r)));
+    assert_eq!(heuristic_choice(&g), Choice::Pass, "the opponent's end step");
+    // The opponent attacks with one of its two Dandans: Ray of Command at the attacker.
+    let mut g = scen(&[DANDAN, DANDAN, "Island"], Step::Main1, 1);
+    let r = ray(&g);
+    g.drive_until(|g| g.kind() == Some(DecisionKind::DeclareAttackers));
+    let attacker = g.card(1, DANDAN, Zone::Battlefield);
+    g.choose(Choice::Card(attacker));
+    if g.kind() == Some(DecisionKind::DeclareAttackers) {
+        g.choose(Choice::Pass);
+    }
+    assert!(g.obj(attacker).attacking);
+    g.pass_until(|g| g.has_option(Choice::Cast(r)));
+    assert_eq!((g.turn().step, g.to_move()), (Step::DeclareAttackers, Some(0)));
+    assert_eq!(heuristic_choice(&g), Choice::Cast(r), "at the attacker: {:?}", g.options_desc());
+    g.choose(Choice::Cast(r));
+    g.drive_until(|g| g.kind() == Some(DecisionKind::Target));
+    assert_eq!(heuristic_choice(&g), g.tgt(attacker), "the attacking Dandan: {:?}", g.options_desc());
+}

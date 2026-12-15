@@ -50590,7 +50590,13 @@ Unsubstantiate at the opponent's creature in its own upkeep or draw step, its ma
 Metamorphose (the tucked creature goes on top of the shared library) when it draws next - the opponent's end step or
 its own upkeep; Vision Charm only as a Dandan wipe, while the opponent controls more Dandans than it does: the second
 mode (`fish_charm_modes`), Island as the land type and Plains as the basic land type
-(`Game::fish_choosing_land_types`); held otherwise.
+(`Game::fish_choosing_land_types`); held otherwise; Ray of Command while the opponent has a creature, in its own
+upkeep, draw step or first main phase (the creature attacks for it and can't block; in the upkeep a Memory Lapse puts
+the Ray back on top for its own draw), or in the opponent's declare-attackers step at an attacker (it leaves combat and
+goes back tapped, so it can't block in the caster's turn); its target (`fish_steal_target`): an attacking creature,
+else an untapped one, else the most valuable. Taking control aims at the opponent (`aim_at`, Fish only: Ray of
+Command's first op untaps its target, which `aim_in` alone reads as help - the bot found no creature of its own to
+target and never cast the card).
 
 The `Ext::Fish` group (`engine/src/fish_ops.rs`) and the lowering module `lower/fish.rs` hold what the Fish cards add.
 Every card of the list is ported (`tests/fish.rs` prints any blocker).
@@ -50626,7 +50632,7 @@ regular mulligan; the spec, its default list and its refusals; the identity regi
 restriction and state trigger, Accumulated Knowledge's count, Unsubstantiate on a spell and on a creature, Izzet
 Boilerworks' return, Diminishing Returns' refill, the heuristic's Fish rules (its draws, Dandan first and card draw held, Boilerworks'
 return, the race, Mind Bend at the opponent's Dandan, Unsubstantiate's and Metamorphose's timing, Memory Lapse at threats on
-its own turn, the Vision Charm wipe), Mind Bend on a Dandan, on an Island and on its own Dandan (its
+its own turn, the Vision Charm wipe, Ray of Command's timing and target), Mind Bend on a Dandan, on an Island and on its own Dandan (its
 attack restriction reads the new type), Crystal Spray until end of turn and at a spell, Predict's two draws on a hit and one on a miss, Dance of the Skywise's 4/4 flying Dragon Illusion until end of turn,
 Metamorphose's tuck and the put from hand, Vision Charm's Islands made Mountains until end of turn, Supplant Form's
 bounce and token copy, Ray of Command's control until end of turn and its tap as control is lost). `tests/test_fish.py`: the presets, and random games through the

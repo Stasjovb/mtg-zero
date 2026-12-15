@@ -31,7 +31,7 @@ use crate::decision::{act, Choice, Decision, DecisionKind as K};
 use crate::flow::Task;
 use crate::game::{Game, StackKind, Step};
 use crate::ids::{opp, CardIdx, DefId, PlayerId, Target, Zone};
-use crate::program::{Amount, CopyOf, Ext, On, Op, PileDest, SearchDest, Who};
+use crate::program::{Amount, CopyOf, EoeD, Ext, On, Op, PileDest, SearchDest, Who};
 use crate::rng::Rng;
 
 /// A number as the heuristic reads it: an `i32`, clamped at +-`i32::MAX`
@@ -176,7 +176,7 @@ const TURN_CAP: usize = 40;
 const FISH_DRAW: [&str; 6] = ["Brainstorm", "Accumulated Knowledge", "Predict", "Portent", "Diminishing Returns", "Mystic Retrieval"];
 
 /// Forgetful Fish spells with their own timing (ENGINE.md 281): `Heuristic::fish_timed_score`'s.
-const FISH_TIMED: [&str; 3] = ["Unsubstantiate", "Metamorphose", "Vision Charm"];
+const FISH_TIMED: [&str; 4] = ["Unsubstantiate", "Metamorphose", "Vision Charm", "Ray of Command"];
 
 /// Effects that hurt what they target (the whole ability; the per-target
 /// direction is `aim_in`).
@@ -317,6 +317,22 @@ fn op_aim(op: &Op, r: u8) -> Option<bool> {
 /// The direction of requirement `r` of a program: its first op that uses it.
 fn aim_in(program: &[Op], r: u8) -> Option<bool> {
     program.iter().find_map(|op| op_aim(op, r))
+}
+
+/// [`aim_in`], with Forgetful Fish's reading first: there an op that takes control of the target aims it at
+/// the opponent, whatever op comes before it. (Ray of Command untaps its target before taking it, which
+/// `aim_in` reads as help: the bot looked for a creature of its own to "help", found none - the card targets
+/// the opponent's only - and never cast it.) Other games: `aim_in` alone.
+fn aim_at(g: &Game, program: &[Op], r: u8) -> Option<bool> {
+    let steals = |op: &Op| match op {
+        Op::Ext(Ext::EoeD(EoeD::GainControlUntilEndOfTurn { on: On::Target(t) })) => *t == r,
+        Op::Ext(Ext::GainControl { tgt }) => *tgt == r,
+        _ => false,
+    };
+    if g.spec().shared_zones && program.iter().any(steals) {
+        return Some(true);
+    }
+    aim_in(program, r)
 }
 
 /// The program and local requirement index of requirement `req` of an item
@@ -781,6 +797,8 @@ impl Heuristic {
             K::ExileCost if matches!(g.agenda.last(), Some(Task::Opening { .. })) => Some(Self::worst_hand_card(g, d, p)),
             // Mind Bend's, Crystal Spray's target (Forgetful Fish): `fish_text_target`.
             K::Target if Self::fish_text_change(g) => Some(Self::fish_text_target(g, d, p)),
+            // Ray of Command's target (Forgetful Fish): `fish_steal_target`.
+            K::Target if Self::fish_stealing(g) => Some(Self::fish_steal_target(g, d)),
             K::Target => self.target(g, d, p),
             K::DeclareAttackers => Some(self.attack(g, d, p)),
             // A planeswalker its damage kills, else the player.
@@ -1759,7 +1777,7 @@ impl Heuristic {
         let bad = harmful(ab);
         let ctx = crate::cast::Ctx { controller: p, source: None };
         ab.targets.iter().enumerate().all(|(r, tr)| {
-            let theirs = aim_in(&ab.program, r as u8).unwrap_or(bad);
+            let theirs = aim_at(g, &ab.program, r as u8).unwrap_or(bad);
             tr.min == 0
                 || g.target_candidates(tr, &ctx, &[]).iter().any(|&t| (Self::target_player(g, t) == Some(q)) == theirs)
         })
@@ -1823,7 +1841,7 @@ impl Heuristic {
             _ => None,
         };
         let bad = match info {
-            Some((ab, prog, r, _)) => aim_in(prog, r).unwrap_or_else(|| harmful(ab)),
+            Some((ab, prog, r, _)) => aim_at(g, prog, r).unwrap_or_else(|| harmful(ab)),
             None => true,
         };
         let dmg = info.map_or(0, |(ab, prog, r, src)| {
@@ -1928,6 +1946,34 @@ impl Heuristic {
             .map_or(d.options[0].action, |x| x.1 .0)
     }
 
+    /// Forgetful Fish: is the pending target one that a spell takes control of (Ray of Command)?
+    fn fish_stealing(g: &Game) -> bool {
+        let Some(&Task::ChooseTargets { id, req, .. }) = g.agenda.last() else { return false };
+        g.spec().shared_zones
+            && g.item_index(id).and_then(|i| g.item_ability(&g.stack[i])).is_some_and(|a| {
+                g.db.ability(a).program.iter().any(|op| {
+                    matches!(op, Op::Ext(Ext::EoeD(EoeD::GainControlUntilEndOfTurn { on: On::Target(t) })) if *t == req)
+                })
+            })
+    }
+
+    /// Forgetful Fish, Ray of Command's target (the opponent's creature): an attacking one (it leaves combat,
+    /// and goes back tapped), else an untapped one (a blocker taken away, and an attacker gained), then the
+    /// most valuable; ties: the first option.
+    fn fish_steal_target(g: &Game, d: &Decision) -> u16 {
+        d.options
+            .iter()
+            .filter_map(|o| match o.choice {
+                Choice::Target(Target::Obj(r)) => {
+                    let x = g.obj(r.idx);
+                    Some(((x.attacking, !x.tapped, Self::value(g, r.idx)), std::cmp::Reverse(o.action)))
+                }
+                _ => None,
+            })
+            .max()
+            .map_or(d.options[0].action, |x| x.1 .0)
+    }
+
     /// Forgetful Fish: is the pending mode choice Vision Charm's?
     fn fish_charm_modes(g: &Game) -> bool {
         let Some(&Task::ChooseModes { id }) = g.agenda.last() else { return false };
@@ -1955,6 +2001,10 @@ impl Heuristic {
     /// step. Metamorphose puts the opponent's creature on top of the shared library when `p` draws next:
     /// at the opponent's end step or in `p`'s upkeep. Vision Charm is a Dandan wipe (Islands become
     /// Plains), cast while the opponent controls more Dandans than `p`; else held (its mill hurts both).
+    /// Ray of Command steals the opponent's creature in `p`'s upkeep, draw step or first main phase (the
+    /// creature attacks for `p` and can't block; in the upkeep a Memory Lapse puts the Ray back on top for
+    /// `p`'s own draw), or in the opponent's declare-attackers step, an attacker (it leaves combat, and goes
+    /// back tapped: it can't block in `p`'s turn).
     fn fish_timed_score(g: &Game, p: PlayerId, name: &str, my_main: bool) -> Option<i32> {
         let (q, t, quiet) = (opp(p), g.turn(), g.stack().is_empty());
         let mine = t.active == p;
@@ -1967,6 +2017,11 @@ impl Heuristic {
                 (creature && (early || my_main || their_end)).then_some(500)
             }
             "Metamorphose" => (creature && (their_end || (mine && t.step == Step::Upkeep && quiet))).then_some(450),
+            "Ray of Command" => {
+                let early = mine && matches!(t.step, Step::Upkeep | Step::Draw | Step::Main1) && quiet;
+                let attacked = !mine && t.step == Step::DeclareAttackers && quiet && g.creatures_of(q).any(|c| g.obj(c).attacking);
+                (creature && (early || attacked)).then_some(if attacked { 650 } else { 480 })
+            }
             "Vision Charm" => (dandans(q) > dandans(p)).then_some(700),
             _ => None,
         }
