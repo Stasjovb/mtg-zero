@@ -50579,13 +50579,27 @@ lands and Mystic Retrieval the Fish IR lowered as it was, and fourteen ported he
 "draw up to seven" while a card stays in the shared library (`Game::fish_drawing_up_to`; it took the first option, 0);
 it casts Dandan before any spell; card draw (`FISH_DRAW`, `fish_draw_score`) waits for the opponent's end step, a
 sorcery leaves two lands up while it holds Memory Lapse, Portent not in the first turns - unless its land drop needs
-it (no land played this turn and none in hand: a spell that draws now); Izzet Boilerworks returns a tapped Island
-first and never its last Island while it controls a Dandan (`fish_land_to_return`); it attacks only while winning the
+it (no land played this turn and none in hand: a spell that draws now); and never a draw from an empty shared
+library (`fish_draw_safe`, CR 704.5b: no card draw or cycling that takes more cards than the library holds, nor its
+last card while it draws next itself - its own turn before its draw step, the opponent's after theirs,
+`fish_draws_next`; Accumulated Knowledge counts the copies in the shared graveyard, Brainstorm draws three, Predict
+up to two after its mill, Portent's draw is the opponent's upkeep's: one card is enough). With the library empty in
+its own upkeep it puts a card on top for its draw (`fish_refill`): Metamorphose on the opponent's permanent, else
+its cheapest other instant (a text change first; no card draw, no Vision Charm) and Memory Lapse on that spell, with
+the mana for both. Its land drop (`fish_land_to_play`): an Island when that mana casts Dandan (or Mind Bend, Crystal
+Spray at the opponent's Dandan) this turn and the untapped lands can't; else Izzet Boilerworks (with another land to
+return), Temple of Epiphany, Lonely Sandbar, Halimar Depths and Remote Isle before an Island, Svyelunite Temple last.
+Izzet Boilerworks returns a cycling land first (Lonely Sandbar, Remote Isle), then Halimar Depths, the temples, an
+Island (a tapped one first), the Boilerworks itself last, and never its last Island while it controls a Dandan
+(`fish_land_to_return`). (Heuristic review 2, E1-E3, L1, L2: the round-438 network's own land choices.) It attacks only while winning the
 damage race (`fish_winning_race`: its life at least the opponent's, removal in hand, or the faster clock), else
 holds back to block; Mind Bend and Crystal Spray go in its main phase while the opponent has a Dandan, at that Dandan
-(else an opponent's Island; `fish_text_target`). Its counters (Memory Lapse) on its own turn only at a threat
-(`fish_threat`: a creature spell, or one aimed at its permanents or spells; countered card draw would go on top of the
-shared library for the opponent's draw), any spell on the opponent's turn. `FISH_TIMED` (`fish_timed_score`):
+(else an opponent's Island; `fish_text_target`). Its counters (Memory Lapse, `fish_lapse_worth`): the countered card
+goes on top of the shared library for whoever draws next - while it draws next itself, any spell; while the opponent
+does (their upkeep, or its own turn after its draw), only a threat (`fish_threat`: a creature spell, or one aimed at
+its permanents or spells; countered card draw would be their draw), and nothing while the library is empty (the card
+would save them from drawing from it) unless their spell puts a card on top itself (`fish_tucks`: Metamorphose,
+Memory Lapse). `FISH_TIMED` (`fish_timed_score`):
 Unsubstantiate at the opponent's creature in its own upkeep or draw step, its main phase or the opponent's end step;
 Metamorphose (the tucked creature goes on top of the shared library) when it draws next - the opponent's end step or
 its own upkeep; Vision Charm only as a Dandan wipe, while the opponent controls more Dandans than it does: the second
@@ -50631,8 +50645,9 @@ returner's; a viewer's worlds deal the other hand from the whole pool (the pool'
 regular mulligan; the spec, its default list and its refusals; the identity registry; each ported card (Dandan's attack
 restriction and state trigger, Accumulated Knowledge's count, Unsubstantiate on a spell and on a creature, Izzet
 Boilerworks' return, Diminishing Returns' refill, the heuristic's Fish rules (its draws, Dandan first and card draw held, Boilerworks'
-return, the race, Mind Bend at the opponent's Dandan, Unsubstantiate's and Metamorphose's timing, Memory Lapse at threats on
-its own turn, the Vision Charm wipe, Ray of Command's timing and target), Mind Bend on a Dandan, on an Island and on its own Dandan (its
+return - a cycling land first, never Dandan's last Island -, the race, Mind Bend at the opponent's Dandan, Unsubstantiate's and Metamorphose's timing, Memory Lapse at threats on
+its own turn and nothing into the opponent's draw, the Vision Charm wipe, Ray of Command's timing and target, no draw from an
+empty library, a card put on top before its own draw from one, the land drop), Mind Bend on a Dandan, on an Island and on its own Dandan (its
 attack restriction reads the new type), Crystal Spray until end of turn and at a spell, Predict's two draws on a hit and one on a miss, Dance of the Skywise's 4/4 flying Dragon Illusion until end of turn,
 Metamorphose's tuck and the put from hand, Vision Charm's Islands made Mountains until end of turn, Supplant Form's
 bounce and token copy, Ray of Command's control until end of turn and its tap as control is lost). `tests/test_fish.py`: the presets, and random games through the
