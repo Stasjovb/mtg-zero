@@ -76,7 +76,16 @@ pub fn deal_weights(g: &Game, viewer: u8, p: &[f32], tilt: f64, clip: f64) -> Ve
         }
     }
     let mut h = vec![0u32; identity::D];
-    let pool = g.unknown_to(viewer, o);
+    // (Shared zones, ENGINE.md 281.9: the other hand and the shared library are one pool to the
+    // viewer - `deal_shared`'s -, so the uniform deal's expectation reads all of it: the other
+    // player's own unknown cards are that hand alone, and reading them would show it.)
+    let pool = if g.spec().shared_zones {
+        let mut v = g.unknown_to(viewer, 0);
+        v.extend(g.unknown_to(viewer, 1));
+        v
+    } else {
+        g.unknown_to(viewer, o)
+    };
     for &c in &pool {
         h[ids[g.ident(c) as usize] as usize] += 1;
     }

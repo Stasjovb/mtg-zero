@@ -195,6 +195,77 @@ fn a_viewers_worlds_deal_the_other_hand_from_the_whole_pool() {
     assert!(changed >= 30, "the other hand is dealt from the pool ({changed} of 40 worlds differ)");
 }
 
+/// The Dandans in player 1's hand, over `n` worlds of viewer 0 dealt by `deal` (seeds from `s0`), each
+/// world checked: the viewer's own hand and the pool's cards kept, the invariants.
+fn dandans_dealt(g: &Game, n: u64, s0: u64, deal: &dyn Fn(&mut Game, &mut Rng)) -> u64 {
+    let dandan = CardDb::fish().expect_id("Dand\u{e2}n").unwrap();
+    let mine: Vec<u16> = g.player(0).hand.iter().map(|&c| g.ident(c)).collect();
+    let pool = |w: &Game| {
+        let mut v: Vec<u16> = w.player(1).hand.iter().chain(&w.zones_of(0).library).map(|&c| w.ident(c)).collect();
+        v.sort_unstable();
+        v
+    };
+    let pool0 = pool(g);
+    let mut total = 0;
+    for k in 0..n {
+        let mut w = g.clone();
+        deal(&mut w, &mut Rng::new(s0 + k));
+        if k < 50 {
+            assert_eq!(w.player(0).hand.iter().map(|&c| w.ident(c)).collect::<Vec<_>>(), mine, "the viewer's own hand stays");
+            assert_eq!(pool(&w), pool0, "world {k}: the pool's cards are kept");
+            w.check_invariants().unwrap();
+        }
+        total += w.player(1).hand.iter().filter(|&&c| w.ident(c) == dandan).count() as u64;
+    }
+    total
+}
+
+/// `determinize_weighted` with shared zones (ENGINE.md 281.9) draws the other player's hand from the one pool
+/// by the weights: a card they favour is in that hand far more often than the uniform deal puts it there, one
+/// they disfavour far less, and weights all 1 deal as `determinize` does.
+#[test]
+fn a_weighted_fish_deal_draws_the_other_hand_by_the_weights() {
+    let g = new_game(7, false);
+    let dandan = CardDb::fish().expect_id("Dand\u{e2}n").unwrap();
+    let n = 3000;
+    let uniform = dandans_dealt(&g, n, 0, &|w, r| w.determinize(0, r));
+    let ones = dandans_dealt(&g, n, 100_000, &|w, r| w.determinize_weighted(0, r, &|_| 1.0));
+    let up = dandans_dealt(&g, n, 200_000, &|w, r| w.determinize_weighted(0, r, &|d| if d == dandan { 8.0 } else { 1.0 }));
+    let down = dandans_dealt(&g, n, 300_000, &|w, r| w.determinize_weighted(0, r, &|d| if d == dandan { 0.125 } else { 1.0 }));
+    println!("Dandans in the other hand over {n} worlds: determinize {uniform}, weights 1 {ones}, x8 {up}, x1/8 {down}");
+    // (a hand's Dandans: hypergeometric, variance below its mean; 4 standard errors of the difference of two means)
+    let tol = 4.0 * (2.0 * uniform as f64).sqrt();
+    assert!((ones as f64 - uniform as f64).abs() < tol, "weights 1: {ones} Dandans dealt, determinize {uniform}");
+    assert!(up as f64 > 1.8 * uniform as f64, "Dandan x8: {up} dealt, uniform {uniform}");
+    assert!((down as f64) < 0.4 * uniform as f64, "Dandan x1/8: {down} dealt, uniform {uniform}");
+}
+
+/// The deal's weights read only the viewer's information with shared zones too (ENGINE.md 69.2, 281.9): the
+/// uniform expectation is the whole pool's - the other hand and the library -, so worlds that deal that hand
+/// differently give the same weights, bit for bit (reading the other player's own unknown cards, the hand alone,
+/// would show it).
+#[test]
+fn fish_deal_weights_read_the_whole_pool() {
+    let mut differ = 0;
+    for seed in 0..12u64 {
+        let g = new_game(seed, false);
+        let mut r = Rng::new(seed);
+        let p: Vec<f32> = (0..engine::az::identity::D).map(|_| r.below(1000) as f32 + 1.0).collect();
+        let s: f32 = p.iter().sum();
+        let p: Vec<f32> = p.iter().map(|x| x / s).collect();
+        for viewer in 0..2u8 {
+            let w0 = engine::az::belief::deal_weights(&g, viewer, &p, 1.0, 20.0);
+            for k in 0..4 {
+                let mut d = g.clone();
+                d.determinize(viewer, &mut Rng::new(seed * 10 + k));
+                differ += g.player(1 - viewer).hand.iter().any(|&c| g.ident(c) != d.ident(c)) as u32;
+                assert_eq!(w0, engine::az::belief::deal_weights(&d, viewer, &p, 1.0, 20.0), "seed {seed}, viewer {viewer}: the weights read the other hand");
+            }
+        }
+    }
+    assert!(differ > 60, "{differ} of 96 worlds with another hand");
+}
+
 /// The free mulligan (ENGINE.md 281; mtg-bot's Forgetful Fish rule): a hand of
 /// fewer than two or more than five lands goes back with no card to the bottom
 /// (`mulligans` stays 0), while a regular London mulligan (CR 103.5) counts.

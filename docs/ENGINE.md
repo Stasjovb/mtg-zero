@@ -50467,7 +50467,7 @@ assumptions: each player has a library and a graveyard of their own, and a card'
   over the viewer's unknown cards of both hands' and the library's, exactly known and pinned cards kept); a per-owner
   deal would have kept the other hand's identities in the hand - the viewer would see it. No clouds are made with
   shared zones (`scramble`, `forget_order` forget instead: docs/shortcuts.md), so nothing else constrains the deal.
-  `determinize_weighted` deals the same pool.
+  `determinize_weighted` deals the same pool, the other hand by the belief's weights (281.9).
 * **The encoding**: from either seat the shared library is in the hidden pool (`OPP_HIDDEN` / `OPP_LIBRARY_KNOWN`),
   never `MY_LIBRARY`; the graveyard is encoded once (`MY_GRAVEYARD`); both sides' library and graveyard counts are the
   shared zones'. The two seats' encodings of a position are symmetric.
@@ -50630,3 +50630,25 @@ bindings (finite rows, a world's row the real game's).
 (`mulligans / 4 + free_mulligans / 64`: 8 / 64 < 1 / 4, so no two counts encode alike; 0 in every other game, whose rows
 are unchanged). Its perturbation ("a free mulligan taken") draws its partners from its own stream
 (`OWN_STREAM_PERTURBATIONS`), so every other pair of the collision gate is main's.
+
+### 281.9 The belief-weighted deal with shared zones
+
+zero-core's belief tilt (`selfplay_belief_tilt` / `eval_belief_tilt`, ENGINE.md 69) had no effect in Fish:
+`determinize_weighted` dealt the one pool uniformly (`deal_shared`), whatever the weights. Now
+(`Game::deal_shared_weighted`) the other player's unknown hand places are drawn from `deal_shared`'s pool - the
+viewer's unknown cards of both hands and the library - by the weights (`weighted_draws`, Wallenius' urn, as the
+per-owner deal's free hand places), and the rest of the pool is shuffled into the other places: the library's and
+the viewer's own unknown cards. Weights all 1 give `deal_shared`'s distribution. Pinned cards stay; no clouds arise
+with shared zones (281.3).
+
+The weights (`belief::deal_weights`) compare the head's expected count of each identity in the hand with the
+uniform deal's, m h_k / H, where h / H is the hidden pool's composition. With shared zones that pool is the whole
+one - `unknown_to(viewer, 0)` and `unknown_to(viewer, 1)` together. The other player's own unknown cards
+(`unknown_to(viewer, other)`, which per owner is that player's hand and library) are with shared zones the hand
+alone (the shared library is player 0's list), so reading them would have shown the viewer that hand's composition.
+
+Tests (`tests/fish.rs`): `a_weighted_fish_deal_draws_the_other_hand_by_the_weights` (3,000 worlds per weighting:
+Dandan weighted x8 is dealt into the other hand more than 1.8 times as often as uniformly, x1/8 under 0.4 times,
+weights 1 within 4 standard errors of `determinize`; the viewer's hand, the pool's cards and the invariants kept)
+and `fish_deal_weights_read_the_whole_pool` (both viewers, 96 worlds that deal the other hand differently: the
+same weights, bit for bit).
