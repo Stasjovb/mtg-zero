@@ -1,6 +1,6 @@
 """Play Forgetful Fish against the trained network, and answer quiz spots where its search had no clear favourite.
 
-  python tools/fish_play/server.py --run RUN_DIR [--pick latest|best]   (the run's checkpoint, copied, and config.json)
+  python tools/fish_play/server.py --run RUN_DIR [--pick latest|best|averaged[:K]]   (the run's checkpoint, copied, and config.json)
   python tools/fish_play/server.py --ckpt CKPT --config RUN/config.json [--port 5077] [--host 127.0.0.1]
 
 Serves on localhost by default. Everything the page sends and stores goes through the JSON API under /api (README.md
@@ -21,6 +21,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import core  # noqa: E402
+from averaging import DEFAULT_K, average_checkpoints, recent_checkpoints  # noqa: E402
 from cards import Cards  # noqa: E402
 from store import CERTAINTIES, Store  # noqa: E402
 import who  # noqa: E402
@@ -63,6 +64,35 @@ def clean_user(u):
     return u or 'anonymous'
 
 
+def is_averaged(pick):
+    return pick == 'averaged' or pick.startswith('averaged:')
+
+
+def averaged_k(pick):
+    """'averaged' -> 5; 'averaged:K' -> K (at least 2)."""
+    if pick == 'averaged':
+        return DEFAULT_K
+    try:
+        k = int(pick.split(':', 1)[1])
+    except ValueError:
+        k = 0
+    if k < 2:
+        raise ValueError(f'pick {pick!r}: averaged or averaged:K with K >= 2')
+    return k
+
+
+def pick_arg(s):
+    if s in ('latest', 'best'):
+        return s
+    try:
+        if is_averaged(s):
+            averaged_k(s)
+            return s
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError(f'{s!r}: latest, best, averaged or averaged:K (K >= 2)')
+
+
 def pick_checkpoint(run_dir, pick='latest'):
     """The run's checkpoint to play: 'latest' (the newest models/iter_NNNN.pt, at least a minute old: never one being
     written) or 'best' (models/best.pt: the run's Elo index's best; its Elo is anchored at the heuristic, so a change of
@@ -70,8 +100,10 @@ def pick_checkpoint(run_dir, pick='latest'):
     md = os.path.join(run_dir, 'models')
     if pick == 'best':
         return os.path.join(md, 'best.pt')
+    if is_averaged(pick):
+        raise ValueError(f'pick {pick!r} is a mean of checkpoints, not one file (copy_best builds it)')
     if pick != 'latest':
-        raise ValueError(f'pick {pick!r}: latest or best')
+        raise ValueError(f'pick {pick!r}: latest, best or averaged[:K]')
     now = time.time()
     its = sorted(f for f in os.listdir(md) if f.startswith('iter_') and f.endswith('.pt')
                  and now - os.path.getmtime(os.path.join(md, f)) > 60)
@@ -84,12 +116,16 @@ def copy_best(run_dir, data_dir, pick='latest'):
     """Copy the run's checkpoint (`pick_checkpoint`) and config.json into data_dir/models (named after the run and the
     checkpoint's iteration) -> (checkpoint path, config path, name). The run's files are only read."""
     import torch
-    src = pick_checkpoint(run_dir, pick)
     run = os.path.basename(os.path.normpath(run_dir))
     md = os.path.join(data_dir, 'models')
     os.makedirs(md, exist_ok=True)
     tmp = os.path.join(md, f'.{run}_copy.tmp')
-    shutil.copyfile(src, tmp)
+    if is_averaged(pick):
+        k = averaged_k(pick)
+        average_checkpoints(recent_checkpoints(run_dir, k), tmp)
+        run = f'{run}_avg{k}'
+    else:
+        shutil.copyfile(pick_checkpoint(run_dir, pick), tmp)
     it = torch.load(tmp, map_location='cpu', weights_only=False).get('extra', {}).get('iter')
     name = f'{run}_iter_{int(it):04d}' if it is not None else f'{run}_{int(time.time())}'
     dst = os.path.join(md, name + '.pt')
@@ -434,8 +470,9 @@ def reveal_groups(decision, stats):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--run', help="a run folder: its checkpoint (--pick) and config.json are copied and used")
-    ap.add_argument('--pick', default='latest', choices=('latest', 'best'),
-                    help="with --run: the newest iter_NNNN.pt (default) or models/best.pt (the run's Elo index's best)")
+    ap.add_argument('--pick', default='latest', type=pick_arg,
+                    help="with --run: the newest iter_NNNN.pt (default), models/best.pt (the run's Elo index's best), or "
+                         "averaged[:K]: the mean of the newest K checkpoints (default 5; about +35 Elo in play)")
     ap.add_argument('--ckpt', help='a checkpoint (instead of --run)')
     ap.add_argument('--config', help="the checkpoint's run config.json (with --ckpt)")
     ap.add_argument('--data', default=os.path.join(core.REPO, 'runs', 'fish-play'))

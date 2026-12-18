@@ -728,3 +728,47 @@ def test_who_api(client):
     lines = c.get('/api/export/who.jsonl').get_data(as_text=True).strip().split('\n')
     assert len(lines) == n and json.loads(lines[0])['user'] == 'ann'
 
+
+
+def _fake_ckpt(path, val, it, layout='a'):
+    import torch
+    torch.save({'config': {'arch': layout}, 'state': {'w': torch.full((2,), float(val)), 'n': torch.tensor(it)},
+                'extra': {'iter': it}}, path)
+
+
+def test_averaged_checkpoint(tmp_path):
+    pytest.importorskip('torch')
+    import torch
+    from averaging import average_checkpoints, recent_checkpoints
+    from server import averaged_k, copy_best, is_averaged, pick_arg, pick_checkpoint
+    run = tmp_path / 'run'
+    (run / 'models').mkdir(parents=True)
+    for i, v in ((1, 0), (2, 2), (3, 4), (4, 9)):
+        f = run / 'models' / f'iter_{i:04d}.pt'
+        _fake_ckpt(f, v, i)
+        t = time.time() - 600 + i
+        os.utime(f, (t, t))
+    (run / 'config.json').write_text('{}')
+    assert [os.path.basename(p) for p in recent_checkpoints(str(run), 3)] == ['iter_0002.pt', 'iter_0003.pt', 'iter_0004.pt']
+    dst, cfg, name = copy_best(str(run), str(tmp_path / 'data'), 'averaged:3')
+    assert name == 'run_avg3_iter_0004'
+    d = torch.load(dst, weights_only=False)
+    assert d['state']['w'].tolist() == [5.0, 5.0]          # mean of 2, 4, 9
+    assert int(d['state']['n']) == 4 and d['extra']['averaged'] == [2, 3, 4]
+    assert averaged_k('averaged') == 5 and is_averaged('averaged:2') and not is_averaged('latest')
+    for bad in ('averaged:1', 'averaged:x', 'worst'):
+        with pytest.raises(Exception):
+            pick_arg(bad)
+    assert pick_arg('averaged:4') == 'averaged:4'
+    with pytest.raises(ValueError):
+        pick_checkpoint(str(run), 'averaged')
+    _fake_ckpt(run / 'models' / 'other.pt', 1, 9, layout='b')
+    with pytest.raises(ValueError):
+        average_checkpoints([str(run / 'models' / 'iter_0004.pt'), str(run / 'models' / 'other.pt')], str(tmp_path / 'x.pt'))
+    with pytest.raises(ValueError):
+        average_checkpoints([], str(tmp_path / 'x.pt'))
+    (run / 'models' / 'iter_0004.pt').unlink()
+    for i in (1, 2, 3):
+        (run / 'models' / f'iter_{i:04d}.pt').unlink()
+    with pytest.raises(FileNotFoundError):
+        recent_checkpoints(str(run))
