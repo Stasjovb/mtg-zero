@@ -177,3 +177,10 @@ Nothing is published anywhere by this tool.
 | `static/` | the page: the table, the quiz, the data tab (no external requests) |
 
 Tests: `tests/test_fish_play.py` (a uniform stand-in evaluator; no checkpoint needed).
+
+## The averaged network
+
+`server.py --run RUN --pick averaged[:K]` plays the mean of the run's newest K checkpoints (default 5) instead of the
+latest one: +35 Elo in play (0.550 +- 0.022, 400 paired games, rounds 482-486 vs 486). For the collector, write the
+average once and pass it as `--ckpt`: `python tools/fish_play/averaging.py RUN --k 5 --out AVG.pt`. The run's files are
+only read; training is untouched.
