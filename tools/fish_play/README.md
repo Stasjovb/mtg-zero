@@ -177,3 +177,11 @@ Nothing is published anywhere by this tool.
 | `static/` | the page: the table, the quiz, the data tab (no external requests) |
 
 Tests: `tests/test_fish_play.py` (a uniform stand-in evaluator; no checkpoint needed).
+
+## Quiz answers as training targets (stage 1)
+
+`export_training.py` turns answered quiz spots into JSON lines for a later training mix: the spot's replay data and a
+policy target over its choices = (1 - w) * the search's visit shares + w * the people's answers (the pick gets its
+stated certainty, the rest is spread over the other choices; several answers averaged). Read-side only: it reads
+`fishplay.db` and writes a file; nothing goes into a run. Stage 2 (writing the run's shard layout, then mixing it in,
+with the user's yes) is not done. `python tools/fish_play/export_training.py --db runs/fish-play/fishplay.db --out q.jsonl`
