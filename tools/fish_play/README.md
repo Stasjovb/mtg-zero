@@ -183,5 +183,17 @@ Tests: `tests/test_fish_play.py` (a uniform stand-in evaluator; no checkpoint ne
 `export_training.py` turns answered quiz spots into JSON lines for a later training mix: the spot's replay data and a
 policy target over its choices = (1 - w) * the search's visit shares + w * the people's answers (the pick gets its
 stated certainty, the rest is spread over the other choices; several answers averaged). Read-side only: it reads
-`fishplay.db` and writes a file; nothing goes into a run. Stage 2 (writing the run's shard layout, then mixing it in,
-with the user's yes) is not done. `python tools/fish_play/export_training.py --db runs/fish-play/fishplay.db --out q.jsonl`
+`fishplay.db` and writes a file; nothing goes into a run.
+`python tools/fish_play/export_training.py --db runs/fish-play/fishplay.db --out q.jsonl`
+
+## Quiz answers as a training shard (stage 2)
+
+`export_shards.py` writes the same rows as one shard in the run's own layout, which the trainer's window loads. Each
+answered spot is replayed in the engine: the row is the decider's network row, `pi` the blended target, `z` and the
+margin the game's real result, `q` the search's win chance there. There are no auxiliary targets (the trainer masks
+those losses for such a shard). A spot is skipped, and counted by reason, when its game has no recorded end
+(`unfinished`) or when this engine does not reproduce the position or the result (`replay`: a spot from an older
+engine build). It refuses to write into a run's folder. Mixing a shard into training is not done here and needs the
+user's yes.
+
+    python tools/fish_play/export_shards.py --db runs/fish-play/fishplay.db --config runs/fish1/config.json --out quiz_shard.npz
