@@ -11,9 +11,8 @@ target = (1 - weight) * search + weight * people. A spot with no answer has no l
   python tools/fish_play/export_training.py --db runs/fish-play/fishplay.db --out quiz_targets.jsonl [--weight 0.5]
       [--min-answers 1] [--user NAME]
 
-Stage 2 (not done): write these rows into the run's shard layout (the observation tensors come from replaying the
-position in the engine; zero-core's shard writer owns the format), and only then, with the user's yes, mix them
-into training.
+Stage 2, `export_shards.py`, writes these rows in the run's shard layout. Mixing them into training is a separate step
+that needs the user's yes.
 """
 import argparse
 import json
